@@ -53,11 +53,13 @@ def service_pythonw():
     return (cand if os.path.exists(cand) else exe), env
 
 
-def start_service(name, script):
+def start_service(name, script, port=None, port_env=None):
     if not script or not os.path.exists(script):
         return False
     try:
         pyw, env = service_pythonw()
+        if port_env and port:
+            env[port_env] = str(port)
         subprocess.Popen([pyw, script],
                          cwd=os.path.dirname(script),
                          creationflags=0x00000008 | 0x08000000,
@@ -72,14 +74,17 @@ def start_service(name, script):
 
 def service_defs(cfg):
     data = cfg.get("data_dir") or os.path.join(ROOT, "code")
+    # 两脑归一（QA-016）：网页聊天=鱼脑唯一现役脑；端口经 FISH_STANDALONE_PORT 注入。
+    fish_chat = os.path.normpath(os.path.join(ROOT, "..", "..", "runtime", "fish_runtime",
+                                              "lifekernel", "standalone_webchat.py"))
     ports = cfg.get("ports") or {}
     return [
-        ("Hub 总入口", int(ports.get("hub") or 8009), os.path.join(data, "hub", "server.py")),
-        ("网页聊天", int(ports.get("chat") or 8001), os.path.join(data, "webchat", "server.py")),
-        ("视频通话", int(ports.get("video") or 8003), os.path.join(data, "video", "server.py")),
-        ("生命面板", int(ports.get("life") or 8005), os.path.join(data, "lifeviz", "server.py")),
-        ("记忆星图", int(ports.get("brain") or 8006), os.path.join(data, "brainviz", "server.py")),
-        ("大平层", int(ports.get("house") or 8007), os.path.join(data, "houseviz", "server.py")),
+        ("Hub 总入口", int(ports.get("hub") or 8009), os.path.join(data, "hub", "server.py"), None),
+        ("网页聊天", int(ports.get("chat") or 8001), fish_chat, "FISH_STANDALONE_PORT"),
+        ("视频通话", int(ports.get("video") or 8003), os.path.join(data, "video", "server.py"), None),
+        ("生命面板", int(ports.get("life") or 8005), os.path.join(data, "lifeviz", "server.py"), None),
+        ("记忆星图", int(ports.get("brain") or 8006), os.path.join(data, "brainviz", "server.py"), None),
+        ("大平层", int(ports.get("house") or 8007), os.path.join(data, "houseviz", "server.py"), None),
     ]
 
 
@@ -108,11 +113,13 @@ def http_ok(port, timeout=2.0):
 
 def check_all(services):
     results = []
-    for name, port, script in services:
+    for item in services:
+        name, port, script = item[0], item[1], item[2]
+        port_env = item[3] if len(item) > 3 else None
         ok = listening(port)
         started = False
         if not ok:
-            started = start_service(name, script)
+            started = start_service(name, script, port=port, port_env=port_env)
         results.append([name, port, ok, started])
     return results
 

@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 import webbrowser
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -21,9 +22,11 @@ CODE = os.path.join(ROOT, "code")
 CFG_PATH = os.path.join(ROOT, "config.json")
 
 # (显示名, 脚本相对路径, 端口配置键)
+# 两脑归一（QA-016/C3）：「网页聊天」现直接启动现役鱼脑 standalone_webchat.py——
+# 原 code/webchat/server.py 桩栈退役；fish 脑端点为桩栈超集，无功能降级。
 MODULES = [
     ("Hub", "hub/server.py", "hub"),
-    ("网页聊天", "webchat/server.py", "chat"),
+    ("网页聊天", "../runtime/fish_runtime/lifekernel/standalone_webchat.py", "chat"),
     ("画廊", "art/gallery_server.py", "gallery"),
     ("视频通话", "video/server.py", "video"),
     ("生命面板", "lifeviz/server.py", "life"),
@@ -78,11 +81,14 @@ def service_pythonw():
     return (cand if os.path.exists(cand) else exe), env
 
 
-def start(script, port):
+def start(script, port, port_env=None):
+    """port_env：把端口注入指定环境变量（现役鱼脑经 FISH_STANDALONE_PORT 吃端口）。"""
     if listening(port):
         return False
     DETACHED = 0x00000008 | 0x08000000          # DETACHED_PROCESS | CREATE_NO_WINDOW（不弹黑窗口）
     pyw, env = service_pythonw()
+    if port_env:
+        env[port_env] = str(port)
     subprocess.Popen([pyw, script],
                      cwd=os.path.dirname(script),
                      creationflags=DETACHED,
@@ -96,6 +102,33 @@ def start(script, port):
 def open_url(url):
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
+
+
+def fish_brain_alive(extra_ports=()):
+    """现役鱼脑（fish standalone）健康探测：防同库双实例双开（QA-016 归一守卫）。
+
+    supervisor 托管实例（8899）、手工实例（8791/8788）或已占用 ports.chat 的
+    standalone 实例在运行时，不再按 ports.chat 再起第二个鱼脑——双实例会双跑
+    主动循环、双写同一记忆库。校验以 /api/health 的 mode=standalone 为准。
+    """
+    candidates = [8899, 8791, 8788]
+    for p in extra_ports:
+        try:
+            candidates.append(int(p))
+        except (TypeError, ValueError):
+            continue
+    for p in candidates:
+        try:
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/api/health" % p, timeout=0.6) as r:
+                if int(getattr(r, "status", 200)) != 200:
+                    continue
+                body = json.loads(r.read().decode("utf-8") or "{}")
+                if body.get("mode") == "standalone":
+                    return p
+        except Exception:
+            continue
+    return 0
 
 
 def run_and_print_check():
@@ -131,8 +164,14 @@ def main():
         script = os.path.join(CODE, rel)
         if not os.path.exists(script):
             continue
-        port = int(ports.get(key) or {"hands": 8010}.get(key, 8000))
-        if start(script, port):
+        port = int(ports.get(key) or {"chat": 8001, "hands": 8010}.get(key, 8000))
+        if key == "chat":
+            alive = fish_brain_alive((port,))
+            if alive:
+                print("现役鱼脑已在运行（端口 %d），跳过重复启动。" % alive)
+                continue
+        if start(script, port,
+                 port_env="FISH_STANDALONE_PORT" if key == "chat" else None):
             started.append(name)
             time.sleep(0.8)
 

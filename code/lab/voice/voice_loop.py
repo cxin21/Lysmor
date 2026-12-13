@@ -33,7 +33,7 @@ sys.path.insert(0, HERE)
 
 import numpy as np  # noqa: E402
 
-HER_API = "http://127.0.0.1:8001/api/send"
+HER_API = os.environ.get("LYSMOR_HER_API") or "http://127.0.0.1:8001/api/send"  # C1 迁移：默认 8001 不变
 WAKE_WORDS = ("TA", "TA", "伴侣", "TATA", "在吗", "小家伙")
 SR = 16000
 

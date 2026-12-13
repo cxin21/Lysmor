@@ -32,6 +32,7 @@ from outcome_tracker import OutcomeTracker  # noqa: E402
 from http_retry import open_with_retry  # noqa: E402
 from proactive_state import daily_count, engine_decision, load_state, save_state  # noqa: E402
 import chat_context as _ctx  # noqa: E402
+import bridge_api as _bridge  # noqa: E402  # 桥接辅助：API 门控/proactive-status/today-summary（设计 INT-001/T-002）
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("FISH_STANDALONE_PORT") or 8791)
@@ -445,8 +446,10 @@ def _proactive_loop():
            "expression": os.environ.get("LYSMOR_PROACTIVE_EXPRESSION", "context").strip().lower(),
            "outcome_enabled": _outcome_enabled(),
            "outcome_apply": os.environ.get("LYSMOR_OUTCOME_APPLY", "0").strip() == "1"})
+    _bridge.pro_tick(PROACTIVE_STATE)  # 启动即心跳：fresh start 立即判活（QA-015）
     while True:
         try:
+            _bridge.pro_tick(PROACTIVE_STATE)  # 每轮心跳（T-002 判活依据 last_tick_at）
             now = time.time()
             _outcome_expire(now)
             rec, pol = _engine_proactive_decision(now)
@@ -491,7 +494,7 @@ def _proactive_loop():
                        "behavior": behavior_mode})
                 _outcome_mark_pending(kind, now)
         except Exception as exc:  # noqa: BLE001
-            raise
+            LOG.exception("主动决策轮失败，下一轮重试（30 秒后）：%s", exc)
         time.sleep(30)
 
 
@@ -908,6 +911,9 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/health":
             return self._json(200, {"ok": True, "mode": "standalone", "port": PORT})
+        _gate = _bridge.gate(self)  # BR-130 门控：health 豁免（INT-001 发现协议依赖）
+        if _gate is not None:
+            return self._json(_gate[0], _gate[1])
         if u.path == "/api/system-alert":
             payload = {"active": False, "at": 0, "status": "ok", "text": ""}
             try:
@@ -952,6 +958,10 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/screen":
             note = _screen_note()
             return self._json(200, {"ok": bool(note), "text": note})
+        if u.path == "/api/proactive-status":
+            return self._json(200, _bridge.proactive_status(PROACTIVE_STATE))
+        if u.path == "/api/today-summary":
+            return self._json(200, _bridge.today_summary(STORE))
         if u.path.startswith("/api/"):
             return self._json(404, {"ok": False})
         if u.path == "/avatar.png":
@@ -968,6 +978,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        _gate = _bridge.gate(self)  # BR-130 门控：写端点与透传端点同规
+        if _gate is not None:
+            return self._json(_gate[0], _gate[1])
         if u.path == "/api/draw":
             try:
                 n = int(self.headers.get("Content-Length") or 0)
