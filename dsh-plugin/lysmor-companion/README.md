@@ -1,0 +1,44 @@
+# dsh-lysmor-companion（Lysmor DSH 插件骨架 v0.1）
+
+单脑原则实现：DSH 内「她」的唯一合法皮。一切对话与数据经 INT-001 桥透传给鱼脑（runtime/fish_runtime/lifekernel/standalone_webchat.py），皮不解析触发词、不落库、不直调 LLM（BR-127/128/E4/E11）。
+
+## 表面清单（对应设计 T-001..T-004 / S-001）
+- agent 工具：lysmor_send（NDJSON 流式三段超时）/ lysmor_health（三态灯）/ lysmor_push（seq 游标）/ lysmor_doodles
+- fetch 路由（owner-only，BR-129 禁裸路由）：/api/lysmor/health、/api/lysmor/today-summary、/api/lysmor/send（流式）
+- 动态技能：lysmor-companion-snapshot（get() 现调无缓存，读失败降级占位，S-001 契约）
+- 通知桥 v1：6s 轮询 /api/push（≥5s 契约），P7 游标：首拉取 last 初始化不回放、失败不推进（at-least-once）
+
+## 安装（宿主侧，需要用户确认后执行）
+1. 构建：cd dsh-plugin/lysmor-companion && node build.mjs
+2. 安装进 profile：把本目录链接或打包进宿主 profile（desktop profile 的 node_modules），package.json.dsh.bundle.patch 声明 cordis.patch.yml；
+   或手工把 cordis.patch.yml 的 insert 行并入 ~/.dsh/profiles/desktop/cordis.patch.yml 并 npm link 本目录。
+3. 重启宿主生效。**注意：desktop 是现役宿主 profile，装载会随宿主重启生效，建议用户自行选择时机。**
+
+## 凭据
+- FISH_API_TOKEN：设置卡/宿主凭据库（ctx.credentials，scope=plugin/lysmor-companion）或环境变量 FISH_API_TOKEN（探针/无头模式）。
+- token 永不进入提示词、URL、日志（T-001..T-004 scope 契约）。
+
+## B1-B8 探针执行手册（最小验证）
+- B1 流式路由（QA-005）：装载后对 /api/lysmor/send POST {"text":"你好"} 记录逐帧到达时间戳，断言 t×n→done 分段非一次性到达。需宿主装载。
+- B2 WebSocket（QA-006）：registerUpgrade 未在 v0.1 骨架内（桌宠 WS 属 INT-003 托管面），Phase 2 项。
+- B3 iframe（QA-007）：面板卡未在 v0.1 骨架内（INT-009 UI 槽位属 Phase 2）；GUI 限制项，如实标注。
+- B4 动态技能（QA-008）：装载后 invoke skill lysmor-companion 两次，改 life_state 后断言第二次 get() 返回新值；断桥断言占位降级。需宿主装载。
+- B5 会话续聊（QA-009）：GUI 限制项，如实标注（具身会话在 GUI 可见可续聊需人工验证）。
+- B6 followup 并发（QA-010）：Phase 2 项（需 FISH_DISABLE_PROACTIVE=1 互斥契约）。
+- B7 通知兜底（QA-011）：GUI/通知面限制项；v0.1 通知桥走 ctx.console.info + 渲染层兜底未接（宿主无通知 IPC，如实标注）。
+- B8 树杀（QA-002）：ctx.subprocess 托管未在 v0.1 骨架内（卫星托管属 Phase 3 收编项）；本机探针可用宿主外独立宿主实例验证。
+
+## 已知边界（v0.1 骨架如实声明）
+- 工具经 ctx.tools.register 的 name 为 lysmor_*（DSH 工具名规范）；宿主装载后的真实工具可见性由宿主工具面决定。
+- fetch 路由 requestBody:'streaming' 已按 rpc.ts:150-178 契约声明。
+- 端点发现四步（env→config→supervisor→探测）实现在 src/bridge.js discoverEndpoint()。
+- 皮不保存对话事实副本；今日摘要经鱼脑 /api/today-summary（P5 定案数据通道）。
+
+## 桥接逻辑探针证据（probe.mjs，2026-12-14 真跑）
+
+- 结果：**13/13 PASS**（D1-D13，node probe.mjs，exitCode=0）。
+- 覆盖：端点发现协议命中（D1）、健康三态灯 green（D2）、today-summary 透传（D3）、NDJSON 流式帧序 t/t/done（D4）、t 帧拼接（D5）、首帧超时 first_frame_timeout（D6，FISH_BRIDGE_FIRST_FRAME_TIMEOUT=2 即 2 毫秒，实测 16ms 抛出）、帧间超时 ndjson_idle_timeout（D7）、push 游标初始化不回放（D8/D9）、发现协议全败报错（D10）、快照渲染含三态灯与今日轮次（D11）、无凭据回环免口令（D12）、env 回退取 token（D13）。
+- 超时单位：**毫秒**（Number(env || 默认毫秒值)）；默认 连接 3000 / 首帧 30000 / 帧间 15000 / 总 60000。
+- 诊断导出：`import { _probe } from './lib/bridge.js'` 可读实际生效常量；`FISH_BRIDGE_DEBUG=1` 打印逐轮判据到 stderr。
+- P3 鱼脑侧 20/20 PASS 见 Temp/lysmor_p3_probe.py（四实例 18793-18796：心跳/判死翻转/today-summary 过滤/token 三来源/403/503 fail-closed）。
+- 关键教训（写 mock 时必读）：Node `res.writeHead()` 只准备头**不刷盘**；mock 必须在 writeHead 后 `res.flushHeaders()`，否则头随首个 body write 一起到达，fetch 迟 resolve，首帧超时窗口测不到。真鱼脑无此问题：standalone_webchat.py:1053-1057 在流式写帧(:1059)之前 `end_headers()`，Python wfile 无缓冲，头早于首帧刷盘——bridge「首帧时钟从 fetch resolve 起算」对真脑=测首 token 延迟，语义正确。
