@@ -44,7 +44,12 @@ except Exception:
 import aiohttp
 sys.path.insert(0, os.path.join(_DATA_DIR, "lab", "tts"))
 import local_tts
-import edge_tts
+try:
+    import edge_tts
+except Exception:  # noqa: BLE001
+    # 2026-12-13：edge-tts 只列在 requirements-optional.txt，按 README 装核心依赖不会带上它。
+    # 以前裸导入让 8003 启动即崩；改为可选，缺失时直接用本地 piper 兜底。
+    edge_tts = None
 # 2026-11-16：统一对话口径（网页/视频/眼镜/陪玩/主动消息一个来源）
 sys.path.insert(0, os.path.join(_DATA_DIR, "dialogue"))
 try:
@@ -1934,6 +1939,8 @@ async def tts_base64(text):
     try:
         for _attempt in range(2):   # 先重试一次，网络抖一下不至于掉音色
             try:
+                if edge_tts is None:
+                    raise RuntimeError("edge-tts 未安装")
                 await asyncio.wait_for(
                     edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(path),
                     timeout=6.0,

@@ -16,6 +16,7 @@ from urllib.parse import urlparse, unquote
 
 GALLERY = os.environ.get("LYSMOR_GALLERY") or os.path.join(os.environ.get("LYSMOR_DATA_DIR") or r"data", "art", "gallery")
 PORT = 8002
+HOST = os.environ.get("LYSMOR_GALLERY_HOST") or "127.0.0.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "gallery.html")
 
@@ -131,8 +132,8 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    print("简笔画画廊：http://127.0.0.1:%d/" % PORT, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+    print("简笔画画廊：http://%s:%d/" % (HOST, PORT), flush=True)
+    ThreadingHTTPServer((HOST, PORT), H).serve_forever()
 
 
 if __name__ == "__main__":

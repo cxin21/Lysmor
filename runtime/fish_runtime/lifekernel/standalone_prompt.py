@@ -32,8 +32,13 @@ def load_core(path: str):
 
 
 def build_prompt(state_path: str) -> str:
-    with open(state_path, encoding="utf-8-sig") as f:
-        state = json.load(f)
+    try:
+        with open(state_path, encoding="utf-8-sig") as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        # 2026-12-13：首次运行还没有 canonical state。以前直接 FileNotFoundError，
+        # /api/send 每条消息都在这里断连；现在按出厂默认值生成提示词。
+        state = {}
     if not isinstance(state, dict):
         raise ValueError("state 不是 object")
     mod = load_core(CORE)

@@ -72,8 +72,19 @@ try:
     _clean_spec.loader.exec_module(_clean_mod)
     _clean = _clean_mod.clean
 except Exception:  # noqa: BLE001
+    # 2026-12-13：vendor/fish_clean.py 不随开源包分发（参考实现），以前这里直接抛
+    # RuntimeError，导致每条回复都变成 error 帧、且对话不落库。降级为无损清洗：
+    # 只去零宽字符与多余空行，不改写措辞与语义。
     def _clean(text):
-        raise RuntimeError("fish_clean 不可用")
+        s = str(text or "")
+        for ch in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+            s = s.replace(ch, "")
+        lines = [ln.rstrip() for ln in s.splitlines()]
+        s = "\n".join(lines)
+        while "\n\n\n" in s:
+            s = s.replace("\n\n\n", "\n\n")
+        return s.strip()
+    LOG.warning("fish_clean 缺失，回复改用内置降级清洗（语义不变）")
 try:
     import importlib.util as _ilu2
     _rem_spec = _ilu2.spec_from_file_location(
@@ -92,7 +103,10 @@ def _key(cfg, sid):
             for k in s.get("key") or []:
                 if str(k or "").strip():
                     return str(k).strip()
-    raise KeyError("key")
+    # 2026-12-13：出厂占位配置（llm_config.json）key 为空时，以前抛 KeyError("key")，
+    # 错误帧只剩一个 "key" 字样，用户无从下手；现在给出可行动的提示。
+    raise RuntimeError(
+        "LLM API key 未配置：请运行一键配置，或在 config.json / llm_config.json 填写 llm.api_key")
 
 
 def _persona():
@@ -194,7 +208,8 @@ def _reply(text, context_mode=False):
     if not context_mode:
         msgs.append({"role": "user", "content": user_text})
     body = {"model": info["model"], "messages": msgs, "stream": False,
-            "max_tokens": 320, "temperature": 0.9, "top_p": 0.95}
+            "max_tokens": int(os.environ.get("FISH_LLM_MAX_TOKENS") or 320),
+            "temperature": 0.9, "top_p": 0.95}
     req = urllib.request.Request(
         info["api_base"].rstrip("/") + "/chat/completions",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -234,7 +249,8 @@ def _stream_reply(text):
     msgs.extend(_history())
     msgs.append({"role": "user", "content": user_text})
     body = {"model": info["model"], "messages": msgs, "stream": True,
-            "max_tokens": 320, "temperature": 0.9, "top_p": 0.95}
+            "max_tokens": int(os.environ.get("FISH_LLM_MAX_TOKENS") or 320),
+            "temperature": 0.9, "top_p": 0.95}
     req = urllib.request.Request(
         info["api_base"].rstrip("/") + "/chat/completions",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -284,8 +300,10 @@ def _balance_loop():
             bal = _balance_once()
             if bal <= BALANCE_THRESHOLD:
                 _push_append("爸爸，DeepSeek 饭钱只剩 %.2f 块了。" % bal)
-        except Exception as exc:
-            raise
+        except Exception as exc:  # noqa: BLE001
+            # 2026-12-13：余额查询依赖 LLM 配置（未配置时 KeyError）与网络。
+            # 以前这里 raise 会让守护线程直接死掉；改成记一笔继续下一轮。
+            LOG.debug("余额检查失败，下一轮再试：%s", str(exc)[:120])
         time.sleep(max(60, BALANCE_INTERVAL))
 
 
@@ -513,17 +531,25 @@ def _memfix(text):
 
 
 def _activity_context():
+    # 2026-12-13：这两个文件是可选上下文，首次运行根本不存在。原来 except 直接
+    # raise，导致每条消息都在拼提示词阶段断连。缺失/损坏一律按空上下文处理。
     try:
         with open(VIDEO_RECENT, encoding="utf-8") as f:
             items = json.load(f)[-6:]
-    except Exception:
-        raise
+    except FileNotFoundError:
+        items = []
+    except Exception as exc:  # noqa: BLE001
+        LOG.debug("video_recent 读取失败，按空处理：%s", str(exc)[:120])
+        items = []
     now = time.time()
     try:
         with open(QQ_RECENT, encoding="utf-8") as f:
             qq = [x for x in json.load(f)[-2:] if now - float(x.get("time") or 0) <= 6 * 3600]
-    except Exception:
-        raise
+    except FileNotFoundError:
+        qq = []
+    except Exception as exc:  # noqa: BLE001
+        LOG.debug("qq_recent 读取失败，按空处理：%s", str(exc)[:120])
+        qq = []
     lines = []
     for item in qq + items:
         u = str(item.get("user") or "").strip()
@@ -546,8 +572,13 @@ def _load_reminders():
     try:
         with open(REMINDERS_FILE, encoding="utf-8") as f:
             return json.load(f).get("items") or []
-    except Exception as exc:
-        raise
+    except FileNotFoundError:
+        # 2026-12-13：首次运行本来就没有提醒文件。以前这里直接向上抛，
+        # _reminder_loop 线程第一轮就死掉且不再重启，提醒功能永久失效。
+        return []
+    except Exception as exc:  # noqa: BLE001
+        LOG.warning("提醒文件损坏，按空列表继续：%s", str(exc)[:120])
+        return []
 
 
 def _save_reminders(items):
@@ -579,7 +610,13 @@ def _push_append(text):
 
 def _add_reminder(text):
     if _parse_reminder is None:
-        raise RuntimeError("reminder vendor 不可用")
+        # 2026-12-13：vendor/fish_remind_core.py 同样不随开源包分发。以前这里抛
+        # RuntimeError，而 /api/send 对每条纯文本消息都会调用本函数，结果是所有文字
+        # 聊天直接断连。提醒只是可选增强，缺失时跳过登记，对话必须照常进行。
+        if not getattr(_add_reminder, "_warned", False):
+            LOG.warning("提醒解析模块缺失，跳过提醒登记（对话不受影响）")
+            _add_reminder._warned = True
+        return None
     try:
         parsed = _parse_reminder(text)
     except Exception as exc:
@@ -734,12 +771,15 @@ def _sticker(reply):
         idx = int(hashlib.sha256(reply.encode("utf-8")).hexdigest()[:8], 16) % len(files)
         return files[idx]
     except Exception as exc:
-        raise
+        LOG.debug("贴图挑选失败，本轮不附贴图：%s", str(exc)[:120])
+        return ""
 
 
 def _voice(text):
+    # 2026-12-13：语音是可选增强，缺依赖或合成失败都不该把整轮回复变成 error 帧
+    # （正文已经流式发出去了，error 帧会让前端把这次回复判为失败）。
     if local_tts is None:
-        raise RuntimeError("local_tts 不可用")
+        return ""
     if not str(text or "").strip():
         return ""
     try:
@@ -749,7 +789,8 @@ def _voice(text):
         mp3 = asyncio.run(local_tts.edge_mp3(spoken or str(text))) or local_tts.synth_mp3(spoken or str(text))
         return base64.b64encode(mp3).decode() if mp3 else ""
     except Exception as exc:
-        raise
+        LOG.warning("语音合成失败，本轮不附语音：%s", str(exc)[:120])
+        return ""
 
 
 def _doodles():
@@ -975,14 +1016,17 @@ class Handler(BaseHTTPRequestHandler):
                 LOG.debug("suppressed exception at %s:%d: %s", __name__, 1006, exc)
                 return self._json(400, {"ok": False, "error": "image decode"})
         if any(k in text for k in ("看看我", "看看爸爸", "看着我", "看看你")):
+            # 2026-12-13：8801 在当前发行包里没有服务在听，原实现 timeout=120 会把整轮
+            # 聊天卡两分钟，失败还只写 debug。改为可配置 + 上限 20 秒 + warning。
+            look_url = os.environ.get("FISH_LOOK_URL") or "http://127.0.0.1:8801/look"
             try:
-                req = urllib.request.Request("http://127.0.0.1:8801/look")
-                with open_with_retry(urllib.request.urlopen, req, timeout=120) as r:
+                req = urllib.request.Request(look_url)
+                with open_with_retry(urllib.request.urlopen, req, timeout=20) as r:
                     desc = str((json.loads(r.read().decode("utf-8")) or {}).get("desc") or "").strip()
                 if desc:
                     note = (note + "\n" if note else "") + ("（电脑摄像头看到：%s）" % desc)
             except Exception as exc:
-                LOG.debug("suppressed exception at %s:%d: %s", __name__, 1015, exc)
+                LOG.warning("摄像头识图不可用（%s）：%s", look_url, str(exc)[:120])
         text_taste = _taste_text(text) if not image_b64 else ""
         if text_taste:
             note = (note + "\n" if note else "") + text_taste

@@ -7,14 +7,15 @@
   "data_dir": "data",
   "gate_token": "你自己生成的一段随机口令（越长越好）",
   "ports": {
-    "web_chat": 8001,
-    "console": 8010,
-    "life_panel": 8005,
-    "brain_map": 8006,
-    "house_3d": 8007,
+    "chat": 8001,
     "gallery": 8002,
-    "video_http_reserved": 8003,
-    "video_https_reserved": 8004
+    "video": 8003,
+    "video_https": 8004,
+    "life": 8005,
+    "brain": 8006,
+    "house": 8007,
+    "hub": 8009,
+    "hands": 8010
   },
   "llm": {
     "provider": "你的 LLM 服务商",

@@ -423,24 +423,31 @@ class DafeiyuMood:
                 stamp = float(data.get("now") or 0) if isinstance(data, dict) else 0
                 self._house_cache = her if (her and now - stamp < 180) else None
             except Exception:
-                raise
+                # 2026-12-13：docstring 本来就承诺「读不到就当没有」。首次运行还没有
+                # houseviz/house-state.json，以前 except 直接 raise，聊天整轮断连。
+                self._house_cache = None
             return self._house_cache
         def _load(self):
+            data = None
             try:
                 with open(self.state_path, encoding="utf-8-sig") as f:
                     data = json.load(f)
+            except FileNotFoundError:
+                # 2026-12-13：首次运行还没有状态文件，直接用出厂默认值生成提示词。
+                data = None
             except Exception:
                 # 主文件坏了（断电/写一半）→ 先从 .bak 恢复，再退回默认值
-                raise
-            try:
-                if isinstance(data, dict):
-                    merged = dict(DEFAULTS)
-                    merged.update(data)
-                    if not merged.get("last_meal"):
-                        merged["last_meal"] = time.time()
-                    return merged
-            except Exception as exc:
-                raise
+                try:
+                    with open(str(self.state_path) + ".bak", encoding="utf-8-sig") as f:
+                        data = json.load(f)
+                except Exception:
+                    data = None
+            if isinstance(data, dict):
+                merged = dict(DEFAULTS)
+                merged.update(data)
+                if not merged.get("last_meal"):
+                    merged["last_meal"] = time.time()
+                return merged
             fresh = dict(DEFAULTS)
             fresh["last_meal"] = time.time()
             return fresh

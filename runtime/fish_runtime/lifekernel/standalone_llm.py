@@ -28,12 +28,80 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from standalone_prompt import build_prompt  # noqa: E402
 
 
+def _usable(cfg: dict) -> bool:
+    """出厂 llm_config.json 是占位符（example.invalid + 空 key），当作不可用。"""
+    for src in (cfg.get("provider_sources") or []):
+        if not isinstance(src, dict):
+            continue
+        base = str(src.get("api_base") or "")
+        keys = [str(k).strip() for k in (src.get("key") or []) if str(k).strip()]
+        if base.startswith("https://") and "example.invalid" not in base and keys:
+            return True
+    return False
+
+
+def _derive_from_plain(path: str):
+    """llm_config.json 缺失或仍是占位符时，回落到上两级目录的 config.json。
+
+    一键配置只写 config.json 的 llm 段（provider/api_key/base_url/model），而现役聊天
+    后端读的是 llm_config.json 的 provider/provider_sources 结构，两者之间没有任何
+    写入方衔接。这里做读侧兜底，不改写入方布局。
+    """
+    plain = None
+    for start in (os.path.dirname(os.path.abspath(path)),
+                  os.path.dirname(os.path.abspath(__file__))):
+        cur = start
+        for _ in range(5):
+            cand = os.path.join(cur, "config.json")
+            if os.path.isfile(cand):
+                try:
+                    with open(cand, encoding="utf-8-sig") as f:
+                        probe = json.load(f)
+                except Exception:  # noqa: BLE001
+                    probe = None
+                if isinstance(probe, dict) and (probe.get("llm") or {}).get("api_key"):
+                    plain = probe
+                    break
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                break
+            cur = parent
+        if plain is not None:
+            break
+    if plain is None:
+        return None
+    llm = (plain or {}).get("llm") or {}
+    base = str(llm.get("base_url") or "").strip().rstrip("/")
+    key = str(llm.get("api_key") or "").strip()
+    model = str(llm.get("model") or "").strip() or "deepseek-chat"
+    if not base.startswith("https://") or "example.invalid" in base or not key:
+        return None
+    return {
+        "default_provider": "lysmor-config",
+        "provider": [{"id": "lysmor-config", "provider_source_id": "lysmor-config-source",
+                      "model": model, "timeout": 60}],
+        "provider_sources": [{"id": "lysmor-config-source", "api_base": base,
+                              "key": [key], "enable": True}],
+    }
+
+
 def load_config(path: str) -> dict:
-    with open(path, encoding="utf-8-sig") as f:
-        cfg = json.load(f)
-    if not isinstance(cfg, dict):
+    cfg = None
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            cfg = json.load(f)
+    except OSError:
+        cfg = None
+    if cfg is not None and not isinstance(cfg, dict):
         raise ValueError("cmd_config 不是 object")
-    return cfg
+    if isinstance(cfg, dict) and _usable(cfg):
+        return cfg
+    derived = _derive_from_plain(path)
+    if derived is not None:
+        return derived
+    if isinstance(cfg, dict):
+        return cfg
+    raise FileNotFoundError(path)
 
 
 def default_provider_id(cfg: dict) -> str:

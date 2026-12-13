@@ -25,6 +25,11 @@ def load_history(store_path: str, limit: int = 8) -> list[dict]:
 
 
 def recall_memories(memdb_path: str, text: str, limit: int = 3) -> list[str]:
+    # 2026-12-13：首次运行还没有 livingmemory.db，等于还没有记忆，聊天侧降级为
+    # 空记忆（原样抛 MemoryRecallError 会让 /api/send 每条消息断连）。缺库以外的
+    # 失败（库损坏、FTS 缺表）仍然向上抛，不掩盖真实故障。
+    if not os.path.exists(memdb_path):
+        return []
     provider = HybridMemoryProvider(memdb_path)
     try:
         return [str(r.text or "").strip() for r in provider.recall(text, limit=limit)

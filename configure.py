@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """一键配置
 
 两条路，效果一样：
@@ -257,6 +257,16 @@ def save_identity(cfg, identity_raw, persona):
     return p
 
 
+IDENTITY_META_PROMPT = (
+    "你在帮用户把一句简短的身份词扩写成一段可直接使用的人格提示词。\n"
+    "要求：\n"
+    "1. 用第二人称「你」写这个人是谁、和用户是什么关系、平时怎么说话；\n"
+    "2. 只使用身份词里已有的信息，职业、年龄、经历一律不要编造；\n"
+    "3. 语气具体、可执行，写清说话习惯与相处方式，避免空泛形容词；\n"
+    "4. 总长度 300-600 字，只输出提示词正文，不要标题、不要解释、不要代码块。"
+)
+
+
 def optimize_identity(identity_raw, llm):
     """用使用者自己的 API 把身份词扩写成完整人格提示词。返回提示词正文。"""
     import urllib.request
@@ -289,6 +299,27 @@ def optimize_identity(identity_raw, llm):
     if not text:
         raise RuntimeError("API 返回了空内容，换个模型或重试")
     return text
+
+
+def _rewrite_ports(text, port_pats):
+    """两段式改写端口号。
+
+    直接顺序 subn 有个致命缺陷：用户把 8001/8002 对调时，第一次把所有 8001 改成 8002，
+    第二次又把所有 8002 改回 8001，结果两个端口都变成 8001。先全部换成占位符、再统一
+    落成目标值，才能支持对调与环状重映射。
+    """
+    if not port_pats:
+        return text, 0
+    tokens = []
+    total = 0
+    for idx, (pat, new) in enumerate(port_pats):
+        token = "\x00LYSMOR_PORT_%d\x00" % idx
+        text, c = pat.subn(token, text)
+        total += c
+        tokens.append((token, str(new)))
+    for token, new in tokens:
+        text = text.replace(token, new)
+    return text, total
 
 
 def apply_config(cfg):
@@ -336,9 +367,8 @@ def apply_config(cfg):
             text = raw
             for old, new in repl:
                 text = text.replace(old, new)
-            for pat, new in port_pats:
-                text, c = pat.subn(new, text)
-                n_repl += c
+            text, c = _rewrite_ports(text, port_pats)
+            n_repl += c
             if text != raw:
                 try:
                     with open(p, "w", encoding="utf-8", newline="") as f:
