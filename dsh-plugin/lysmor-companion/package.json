@@ -1,7 +1,7 @@
 {
   "name": "dsh-lysmor-companion",
   "description": "Lysmor companion bridge: her embodied session, health tri-state light, push notification bridge, doodles — zero-degradation plugin over the fish brain (single-brain principle).",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "main": "lib/index.js",
   "files": [
@@ -12,6 +12,10 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
     }
   },
   "peerDependencies": {
@@ -21,5 +25,10 @@
   },
   "scripts": {
     "build": "node build.mjs"
+  },
+  "exports": {
+    "./client": {
+      "default": "./lib/client.js"
+    }
   }
 }

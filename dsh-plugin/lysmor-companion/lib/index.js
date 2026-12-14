@@ -180,6 +180,28 @@ export function apply(ctx) {
       return { kind: 'success', text: JSON.stringify(r).slice(0, 2000), metadata: r }
     },
   })
+  ctx.tools.register({
+    name: 'lysmor_rational_mode',
+    description: '绝对理智模式开关（仅当前会话）：用户要求开启/关闭/查询时调用。on=开启纯理性任务执行（无情感化表达、直接给结论）；off=关闭；status=查询当前状态。',
+    parameters: {
+      action: { type: 'string', required: true, description: 'on | off | status' },
+    },
+    async execute(args, exec) {
+      const sid = sessionKey(exec?.agent)
+      if (!sid) return { kind: 'error', text: '无法识别当前会话，无法切换绝对理智模式。' }
+      const action = String(args.action || 'status').toLowerCase()
+      const st = store[sid] || (store[sid] = {})
+      if (action === 'on' || action === 'off') {
+        st.rational = action === 'on'
+        saveStore(store)
+      }
+      const now = !!st.rational
+      const text = action === 'status'
+        ? (now ? '绝对理智模式：当前会话已开启。' : '绝对理智模式：当前会话未开启。')
+        : (now ? '绝对理智模式已开启（仅本会话）：直接给结论、禁情感化表达。' : '绝对理智模式已关闭（本会话），恢复正常表达。')
+      return { kind: 'success', text, metadata: { session: sid, rational: now } }
+    },
+  })
 
   // ---- authenticated fetch routes (owner-only, BR-129: no bare webserver routes) ----
   const conn = Reflect.get(ctx, 'connection')
@@ -219,6 +241,43 @@ export function apply(ctx) {
       return new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } })
     })
   }
+
+  // ---- UI bridge routes (webServer, same-origin page-reachable, notify-me pattern) ----
+  // 浏览器端与桌面端共用：shell 把 dsh-app://app 非 static 路径原样转发到宿主 webServer（带 host cookie），
+  // 页面同源 fetch 即可达。只承载提示词开关状态（无密钥、无记忆写入），风险面最小。
+  ctx.inject?.(['webServer'], (webCtx) => {
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+    webCtx.effect(
+      () => webCtx.webServer.register({
+        kind: 'exact', path: '/__lysmor-companion/rational',
+        handler: async (request) => {
+          try {
+            const u = new URL(request.url)
+            if (request.method === 'GET') {
+              const sid = u.searchParams.get('session') || ''
+              const st = sid ? (store[sid] || {}) : {}
+              return json({ ok: true, session: sid, rational: !!st.rational, bound: !!st.bound })
+            }
+            if (request.method === 'POST') {
+              const body = await request.json().catch(() => ({}))
+              const sid = String(body.session || u.searchParams.get('session') || '')
+              if (!sid) return json({ ok: false, error: 'session id required' }, 400)
+              const st = store[sid] || (store[sid] = {})
+              if (typeof body.rational === 'boolean') st.rational = body.rational
+              else st.rational = !st.rational // 无显式值=切换
+              if (typeof body.bound === 'boolean') st.bound = body.bound
+              saveStore(store)
+              return json({ ok: true, session: sid, rational: !!st.rational, bound: !!st.bound })
+            }
+            return json({ ok: false, error: 'method not allowed' }, 405)
+          } catch (e) {
+            return json({ ok: false, error: String(e?.message || e) }, 500)
+          }
+        },
+      }),
+      'lysmor-companion: rational state bridge route',
+    )
+  })
 
   // NOTE: S-001 skill provider registration REMOVED (session isolation, m03954) —
   // snapshot now injected via the scoped systemPrompt.section above; see README.
