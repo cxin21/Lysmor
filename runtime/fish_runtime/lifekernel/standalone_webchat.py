@@ -799,8 +799,11 @@ def _voice(text):
 def _doodles():
     try:
         names = os.listdir(GALLERY)
+    except FileNotFoundError:
+        return []
     except Exception as exc:
-        raise
+        LOG.debug("gallery 读取失败，本轮无简笔画：%s", exc)
+        return []
     doodles = sorted([n for n in names if n.startswith("doodle_") and n.lower().endswith((".jpg", ".png"))], reverse=True)
     sketches = sorted([n for n in names if n.startswith("sketch_") and n.lower().endswith((".jpg", ".png"))], reverse=True)
     def ts(n):
