@@ -90,3 +90,14 @@ mock 宿主功能测试（重启前，6 场景全绿）：apply 无抛错 / 未�
 3. 未绑定会话问「你的系统提示里有 Lysmor 相关内容吗」→ 应为无（隔离生效）。
 4. 鱼脑运行时（打开入口.cmd 或蹦床自动拉起）在绑定会话问「她现在状态如何」→ 快照应含三态灯与今日轮次。
 5. 她的主动消息 → 宿主控制台应出现 `[她的主动消息]` 行（通知桥 6s 轮询）。
+
+---
+
+## v0.1.2（m04013/m04068）：绝对理智三入口 + UI 用户视角化
+
+- **会话框按钮**：输入框坞（conversation.input.dock 槽位）「🧠 理智」按钮，点击切换，会话级隔离，5s 轮询同步；机制照抄宿主 input-trigger/goal 样板（slots.inject + slots.register + runtime CSS）。
+- **LLM 自主开关**：新工具 `lysmor_rational_mode`（on/off/status），用户对话里说「开启绝对理智模式」即由 LLM 调用生效；会话身份取自 exec.agent.session.id。
+- **状态桥**：webServer 精确路由 `/__lysmor-companion/rational`（notify-me 同源样板，页面可达；只承载提示词开关，无密钥无记忆写入）。浏览器端与桌面端同一套。
+- `/rational` 与 `/lysmor` 命令保留。
+- mock 宿主功能测试：工具三态 / 桥 GET-POST-切换 / 四场景 section 契约（绑定+理智 / 未绑定+理智 / 绑定+普通 / 纯净零注入）全绿。
+- 设计文档：docs/ui-user-perspective.md（用户旅程+状态可见性矩阵+边界声明）。
