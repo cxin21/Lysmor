@@ -521,7 +521,8 @@ def check_setup():
             add("ok", "端口·%s" % k, str(pv), "")
 
     # 8) 关键服务文件
-    for name, rel in (("Hub", "hub/server.py"), ("网页聊天", "webchat/server.py"),
+    for name, rel in (("Hub", "hub/server.py"),
+                      ("网页聊天", "../runtime/fish_runtime/lifekernel/standalone_webchat.py"),
                       ("生命面板", "lifeviz/server.py"), ("记忆星图", "brainviz/server.py"),
                       ("大平层", "houseviz/server.py")):
         p = os.path.join(CODE, rel)
