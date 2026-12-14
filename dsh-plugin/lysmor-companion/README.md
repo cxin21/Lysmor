@@ -101,3 +101,12 @@ mock 宿主功能测试（重启前，6 场景全绿）：apply 无抛错 / 未�
 - `/rational` 与 `/lysmor` 命令保留。
 - mock 宿主功能测试：工具三态 / 桥 GET-POST-切换 / 四场景 section 契约（绑定+理智 / 未绑定+理智 / 绑定+普通 / 纯净零注入）全绿。
 - 设计文档：docs/ui-user-perspective.md（用户旅程+状态可见性矩阵+边界声明）。
+
+
+## v0.3 侧栏「Lysmor」页（2026-12-14）
+
+- **入口**：侧栏新增 Lysmor 图标行（sidebar.panellist id=lysmor order=45）+ main 槽页面（key=lysmor）；机制照抄 @linxin666/dsh-ssh registerSshPanel 样板（slots.inject 两段注册，槽位缺失时页面缺席不拖垮启动）。
+- **区块**（docs/sidebar-page-design.md 六区块定稿的前五项）：桥接状态卡（三态灯/心跳/主动开关）· 今日对话卡（轮次+首末摘录）· 她的主动消息时间线（最近 20 条，轮询器缓存）· 快捷操作（理智开关+绑定状态）· 原生面板入口（Hub 8009 四面板链接）。
+- **数据源**：新增聚合桥路由 GET /__lysmor-companion/panel（宿主轮询器缓存 health/today/push，页面零直连鱼脑、5s 刷新）；轮询器收到新推送条目同步写入 cache.push（截 20 条）。
+- **验证**：node --check + build OK；mock 宿主 5 场景（两路由注册/panel 空缓存 {triState:red}/rational POST 写入/section 契约）全绿；桥探针 14 项 PASS（原 13 项 + 合计行）。
+- **待活体验证**（需重启宿主）：侧栏行渲染、main 页挂载、panel 路由带 cookie 同源访问、iframe 链接跳转。

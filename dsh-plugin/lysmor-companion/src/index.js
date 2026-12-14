@@ -74,7 +74,7 @@ export function apply(ctx) {
 
   // ---- per-session store + scoped prompt section (isolation + rational mode) ----
   const store = loadStore()
-  const cache = { health: null, today: null } // refreshed by poller; section renders sync
+  const cache = { health: null, today: null, push: [] } // refreshed by poller; section renders sync; push=recent proactive messages (v0.3 panel)
 
   ctx.systemPrompt?.section?.({
     name: 'lysmor:companion',
@@ -277,6 +277,38 @@ export function apply(ctx) {
       }),
       'lysmor-companion: rational state bridge route',
     )
+    webCtx.effect(
+      () => webCtx.webServer.register({
+        kind: 'exact', path: '/__lysmor-companion/panel',
+        handler: async (request) => {
+          try {
+            const u = new URL(request.url)
+            const sid = u.searchParams.get('session') || ''
+            const st = sid ? (store[sid] || {}) : {}
+            const h = cache.health
+            return json({
+              ok: true,
+              session: sid,
+              bound: !!st.bound,
+              rational: !!st.rational,
+              bridge: h ? {
+                reachable: h.mode === 'standalone',
+                mode: h.mode || null,
+                triState: (h.proactive && h.proactive.live === true && !h.proactive?.disabled) ? 'green'
+                  : (h.mode === 'standalone') ? 'yellow' : 'red',
+                proactive: h.proactive || null,
+                fetchedAt: h.fetchedAt || null,
+              } : { reachable: false, triState: 'red', proactive: null, fetchedAt: null },
+              today: cache.today || null,
+              push: cache.push || [],
+            })
+          } catch (e) {
+            return json({ ok: false, error: String(e?.message || e) }, 500)
+          }
+        },
+      }),
+      'lysmor-companion: panel state bridge route',
+    )
   })
 
   // NOTE: S-001 skill provider registration REMOVED (session isolation, m03954) —
@@ -284,6 +316,7 @@ export function apply(ctx) {
 
   // ---- v1 notification bridge: poll /api/push every 6s (BR-132, >=5s) + cache refresh ----
   let cursor = null
+  cache.pushCursor = () => cursor // panel 路由读取当前游标（闭包）
   let stopped = false
   let tick = 0
   let polling = false
@@ -302,6 +335,8 @@ export function apply(ctx) {
         for (const item of Array.isArray(r.items) ? r.items : []) {
           if (Number(item.seq) > cursor) cursor = Number(item.seq)
           ctx.console?.info?.('[她的主动消息] ' + (item.text || ''))
+          cache.push.unshift({ seq: item.seq, ts: item.ts, text: String(item.text || '') })
+          if (cache.push.length > 20) cache.push.length = 20
         }
       }
     } catch {
