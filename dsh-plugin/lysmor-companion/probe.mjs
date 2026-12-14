@@ -111,8 +111,9 @@ server.listen(PORT, '127.0.0.1', async () => {
     const p2v = await pushSince(base, '', 5)
     check('D9 push since=5 无新条目', p2v.items.length === 0, p2v)
 
-    // 8) 发现协议负例：env 指死端口且其他候选无监听 → 抛错
+    // 8) 发现协议负例：env 指死端口且默认候选被收紧（FISH_BRIDGE_NO_DEFAULT_CANDIDATES=1，与真实例解耦） → 抛错
     process.env.FISH_STANDALONE_PORT = '18790'
+    process.env.FISH_BRIDGE_NO_DEFAULT_CANDIDATES = '1'
     const b4 = await loadBridge()
     let err3 = null
     try { await b4.discoverEndpoint() } catch (e) { err3 = e }

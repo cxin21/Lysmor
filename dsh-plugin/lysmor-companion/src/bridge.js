@@ -42,8 +42,10 @@ export async function discoverEndpoint(log = () => {}) {
       }
     }
   } catch {}
-  // 4) default candidates + probe mode=standalone
-  for (const p of [8001, 8788, 8791, 8899]) if (!candidates.includes(p)) candidates.push(p)
+  // 4) default candidates + probe mode=standalone（FISH_BRIDGE_NO_DEFAULT_CANDIDATES=1 可收紧发现面，供负例测试与显式部署）
+  if (process.env.FISH_BRIDGE_NO_DEFAULT_CANDIDATES !== '1') {
+    for (const p of [8001, 8788, 8791, 8899]) if (!candidates.includes(p)) candidates.push(p)
+  }
   for (const port of candidates) {
     const base = `http://127.0.0.1:${port}`
     try {
@@ -77,7 +79,8 @@ export async function healthCheck(base, token) {
   } catch {}
   const live = proactive?.live === true
   const disabled = proactive?.proactive_disabled === true
-  const state = (!proactive || disabled) ? 'green' : live ? 'green' : 'yellow'
+  // T-002/QA-015 三态契约：绿=栈活且主动性活；黄=栈活但主动性死（disabled / 状态不可读 / 心跳超时）；红由调用方在探测异常时渲染
+  const state = live && !disabled ? 'green' : 'yellow'
   return { bridge: 'up', mode: hb.mode, proactive, triState: state }
 }
 
