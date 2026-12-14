@@ -42,3 +42,22 @@
 - 诊断导出：`import { _probe } from './lib/bridge.js'` 可读实际生效常量；`FISH_BRIDGE_DEBUG=1` 打印逐轮判据到 stderr。
 - P3 鱼脑侧 20/20 PASS 见 Temp/lysmor_p3_probe.py（四实例 18793-18796：心跳/判死翻转/today-summary 过滤/token 三来源/403/503 fail-closed）。
 - 关键教训（写 mock 时必读）：Node `res.writeHead()` 只准备头**不刷盘**；mock 必须在 writeHead 后 `res.flushHeaders()`，否则头随首个 body write 一起到达，fetch 迟 resolve，首帧超时窗口测不到。真鱼脑无此问题：standalone_webchat.py:1053-1057 在流式写帧(:1059)之前 `end_headers()`，Python wfile 无缓冲，头早于首帧刷盘——bridge「首帧时钟从 fetch resolve 起算」对真脑=测首 token 延迟，语义正确。
+
+## 三态灯语义（QA-015，已真机三场景实证）
+
+- 绿 = 栈活且主动性活（proactive live && !disabled）
+- 黄 = 栈活但主动性死（FISH_DISABLE_PROACTIVE=1 / proactive-status 不可读 / 心跳超阈值 90s，FISH_PROACTIVE_LIVE_SECS 可调）
+- 红 = 栈死（health 不通，抛错由调用方渲染离线态）
+
+实测：黄实例（FISH_DISABLE_PROACTIVE=1，端口 18797）→ yellow；现役 8791 心跳活 → green；死端口 18999 → throw fetch failed。
+
+## 环境变量开关
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| FISH_BRIDGE_FIRST_FRAME_TIMEOUT | 30000ms | 首帧等待超时（毫秒） |
+| FISH_BRIDGE_IDLE_TIMEOUT | 15000ms | NDJSON 帧间超时（毫秒） |
+| FISH_BRIDGE_TOTAL_TIMEOUT | 60000ms | 单次请求总超时（毫秒） |
+| FISH_BRIDGE_CONNECT_TIMEOUT | 3000ms | 连接超时（毫秒） |
+| FISH_BRIDGE_NO_DEFAULT_CANDIDATES | 未设 | 设 1 时跳过发现协议第四步的默认候选端口 [8001,8788,8791,8899]，仅信 env/config/supervisor 三源（收紧发现面） |
+| FISH_API_TOKEN / FISH_API_TOKEN_REQUIRE | 未设 | 桥侧鉴权（见 Lysmor 侧 bridge_api.py） |
