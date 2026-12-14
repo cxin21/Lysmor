@@ -1,8 +1,17 @@
 /** dsh-lysmor-companion — host half (cordis plugin).
- *  Single-brain principle (A-001/E4/E11): everything flows through the fish brain bridge.
- *  Surfaces: T-001..T-004 agent tools, /api/lysmor/* fetch routes, companion-skill (S-001),
- *  push notification polling loop (v1, >=5s interval, P7 cursor).
+ *  Single-brain principle (A-001/E11): everything flows through the fish brain bridge.
+ *  Surfaces: T-001..T-004 agent tools, /api/lysmor/* fetch routes,
+ *  scoped systemPrompt section (session isolation + absolute-rational mode),
+ *  per-session commands (/lysmor bind, /rational), push polling loop (v1, P7 cursor).
+ *
+ *  Session isolation (m03954): unbound sessions get ZERO prompt injection.
+ *  The S-001 skill-catalog registration was REMOVED for this reason — the global
+ *  available_skills catalog would leak into every session; a scoped section
+ *  (gated per-session) replaces it. Deviation from S-001 design recorded in README.
  */
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
 import {
   discoverEndpoint, healthCheck, pushSince, latestDoodle, todaySummary, sendStreaming,
 } from './bridge.js'
@@ -11,11 +20,37 @@ import { renderSnapshot } from './snapshot.js'
 
 export const name = 'lysmor-companion'
 
-/** Minimal inject set: tools for agent tools, connection for authenticated fetch routes,
- *  skills for the companion skill provider, systemPrompt is NOT used (skill provider covers it). */
-export const inject = ['tools', 'connection', 'skills']
+export const inject = ['tools', 'connection', 'systemPrompt', 'commands']
 
 export const Config = undefined // all configuration comes from env + credentials for now
+
+// ---- per-session state store (bound / rational), persisted, best-effort ----
+const STATE_DIR = path.join(os.homedir(), '.dsh', 'lysmor-companion')
+const STATE_FILE = path.join(STATE_DIR, 'session-state.json')
+function loadStore() {
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {} } catch { return {} }
+}
+function saveStore(store) {
+  try { fs.mkdirSync(STATE_DIR, { recursive: true }); fs.writeFileSync(STATE_FILE, JSON.stringify(store, null, 2)) } catch { /* best-effort */ }
+}
+function sessionKey(agent) {
+  return String(agent?.session?.id ?? agent?.session?.header?.id ?? '')
+}
+
+const RATIONAL_PROMPT = [
+  '【绝对理智模式 · 本会话已启用】',
+  '- 直接给结论、依据与下一步；禁止情感化表达、陪伴语气、寒暄与鼓励性话术。',
+  '- 不主动闲聊；信息不足时只提最小必要问题。',
+  '- 事实与推测严格区分；不确定就明说不确定。',
+  '- 本模式仅改变表达方式，不改变工具与安全约束。',
+].join('\n')
+
+const USAGE_RULES = [
+  '本会话已绑定她（Lysmor 具身会话，单脑原则）。',
+  '- 与她对话：把用户原话经 lysmor_send 工具透传（不解析、不改写触发词，E11）。',
+  '- 查她的状态：lysmor_health；她的主动消息由通知桥自动呈现，无需轮询。',
+  '- 皮不落库、不直调 LLM；桥不可达时按离线态如实告知，绝不虚构她的回复。',
+].join('\n')
 
 export function apply(ctx) {
   // ---- endpoint discovery (cached; re-run on failure) ----
@@ -37,7 +72,60 @@ export function apply(ctx) {
     }
   }
 
-  // ---- agent tools T-001..T-004 ----
+  // ---- per-session store + scoped prompt section (isolation + rational mode) ----
+  const store = loadStore()
+  const cache = { health: null, today: null } // refreshed by poller; section renders sync
+
+  ctx.systemPrompt?.section?.({
+    name: 'lysmor:companion',
+    order: 130,
+    text: ({ agent }) => {
+      const sid = sessionKey(agent)
+      if (!sid) return ''
+      const st = store[sid] || {}
+      if (st.rational) {
+        return st.bound
+          ? RATIONAL_PROMPT + '\n（本会话仍绑定 Lysmor 桥：与她交互时用 lysmor_send / lysmor_health，但保持绝对理智表达。）'
+          : RATIONAL_PROMPT
+      }
+      if (!st.bound) return '' // 未绑定会话零注入（不介入 Lysmor）
+      return renderSnapshot(cache.health, cache.today) + '\n\n' + USAGE_RULES
+    },
+  })
+
+  ctx.commands?.register?.({
+    name: 'lysmor',
+    description: '把当前会话绑定为「她的会话」（Lysmor 具身会话）；再次执行解绑。',
+    input: { hint: '无参数' },
+    handler: invocation => {
+      const sid = sessionKey(invocation?.agent)
+      if (!sid) return { kind: 'error', text: '无法识别当前会话，绑定失败。' }
+      const st = store[sid] || (store[sid] = {})
+      st.bound = !st.bound
+      saveStore(store)
+      return { kind: 'success', text: st.bound
+        ? '已绑定：本会话现在是「她的会话」——她的状态快照将随提示词注入，与她对话用 lysmor_send 透传。再次 /lysmor 解绑。'
+        : '已解绑：本会话恢复普通会话，Lysmor 零注入（不介入）。' }
+    },
+  })
+
+  ctx.commands?.register?.({
+    name: 'rational',
+    description: '绝对理智模式：本会话切换纯理性任务执行（无情感表达、无陪伴语气、直接给结论）。再次执行关闭。',
+    input: { hint: '无参数' },
+    handler: invocation => {
+      const sid = sessionKey(invocation?.agent)
+      if (!sid) return { kind: 'error', text: '无法识别当前会话，切换失败。' }
+      const st = store[sid] || (store[sid] = {})
+      st.rational = !st.rational
+      saveStore(store)
+      return { kind: 'success', text: st.rational
+        ? '绝对理智模式已开启（仅本会话）：纯理性任务执行，无情感化表达。再次 /rational 关闭。'
+        : '绝对理智模式已关闭（本会话）。' }
+    },
+  })
+
+  // ---- agent tools T-001..T-004 (global tool face; passive, never auto-invoked) ----
   ctx.tools.register({
     name: 'lysmor_send',
     description: '把一条用户发言经 INT-001 桥透传给 Lysmor 鱼脑并取回流式回复（NDJSON 帧序 t/img/voice/done）。三段超时：连接 3s、首帧 30s、帧间 15s，总 60s。',
@@ -80,7 +168,7 @@ export function apply(ctx) {
       const since = Number.isFinite(args.since) ? Number(args.since) : 0
       const r = await bridgeCall((b, t) => pushSince(b, t, since), 'push')
       const items = Array.isArray(r.items) ? r.items : []
-      return { kind: 'success', text: items.length ? items.map(i => `[${i.seq}] ${i.text}`).join('\n') : '(无新推送)', metadata: { count: items.length, last: r.last } }
+      return { kind: 'success', text: items.length ? items.map(i => '[' + i.seq + '] ' + i.text).join('\n') : '(无新推送)', metadata: { count: items.length, last: r.last } }
     },
   })
   ctx.tools.register({
@@ -96,8 +184,8 @@ export function apply(ctx) {
   // ---- authenticated fetch routes (owner-only, BR-129: no bare webserver routes) ----
   const conn = Reflect.get(ctx, 'connection')
   if (conn?.fetch?.register) {
-    const route = (path, handler) => conn.fetch.register({
-      path, methods: ['GET', 'POST'], requestBody: 'streaming',
+    const route = (path2, handler) => conn.fetch.register({
+      path: path2, methods: ['GET', 'POST'], requestBody: 'streaming',
       fetch: async (request) => {
         try { return await handler(request) }
         catch (e) {
@@ -132,52 +220,17 @@ export function apply(ctx) {
     })
   }
 
-  // ---- companion skill (S-001 dynamic snapshot; get() 现调无缓存) ----
-  const provider = {
-    name: 'lysmor-companion-snapshot',
-    list: () => Promise.resolve([{
-      name: 'lysmor-companion',
-      description: '她此刻的状态快照：五身份文件摘要、life_state 六轴、今日对话摘要与三态灯桥接状态（只读，来自鱼脑）。',
-      invocation: { modelInvocable: true, userInvocable: true },
-      provider: 'lysmor-companion-snapshot',
-      source: 'plugin',
-    }]),
-    async get() {
-      try {
-        const b = await withBase()
-        const token = await resolveToken(ctx)
-        const [health, today] = await Promise.all([
-          healthCheck(b, token).catch(() => null),
-          todaySummary(b, token).catch(() => null),
-        ])
-        return {
-          name: 'lysmor-companion',
-          description: '她此刻的状态快照（只读，来自鱼脑桥）。',
-          invocation: { modelInvocable: true, userInvocable: true },
-          provider: 'lysmor-companion-snapshot',
-          source: 'plugin',
-          content: renderSnapshot(health, today),
-        }
-      } catch (e) {
-        // S-001 降级契约：读取失败降级占位，会话不阻塞
-        return {
-          name: 'lysmor-companion',
-          description: '她此刻的状态快照（桥不可达降级占位）。',
-          invocation: { modelInvocable: true, userInvocable: true },
-          provider: 'lysmor-companion-snapshot',
-          source: 'plugin',
-          content: '[Lysmor 桥不可达：快照暂不可用。三态灯=红。请稍后重试 lysmor_health。]',
-        }
-      }
-    },
-  }
-  ctx.skills.registerProvider(() => provider)
+  // NOTE: S-001 skill provider registration REMOVED (session isolation, m03954) —
+  // snapshot now injected via the scoped systemPrompt.section above; see README.
 
-  // ---- v1 notification bridge: poll /api/push every 6s (BR-132, >=5s) ----
+  // ---- v1 notification bridge: poll /api/push every 6s (BR-132, >=5s) + cache refresh ----
   let cursor = null
   let stopped = false
+  let tick = 0
+  let polling = false
   const timer = setInterval(async () => {
-    if (stopped) return
+    if (stopped || polling) return
+    polling = true
     try {
       const b = await withBase()
       const token = await resolveToken(ctx)
@@ -185,16 +238,28 @@ export function apply(ctx) {
         // P7: 初始化不回放历史（防装机后通知洪水）
         const r = await pushSince(b, token, 0)
         cursor = Number(r.last) || 0
-        return
-      }
-      const r = await pushSince(b, token, cursor)
-      for (const item of Array.isArray(r.items) ? r.items : []) {
-        if (Number(item.seq) > cursor) cursor = Number(item.seq)
-        ctx.console?.info?.('[她的主动消息] ' + (item.text || ''))
+      } else {
+        const r = await pushSince(b, token, cursor)
+        for (const item of Array.isArray(r.items) ? r.items : []) {
+          if (Number(item.seq) > cursor) cursor = Number(item.seq)
+          ctx.console?.info?.('[她的主动消息] ' + (item.text || ''))
+        }
       }
     } catch {
       // 轮询失败不推进游标（at-least-once），下轮重拉
+    } finally {
+      polling = false
     }
+    // 缓存刷新（每 2 个 tick ≈ 12s）：供 scoped section 同步渲染（≤12s 新鲜度）
+    if (tick % 2 === 1) {
+      try {
+        const b = await withBase()
+        const token = await resolveToken(ctx)
+        cache.health = await healthCheck(b, token).catch(() => cache.health)
+        cache.today = await todaySummary(b, token).catch(() => cache.today)
+      } catch { /* keep last known */ }
+    }
+    tick++
   }, 6000)
   ctx.effect(() => () => { stopped = true; clearInterval(timer) }, 'lysmor-companion: push polling loop')
 }

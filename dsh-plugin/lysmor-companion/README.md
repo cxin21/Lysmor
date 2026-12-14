@@ -61,3 +61,32 @@
 | FISH_BRIDGE_CONNECT_TIMEOUT | 3000ms | 连接超时（毫秒） |
 | FISH_BRIDGE_NO_DEFAULT_CANDIDATES | 未设 | 设 1 时跳过发现协议第四步的默认候选端口 [8001,8788,8791,8899]，仅信 env/config/supervisor 三源（收紧发现面） |
 | FISH_API_TOKEN / FISH_API_TOKEN_REQUIRE | 未设 | 桥侧鉴权（见 Lysmor 侧 bridge_api.py） |
+
+---
+
+## 会话隔离与绑定（v0.1.1，2026-12-14）
+
+设计要求（m03954）：不介入 Lysmor 的会话必须零注入。
+
+- 未绑定会话：**零提示词注入**（scoped section 对非绑定会话返回空），无人格泄漏。/api/lysmor/* 路由仍可用（owner-only）；agent 工具为全局被动面（宿主无按会话注册工具的 API，工具仅在被调用时生效）。
+- `/lysmor`：把当前会话绑定为「她的会话」（再次执行解绑）。绑定后她的状态快照随提示词 scoped 注入（systemPrompt.section order 130，仅本会话可见）。
+- `/rational`：**绝对理智模式**（再次执行关闭），任意会话可用。开启后该会话按纯理性任务执行：无情感化表达、无陪伴语气、直接给结论；在她的会话中开启则抑制人格快照、仅保留桥交互提示。
+- 状态持久化：`~/.dsh/lysmor-companion/session-state.json`（按 session id）。
+
+### 设计偏差记录（S-001）
+
+S-001 原设计经 skills.registerProvider 全局注册——但 available_skills 目录是全局的，会泄漏进所有会话，违反会话隔离要求（m03954）。已改为 scoped systemPrompt.section（text 函数按会话判定；活体先例：@michengai/dsh-pua 的 section.text 函数式注入）。快照数据由通知桥轮询缓存（≤12s 新鲜度）供同步渲染——section.text 必须同步返回，与 S-001「现调无缓存」语义的偏差一并记录于此。
+
+mock 宿主功能测试（重启前，6 场景全绿）：apply 无抛错 / 未绑定零注入 / 绑定→快照注入含三态灯 / rational 抑制快照 / 跨会话隔离 / 状态持久化。
+
+## 侧边栏 Lysmor 页面设计（v0.2 规划）
+
+见 [docs/sidebar-page-design.md](docs/sidebar-page-design.md)。当前宿主 dsh-client 未发现插件面板注册 API（grep 无命中），属重启后探针项。
+
+## 重启验证清单（宿主重启后在浏览器验证）
+
+1. 新会话输入 `/lysmor` → 应返回「已绑定」提示；再执行一次 → 「已解绑」。
+2. 输入 `/rational` → 「绝对理智模式已开启」；后续回复应变纯理性。再执行关闭。
+3. 未绑定会话问「你的系统提示里有 Lysmor 相关内容吗」→ 应为无（隔离生效）。
+4. 鱼脑运行时（打开入口.cmd 或蹦床自动拉起）在绑定会话问「她现在状态如何」→ 快照应含三态灯与今日轮次。
+5. 她的主动消息 → 宿主控制台应出现 `[她的主动消息]` 行（通知桥 6s 轮询）。
