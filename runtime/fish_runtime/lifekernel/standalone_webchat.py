@@ -937,7 +937,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, payload)
         if u.path == "/api/push":
             from urllib.parse import parse_qs
-            since = int((parse_qs(u.query).get("since") or ["0"])[0] or 0)
+            try:
+                since = int((parse_qs(u.query).get("since") or ["0"])[0] or 0)
+            except ValueError:
+                LOG.debug("push since 参数非法，按 0 处理：%r", u.query)
+                since = 0
             items = []
             try:
                 with open(PUSH_FILE, encoding="utf-8") as f:

@@ -83,7 +83,8 @@ export async function healthCheck(base, token) {
 
 /** T-003 push since cursor. */
 export async function pushSince(base, token, since) {
-  const r = await fetch(base + '/api/push?since=' + encodeURIComponent(since), { headers: authHeaders(token), signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) })
+  const qs = (since === undefined || since === null) ? '' : '?since=' + encodeURIComponent(since)
+  const r = await fetch(base + '/api/push' + qs, { headers: authHeaders(token), signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) })
   if (!r.ok) throw new Error('push http ' + r.status)
   return r.json()
 }
