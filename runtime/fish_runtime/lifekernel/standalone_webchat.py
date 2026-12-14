@@ -375,8 +375,9 @@ def _proactive_context(rec):
     def n(k, default=0.0):
         try:
             return float(d.get(k) or default)
-        except Exception as exc:
-            raise
+        except Exception:
+            # 2026-12-14：驱动数值损坏按缺省值处理，不让一个坏字段打断情绪线索组装。
+            return default
     cues = []
     if n("loneliness") >= 0.55:
         cues.append("屋里有点空，安静得能听见自己的呼吸")
@@ -601,8 +602,9 @@ def _push_append(text):
             for line in f:
                 try:
                     seq = max(seq, int(json.loads(line).get("seq") or 0))
-                except Exception as exc:
-                    raise
+                except Exception:
+                    # 2026-12-14：推送日志单行损坏只跳过该行，seq 仍按最大值继续。
+                    continue
     except FileNotFoundError:
         pass
     rec = {"seq": seq + 1, "ts": time.time(), "text": str(text)}
@@ -622,8 +624,10 @@ def _add_reminder(text):
         return None
     try:
         parsed = _parse_reminder(text)
-    except Exception as exc:
-        raise
+    except Exception as exc:  # noqa: BLE001
+        # 2026-12-14：提醒解析失败只记一笔、不登记本条，对话照常进行。
+        LOG.warning("提醒解析失败，跳过登记：%s", str(exc)[:120])
+        return None
     if not parsed:
         return None
     due, action = parsed
@@ -647,15 +651,18 @@ def _reminder_loop():
                 try:
                     due = datetime.fromisoformat(it["due"])
                 except Exception as exc:
-                    raise
+                    # 2026-12-14：单条提醒字段损坏只跳过该条，不再让整轮循环死亡。
+                    LOG.debug("提醒条目损坏，跳过：%s", str(exc)[:120])
+                    continue
                 if due <= now:
                     _push_append("提醒你：" + str(it.get("text") or ""))
                 else:
                     keep.append(it)
             if len(keep) != len(items):
                 _save_reminders(keep)
-        except Exception as exc:
-            raise
+        except Exception as exc:  # noqa: BLE001
+            # 2026-12-14：提醒循环是守护线程，任何异常只记一笔继续下一轮（对照 _balance_loop 样板）。
+            LOG.debug("提醒循环失败，下一轮再试：%s", str(exc)[:120])
         time.sleep(5)
 
 
