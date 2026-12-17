@@ -17,6 +17,7 @@ export const ADDRESSEE_DEFAULTS = Object.freeze({
     rejectThreshold: 0.45,
     probeTimeoutMs: 150,
   }),
+  bargeGate: Object.freeze({ enabled: true }),
 })
 
 const TARGETS = ['her', 'other', 'uncertain']
@@ -38,6 +39,7 @@ function cloneDefaults() {
     defaultTarget: ADDRESSEE_DEFAULTS.defaultTarget,
     wakeWords: ADDRESSEE_DEFAULTS.wakeWords.slice(),
     speaker: Object.assign({}, ADDRESSEE_DEFAULTS.speaker),
+    bargeGate: Object.assign({}, ADDRESSEE_DEFAULTS.bargeGate),
   }
 }
 

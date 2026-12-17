@@ -49,6 +49,8 @@ export const DEFAULTS = {
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
     speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+    // M7 Stage 1：播放态 barge 说话人门（默认开启；无 provider 或关闭时与旧路径完全一致）。
+    bargeGate: { enabled: true },
   },
   // M3-4：通话旁路线 T（§5.4 / §3.9）；默认关闭，关时走 O4 单线。
   talk: { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 },
@@ -185,10 +187,11 @@ const NUM_RANGES = {
   'progress.nudgeAfterMs': [1000, 600000, true],
   'progress.nudgeEveryMs': [1000, 600000, true],
 }
-const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled']
+const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled', 'addressee.bargeGate.enabled']
 const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
 const ADDRESSEE_DEFAULT_WAKE_WORDS = ['小满', '小满同学', 'Lysmor']
 const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 }
+const ADDRESSEE_DEFAULT_BARGE_GATE = { enabled: true }
 const ADDRESSEE_WAKE_MAX_ITEMS = 16
 const ADDRESSEE_WAKE_MAX_CHARS = 32
 
@@ -218,6 +221,7 @@ function defaultAddressee() {
     defaultTarget: DEFAULTS.addressee.defaultTarget,
     wakeWords: ADDRESSEE_DEFAULT_WAKE_WORDS.slice(),
     speaker: Object.assign({}, ADDRESSEE_DEFAULT_SPEAKER),
+    bargeGate: Object.assign({}, ADDRESSEE_DEFAULT_BARGE_GATE),
   }
 }
 
@@ -293,6 +297,16 @@ function normalizeAddressee(out, fixes) {
       fixes.push({ key: 'addressee.speaker.matchThreshold', from: fromMatch, to: sp.matchThreshold })
       fixes.push({ key: 'addressee.speaker.rejectThreshold', from: fromReject, to: sp.rejectThreshold })
     }
+  }
+  if (a.bargeGate === undefined) {
+    a.bargeGate = Object.assign({}, ADDRESSEE_DEFAULT_BARGE_GATE)
+  } else if (!isObj(a.bargeGate)) {
+    const from = a.bargeGate
+    a.bargeGate = Object.assign({}, ADDRESSEE_DEFAULT_BARGE_GATE)
+    fixes.push({ key: 'addressee.bargeGate', from, to: Object.assign({}, a.bargeGate) })
+  } else {
+    const bg = a.bargeGate
+    if (bg.enabled === undefined) bg.enabled = ADDRESSEE_DEFAULT_BARGE_GATE.enabled
   }
 }
 

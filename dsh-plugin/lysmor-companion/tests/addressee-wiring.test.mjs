@@ -649,21 +649,30 @@ test('c 真 HTTP /voice/say her 路径：vocative/owner 高分/无 addressee/dis
   } finally { env.cleanup() }
 })
 
-test('g /voice/status：下发 addressee.speaker.probeTimeoutMs（默认 150 / 配置 40）', async () => {
+test('g /voice/status：下发 addressee.speaker（probeTimeoutMs/rejectThreshold）与 bargeGate.enabled，不泄漏密钥/服务地址', async () => {
   await withTempConfig({}, async () => {
     const env = await loadPlugin({ store: {} })
     try {
       const r = await env.h.call('/__lysmor-companion/voice/status', { method: 'GET' })
       assert.equal(r.status, 200, r.body)
       assert.equal(r.json.addressee.speaker.probeTimeoutMs, 150)
+      assert.equal(r.json.addressee.speaker.rejectThreshold, 0.45)
+      assert.deepEqual(r.json.addressee.bargeGate, { enabled: true })
+      const raw = JSON.stringify(r.json)
+      assert.equal(/token|serviceUrl/i.test(raw), false, '/voice/status 不得泄漏 token/serviceUrl')
     } finally { env.cleanup() }
   })
-  await withTempConfig({ addressee: { speaker: { probeTimeoutMs: 40 } } }, async () => {
+  await withTempConfig({ voice: { apiKey: 'SECRET_SHOULD_NOT_LEAK' }, addressee: { speaker: { probeTimeoutMs: 40, rejectThreshold: 0.8, matchThreshold: 0.9 }, bargeGate: { enabled: false } } }, async () => {
     const env = await loadPlugin({ store: {} })
     try {
       const r = await env.h.call('/__lysmor-companion/voice/status', { method: 'GET' })
       assert.equal(r.status, 200, r.body)
       assert.equal(r.json.addressee.speaker.probeTimeoutMs, 40)
+      assert.equal(r.json.addressee.speaker.rejectThreshold, 0.8)
+      assert.deepEqual(r.json.addressee.bargeGate, { enabled: false })
+      const raw = JSON.stringify(r.json)
+      assert.equal(raw.includes('SECRET_SHOULD_NOT_LEAK'), false, '/voice/status 不得回显 API Key 明文')
+      assert.equal(/token|serviceUrl/i.test(raw), false, '/voice/status 不得泄漏 token/serviceUrl')
     } finally { env.cleanup() }
   })
 })
@@ -926,8 +935,10 @@ test('e 客户端静态：sendFinal/probe 证据采集、deliverText sayBody.add
   assert.ok(helpers.includes('speakerProbeTimeoutMs'), 'provider 探测超时可配置')
   const vadStart = sliceClient('function startVad(callKind) {', 'createWorkletVadEngine({')
   assert.ok(vadStart.includes('addressee') && vadStart.includes('probeTimeoutMs'), 'startVad 读取 st.addressee.speaker.probeTimeoutMs')
+  assert.ok(vadStart.includes('bargeGate') && vadStart.includes('rejectThreshold'), 'startVad 读取 st.addressee.bargeGate/speaker.rejectThreshold')
   assert.ok(vadStart.includes('speakerProbeTimeoutMs'), 'acfg 保存 speakerProbeTimeoutMs')
   assert.ok(src.includes('speakerProbeTimeoutMs: acfg.speakerProbeTimeoutMs'), 'createWorkletVadEngine 必须传入 speakerProbeTimeoutMs')
+  assert.ok(src.includes('addressee: acfg.addressee'), 'createWorkletVadEngine 必须同步传入 addressee 配置')
 })
 
 test('e 客户端 VM：deliverText meta.addressee 白名单进入 sayBody；非法字段回落；ignored 响应 ok:true 不触发 fallback', async () => {

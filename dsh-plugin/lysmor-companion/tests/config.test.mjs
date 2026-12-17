@@ -284,8 +284,10 @@ test('addressee 配置：DEFAULTS 结构值齐全且与 ADDRESSEE_DEFAULTS 一�
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
     speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+    bargeGate: { enabled: true },
   })
   assert.deepEqual(DEFAULTS.addressee, ADDRESSEE_DEFAULTS, 'config.js 与 addressee.js 默认值必须一致')
+  assert.deepEqual(DEFAULTS.addressee.bargeGate, { enabled: true }, 'bargeGate 默认 enabled=true')
   assert.deepEqual(cfgMod.migrateConfig({}).config.addressee, DEFAULTS.addressee, 'migrateConfig 缺省补齐 addressee')
   assert.deepEqual(normalizeConfig({}).config.addressee, DEFAULTS.addressee, 'normalizeConfig 缺省补齐 addressee')
 })
@@ -315,6 +317,42 @@ test('normalizeConfig addressee：speaker.enabled=false 被保留（不被默认
   const r = normalizeConfig({ addressee: { speaker: { enabled: false } } })
   assert.equal(r.config.addressee.speaker.enabled, false)
   assert.deepEqual(r.fixes, [], '合法 false 不应产生 fix')
+})
+
+test('normalizeConfig addressee.bargeGate：默认 enabled=true、缺省补默认零修复、false 保留', () => {
+  const blank = normalizeConfig({})
+  assert.deepEqual(blank.config.addressee.bargeGate, { enabled: true })
+  assert.deepEqual(blank.fixes, [])
+  const partial = normalizeConfig({ addressee: { enabled: false, speaker: { matchThreshold: 0.8 } } })
+  assert.deepEqual(partial.config.addressee.bargeGate, { enabled: true }, '缺省 bargeGate 补默认')
+  assert.deepEqual(partial.fixes, [], '合法部分配置补默认不应产生 fixes')
+  const noEnabled = normalizeConfig({ addressee: { bargeGate: {} } })
+  assert.deepEqual(noEnabled.config.addressee.bargeGate, { enabled: true }, 'bargeGate 缺 enabled 补默认')
+  assert.deepEqual(noEnabled.fixes, [])
+  const off = normalizeConfig({ addressee: { bargeGate: { enabled: false } } })
+  assert.equal(off.config.addressee.bargeGate.enabled, false, '合法 false 必须保留')
+  assert.deepEqual(off.fixes, [], '合法 false 不应产生 fix')
+})
+
+test('normalizeConfig addressee.bargeGate：脏类型回落默认并留 fix、布尔字符串归一、不共享引用', () => {
+  for (const raw of ['garbage', null, 42, true, []]) {
+    const { config, fixes } = normalizeConfig({ addressee: { bargeGate: raw, enabled: false } })
+    assert.deepEqual(config.addressee.bargeGate, { enabled: true }, '脏 bargeGate 应回落默认：' + JSON.stringify(raw))
+    assert.equal(config.addressee.enabled, false, '其它合法字段不受影响')
+    assert.ok(fixes.some((f) => f.key === 'addressee.bargeGate' && JSON.stringify(f.from) === JSON.stringify(raw)), '脏 bargeGate 必须留 fix：' + JSON.stringify(raw))
+  }
+  for (const [raw, want] of [['false', false], ['0', false], [0, false], ['', false], ['true', true], ['yes', true], [1, true], [true, true], [false, false]]) {
+    const { config, fixes } = normalizeConfig({ addressee: { bargeGate: { enabled: raw } } })
+    assert.equal(config.addressee.bargeGate.enabled, want, '布尔归一：' + JSON.stringify(raw))
+    if (typeof raw !== 'boolean') {
+      assert.ok(fixes.some((f) => f.key === 'addressee.bargeGate.enabled' && f.from === raw && f.to === want), '非布尔 enabled 必须留 fix：' + JSON.stringify(raw))
+    } else {
+      assert.equal(fixes.some((f) => f.key === 'addressee.bargeGate.enabled'), false, '合法布尔不应留 fix')
+    }
+  }
+  const r = normalizeConfig({})
+  r.config.addressee.bargeGate.enabled = false
+  assert.equal(DEFAULTS.addressee.bargeGate.enabled, true, 'bargeGate 对象不得与 DEFAULTS 共享引用')
 })
 
 test('normalizeConfig addressee：整块/子块类型脏时回落默认并留 fixes', () => {

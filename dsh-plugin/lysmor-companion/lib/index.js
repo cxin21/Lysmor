@@ -4321,11 +4321,15 @@ export function apply(ctx) {
       handler: async (req, res) => {
         try {
           const cfg = loadConfig()
-          // WP-C L1：下发 speaker.probeTimeoutMs 给客户端证据采集（normalize 后配置，非法回落 150）。
+          // WP-C L1 / M7 Stage 1：下发 speaker 与 bargeGate 配置，客户端 startVad 同步注入引擎（不再额外拉 /config）。
           const spCfg = cfg && cfg.addressee && cfg.addressee.speaker ? cfg.addressee.speaker : {}
+          const bgCfg = cfg && cfg.addressee && cfg.addressee.bargeGate ? cfg.addressee.bargeGate : {}
           const rawProbeTimeout = Number(spCfg.probeTimeoutMs)
           const probeTimeoutMs = Number.isFinite(rawProbeTimeout) ? Math.min(1000, Math.max(10, Math.round(rawProbeTimeout))) : 150
-          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs } } }))
+          const rawReject = Number(spCfg.rejectThreshold)
+          const rejectThreshold = Number.isFinite(rawReject) ? Math.min(1, Math.max(0, rawReject)) : 0.45
+          const bargeGate = { enabled: bgCfg.enabled !== false }
+          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold }, bargeGate } }))
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: voice status')

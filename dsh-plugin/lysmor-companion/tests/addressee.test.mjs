@@ -26,6 +26,7 @@ test('ADDRESSEE_DEFAULTS：默认值完整且与方案 §6.2 一致', () => {
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
     speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+    bargeGate: { enabled: true },
   })
   assert.ok(Object.isFrozen(ADDRESSEE_DEFAULTS))
 })

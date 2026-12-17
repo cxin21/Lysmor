@@ -666,6 +666,17 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       return normalizeAddresseeEvidence(r, base)
     })
   }
+  // M7 Stage 1 H2：/voice/status -> barge 门配置（fail-closed：只有请求成功且明确 enabled===true 才启用；失败/错误/缺字段走旧路径不探测）。
+  function resolveBargeGateStatus(st) {
+    var ok = !!(st && typeof st === 'object' && st.ok !== false)
+    var ac = ok && st.addressee && typeof st.addressee === 'object' ? st.addressee : null
+    var bg = ac && ac.bargeGate && typeof ac.bargeGate === 'object' ? ac.bargeGate : null
+    var sp = ac && ac.speaker && typeof ac.speaker === 'object' ? ac.speaker : null
+    var enabled = !!(bg && bg.enabled === true)
+    var rejectThreshold = sp && typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1 ? sp.rejectThreshold : 0.45
+    var probeTimeoutMs = sp && typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs) ? Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs))) : 150
+    return { enabled: enabled, rejectThreshold: rejectThreshold, probeTimeoutMs: probeTimeoutMs }
+  }
   function createWorkletVadEngine(opts) {
     var o = opts || {}
     var actx = o.actx
@@ -702,6 +713,223 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var url = null
     var previewId = null
     var interim = ''
+    // ==== M7 Stage 1：播放态 barge 说话人门 ====
+    // 仅当播放中、有可选声纹 provider 且 addressee.bargeGate.enabled !== false 时探测：
+    // 旁人（ownerScore <= rejectThreshold 且 wakeWord !== true）只 duck 后恢复，不 suspend/commit；
+    // 无 provider / 关闭 / 超时 / 异常 / 非法返回 → unknown → 保持旧 barge 行为（绝不阻止阿澈打断）。
+    var GATE_MIN_VOICED_MS = 300
+    var GATE_MAX_SECONDS = 4
+    var GATE_DEFAULT_TIMEOUT_MS = 150
+    var GATE_DEFAULT_REJECT = 0.45
+    var gateSampleRate = (actx && typeof actx.sampleRate === 'number' && Number.isFinite(actx.sampleRate) && actx.sampleRate > 0) ? actx.sampleRate : 48000
+    var gateMaxSamples = Math.round(gateSampleRate * GATE_MAX_SECONDS)
+    var gateChunks = []
+    var gateSamples = 0
+    var gate = null
+    var probed = false
+    var gateToken = 0
+    var gateTimer = null
+    var pendingEvents = []
+    var suppressOther = false
+    var ducked = false
+    var suspended = false
+    var bargeGateEnabled = true
+    var bargeGateRejectThreshold = GATE_DEFAULT_REJECT
+    var bargeGateProbeTimeoutMs = GATE_DEFAULT_TIMEOUT_MS
+    function applyGateAddresseeConfig(addressee) {
+      if (!addressee || typeof addressee !== 'object') return
+      if (addressee.bargeGate && typeof addressee.bargeGate === 'object') {
+        if (addressee.bargeGate.enabled === false) bargeGateEnabled = false
+        else if (addressee.bargeGate.enabled === true) bargeGateEnabled = true
+      }
+      var sp = addressee.speaker
+      if (sp && typeof sp === 'object') {
+        if (typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1) bargeGateRejectThreshold = sp.rejectThreshold
+        if (typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs)))
+      }
+    }
+    if (o.config && typeof o.config === 'object' && o.config.addressee && typeof o.config.addressee === 'object') {
+      applyGateAddresseeConfig(o.config.addressee)
+    } else if (o.cfg && typeof o.cfg === 'object' && o.cfg.addressee && typeof o.cfg.addressee === 'object') {
+      applyGateAddresseeConfig(o.cfg.addressee)
+    } else if (o.addressee && typeof o.addressee === 'object') {
+      applyGateAddresseeConfig(o.addressee)
+    }
+    if (o.bargeGate && typeof o.bargeGate === 'object') {
+      if (o.bargeGate.enabled === false) bargeGateEnabled = false
+      else if (o.bargeGate.enabled === true) bargeGateEnabled = true
+    }
+    if (typeof o.bargeGateEnabled === 'boolean') {
+      bargeGateEnabled = o.bargeGateEnabled
+    }
+    if (typeof o.rejectThreshold === 'number' && Number.isFinite(o.rejectThreshold) && o.rejectThreshold >= 0 && o.rejectThreshold <= 1) bargeGateRejectThreshold = o.rejectThreshold
+    if (typeof o.speakerProbeTimeoutMs === 'number' && Number.isFinite(o.speakerProbeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(o.speakerProbeTimeoutMs)))
+    else if (typeof o.probeTimeoutMs === 'number' && Number.isFinite(o.probeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(o.probeTimeoutMs)))
+    function getSpeakerProvider() {
+      try {
+        if (typeof window !== 'undefined' && window && window.__lysmorSpeaker && typeof window.__lysmorSpeaker.probe === 'function') return window.__lysmorSpeaker
+      } catch (e) {}
+      return null
+    }
+    function gateDurationMs() { return (gateSamples * 1000) / gateSampleRate }
+    function clearGateBuffer() { gateChunks = []; gateSamples = 0 }
+    function appendGateSamples(samples) {
+      if (suppressOther) return
+      if (!samples || typeof samples.length !== 'number' || samples.length <= 0) return
+      var len = samples.length >>> 0
+      if (!len) return
+      var copy = new Float32Array(len)
+      for (var i = 0; i < len; i += 1) {
+        var v = samples[i]
+        copy[i] = typeof v === 'number' && Number.isFinite(v) ? v : 0
+      }
+      gateChunks.push(copy)
+      gateSamples += len
+      while (gateSamples > gateMaxSamples && gateChunks.length > 0) {
+        var first = gateChunks[0]
+        var excess = gateSamples - gateMaxSamples
+        if (first.length <= excess) { gateChunks.shift(); gateSamples -= first.length }
+        else { gateChunks[0] = first.slice(excess); gateSamples -= excess }
+      }
+    }
+    function mergeGateSamples() {
+      var merged = new Float32Array(gateSamples)
+      var offset = 0
+      for (var i = 0; i < gateChunks.length; i += 1) {
+        merged.set(gateChunks[i], offset)
+        offset += gateChunks[i].length
+      }
+      return merged
+    }
+    function clearGateTimer() {
+      if (gateTimer !== null) {
+        try { clearTimeout(gateTimer) } catch (e) {}
+        gateTimer = null
+      }
+    }
+    function resetGateSegment() {
+      gateToken += 1
+      clearGateTimer()
+      gate = null
+      probed = false
+      pendingEvents = []
+      suppressOther = false
+      ducked = false
+      suspended = false
+      clearGateBuffer()
+    }
+    function resetBarge() {
+      if (o.barge && typeof o.barge.reset === 'function') o.barge.reset()
+    }
+    function classifyGateResult(res, threshold) {
+      if (!res || res.kind !== 'value') return 'unknown'
+      var v = res.value
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return 'unknown'
+      if (v.wakeWord === true) return 'owner'
+      var raw = v.ownerScore
+      if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 1) return 'unknown'
+      var th = (typeof threshold === 'number' && Number.isFinite(threshold) && threshold >= 0 && threshold <= 1) ? threshold : GATE_DEFAULT_REJECT
+      if (raw <= th) return 'other'
+      return 'owner'
+    }
+    function cancelOther() {
+      var wasDucked = ducked
+      var wasSuspended = suspended
+      suppressOther = true
+      pendingEvents = []
+      if (wasDucked || wasSuspended) { if (o.onBargeResume) o.onBargeResume() }
+      resetBarge()
+      ducked = false
+      suspended = false
+      clearGateBuffer()
+      clearGateTimer()
+      gateToken += 1
+      gate = 'other'
+      probed = true
+    }
+    function resolveGate(verdict, token) {
+      if (closed || token !== gateToken || gate !== 'pending') return
+      gate = verdict
+      if (verdict === 'other') {
+        // 设计口径：suspend/commit 到达时若 gate='other' 才取消。若 base 事件在探测
+        // pending 期间已到达并被暂存，此刻已算“到达”，立即取消；否则等后续 base 事件
+        // 在 handleBargeEvent 里触发 cancelOther（避免提前于 suspend 时刻恢复音量）。
+        var hadBaseEvent = pendingEvents.length > 0
+        pendingEvents = []
+        if (hadBaseEvent) cancelOther()
+        return
+      }
+      var events = pendingEvents.slice()
+      pendingEvents = []
+      for (var i = 0; i < events.length; i += 1) {
+        var type = events[i]
+        if (type === 'suspend') {
+          if (!suspended) { suspended = true; if (o.onBargeSuspend) o.onBargeSuspend() }
+        } else if (type === 'commit') {
+          if (!suspended) { suspended = true; if (o.onBargeSuspend) o.onBargeSuspend() }
+          if (o.onBargeCommit) o.onBargeCommit()
+          resetGateSegment()
+          break
+        }
+      }
+    }
+    function maybeStartGateProbe() {
+      if (closed || suppressOther || probed || gate === 'pending') return
+      if (!bargeGateEnabled) return
+      if (gateSamples <= 0 || gateDurationMs() < GATE_MIN_VOICED_MS) return
+      var provider = getSpeakerProvider()
+      if (!provider) return
+      probed = true
+      var merged = mergeGateSamples()
+      var samples16k
+      try { samples16k = downsampleTo16k(merged, gateSampleRate) } catch (e) { gate = 'unknown'; return }
+      gate = 'pending'
+      var token = gateToken
+      var timeoutMs = Math.min(1000, Math.max(10, Math.round(Number(bargeGateProbeTimeoutMs) || GATE_DEFAULT_TIMEOUT_MS)))
+      var probeP
+      try { probeP = Promise.resolve(provider.probe(samples16k)) } catch (e) { probeP = Promise.reject(e) }
+      var timer = null
+      var timeoutP = new Promise(function (resolve) {
+        timer = setTimeout(function () { resolve({ kind: 'timeout' }) }, timeoutMs)
+        gateTimer = timer
+      })
+      var guarded = probeP.then(function (r) { return { kind: 'value', value: r } }, function () { return { kind: 'error' } })
+      Promise.race([guarded, timeoutP]).then(function (res) {
+        if (timer !== null) {
+          try { clearTimeout(timer) } catch (e) {}
+          if (gateTimer === timer) gateTimer = null
+        }
+        if (closed || token !== gateToken || gate !== 'pending') return
+        resolveGate(classifyGateResult(res, bargeGateRejectThreshold), token)
+      })
+    }
+    function handleBargeEvent(bev) {
+      if (!bev || !bev.type) return
+      var type = bev.type
+      if (type === 'duck') {
+        if (!ducked) { ducked = true; if (o.onBargeDuck) o.onBargeDuck() }
+        return
+      }
+      if (type === 'resume') {
+        if (o.onBargeResume) o.onBargeResume()
+        resetBarge()
+        resetGateSegment()
+        return
+      }
+      if (type === 'suspend' || type === 'commit') {
+        if (gate === 'pending') {
+          if (pendingEvents.indexOf(type) < 0) pendingEvents.push(type)
+          return
+        }
+        if (gate === 'other') { cancelOther(); return }
+        if (type === 'suspend') {
+          if (!suspended) { suspended = true; if (o.onBargeSuspend) o.onBargeSuspend() }
+          return
+        }
+        if (o.onBargeCommit) o.onBargeCommit()
+        resetGateSegment()
+      }
+    }
     function buildAudio() {
       var fin = collector.finish()
       var samples = downsampleTo16k(fin.samples, 16000)
@@ -814,12 +1042,23 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (o.barge) {
         if (playback) {
           if (typeof o.barge.warmingUp === 'function' && o.barge.warmingUp(now)) return
-          var bev = o.barge.frame({ now: now, voiced: (Number(data.rms) || 0) >= (o.duringSpeech || 0.09), speaking: true })
-          if (bev && bev.type === 'duck') { if (o.onBargeDuck) o.onBargeDuck() }
-          else if (bev && bev.type === 'suspend') { if (o.onBargeSuspend) o.onBargeSuspend() }
-          else if (bev && bev.type === 'resume') { if (o.onBargeResume) o.onBargeResume(); o.barge.reset() }
-          else if (bev && bev.type === 'commit') { if (o.onBargeCommit) o.onBargeCommit() }
-        } else if (typeof o.barge.reset === 'function') o.barge.reset()
+          var bargeVoiced = (Number(data.rms) || 0) >= (o.duringSpeech || 0.09)
+          if (suppressOther) {
+            // 旁人段已取消：不再驱动 base 状态机/探测，直到静音帧（或退出播放）复位。
+            if (!bargeVoiced) resetGateSegment()
+          } else {
+            var bev = o.barge.frame({ now: now, voiced: bargeVoiced, speaking: true })
+            if (bargeVoiced) {
+              appendGateSamples(data.samples)
+              maybeStartGateProbe()
+            }
+            handleBargeEvent(bev)
+            if (!bargeVoiced) resetGateSegment()
+          }
+        } else {
+          resetGateSegment()
+          if (typeof o.barge.reset === 'function') o.barge.reset()
+        }
       }
       var samples = data.samples
       var rms = Number(data.rms)
@@ -869,6 +1108,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         close: function () {
           if (closed) return
           closed = true
+          resetGateSegment()
           previewId = null
           try { if (node && node.port) node.port.onmessage = null } catch (e) {}
           try { if (node && node.disconnect) node.disconnect() } catch (e) {}
@@ -4103,14 +4343,22 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       SPEECH.stop()
       // M5：先从 /voice/status 读 asr 端点/两级配置（preview 仅配置为 true 时启用；默认 400/800ms）。
       fetchJson(API.voiceStatus).catch(function () { return null }).then(function (st) {
+        // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。H2 fail-closed：status 失败/错误/缺字段一律 enabled=false（旧路径不探测）。
+        var gateCfg = resolveBargeGateStatus(st)
         var asrCfg = (st && st.asr) || {}
-        var spCfg = (st && st.addressee && st.addressee.speaker) || {}
-        var speakerProbeTimeoutMs = isNum(spCfg.probeTimeoutMs) && spCfg.probeTimeoutMs >= 10 && spCfg.probeTimeoutMs <= 1000 ? Math.round(spCfg.probeTimeoutMs) : 150
+        var speakerProbeTimeoutMs = gateCfg.probeTimeoutMs
+        var rejectThreshold = gateCfg.rejectThreshold
+        var bargeGateEnabled = gateCfg.enabled
         var acfg = {
           preview: asrCfg.preview === true,
           previewMinMs: isNum(asrCfg.previewMinMs) && asrCfg.previewMinMs >= 0 ? asrCfg.previewMinMs : 400,
           reopenMs: isNum(asrCfg.reopenMs) && asrCfg.reopenMs >= 0 ? asrCfg.reopenMs : 800,
           speakerProbeTimeoutMs: speakerProbeTimeoutMs,
+          // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。
+          addressee: {
+            bargeGate: { enabled: bargeGateEnabled },
+            speaker: { rejectThreshold: rejectThreshold, probeTimeoutMs: speakerProbeTimeoutMs },
+          },
         }
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
           var AC = window.AudioContext || window.webkitAudioContext
@@ -4124,6 +4372,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           herSet({ callKind: ck, callPhase: 'listening', callSince: Date.now(), callSid: sid, call: ck === 'video' })
           markMsg('')
           // 旧路径（无 AudioWorklet / addModule 失败）：保持 MediaRecorder 整段 + analyser VAD 行为不变。
+          // M7 Stage 1 非目标：barge 说话人门只覆盖下方 AudioWorklet 引擎，此 legacy 路径不门控。
           function startLegacy() {
             if (v.closed || vadRef.current !== v) return
             window.__lysmorAsrMode = 'mediarecorder'
@@ -4195,6 +4444,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               previewMinMs: acfg.previewMinMs,
               reopenMs: acfg.reopenMs,
               speakerProbeTimeoutMs: acfg.speakerProbeTimeoutMs,
+              addressee: acfg.addressee,
               threshold: VAD.threshold,
               duringSpeech: VAD.duringSpeech,
               minSpeechMs: VAD.minSpeechMs,
