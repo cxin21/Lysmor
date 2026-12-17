@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"live2d\",\"text\":\"Live2D 形象 · 模型素材探测素材缺失\\n探测 URL：http://127.0.0.1:8005/live2d/companion/model3.json（HTTP 404）\\n模型素材（model3.json / *.moc3）不随仓库分发（版权归模型作者）。请把形象包放入 code/video/static/live2d/companion/ 后刷新本页；本页不伪造模型渲染。\\n打开 8005 生命页（含 Live2D 渲染）\\n此刻表情\\n☺\\nexp05_brackets\\n心情不错\\n体征（0~1）\\n精力\\n0.55\\n饥饿度\\n0.10\\n情绪效价\\n0.58\\n多巴胺\\n0.44\\n催产素\\n0.62\\n皮质醇\\n0.22\\n血清素\\n0.60\\n去甲肾\",\"iframeCount\":0,\"iframes\":[]}"
+}

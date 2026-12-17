@@ -1,4 +1,4 @@
-﻿// 面板流 panel_stream.py 按标题里的"和TA视频"找窗口，所以标题必须保留这几个字
+// 面板流 panel_stream.py 按标题里的"和TA视频"找窗口，所以标题必须保留这几个字
 if (new URLSearchParams(location.search).get('panel') === '1') document.title = '和TA视频 · TAPicoPanel';
 (() => {
   const canvas = document.getElementById('live2d');
@@ -116,6 +116,44 @@ if (new URLSearchParams(location.search).get('panel') === '1') document.title = 
   }
 
   const RANGES = {};
+
+  /** M4-5 F-3（§5.9 第 2 条）：把旧 coreModel 包成 moodface.js 认识的钩子形状。
+   *  - beforeModelUpdate(fn) 与 on('beforeModelUpdate', fn) 都注册到 model.internalModel 的 EventEmitter；
+   *  - 保留 coreModel 字段与参数读写方法（其余方法从 coreModel 透传，Promise/this 绑定正确）；
+   *  - 若 internalModel.on 不可用则原样返回 coreModel，moodface 自动走 static 回退，不崩溃。
+   */
+  function __lysmorCompanionCoreAdapter(model, coreModel) {
+    if (!coreModel) return coreModel;
+    const im = model && model.internalModel;
+    if (!im || typeof im.on !== 'function') return coreModel;
+    const adapter = {
+      coreModel,
+      beforeModelUpdate(fn) {
+        if (typeof fn !== 'function') return false;
+        try { im.on('beforeModelUpdate', fn); return true; } catch (e) { return false; }
+      },
+      on(event, fn) {
+        if (event !== 'beforeModelUpdate') return false;
+        return adapter.beforeModelUpdate(fn);
+      },
+      setParameterValueById(id, value) {
+        if (typeof coreModel.setParameterValueById === 'function') return coreModel.setParameterValueById(id, value);
+      },
+      getParameterValueById(id) {
+        if (typeof coreModel.getParameterValueById === 'function') return coreModel.getParameterValueById(id);
+      },
+    };
+    if (typeof Proxy === 'function') {
+      return new Proxy(adapter, {
+        get(target, prop) {
+          if (prop in target) return target[prop];
+          const v = coreModel[prop];
+          return typeof v === 'function' ? v.bind(coreModel) : v;
+        },
+      });
+    }
+    return adapter;
+  }
 
   const EXPR_PARAMS = {
     exp01_mouth: { PARAM_EXP1: 1 },
@@ -390,7 +428,7 @@ if (new URLSearchParams(location.search).get('panel') === '1') document.title = 
           },
         };
       };
-      window.__companionRegisterCore?.(core);
+      window.__companionRegisterCore?.(__lysmorCompanionCoreAdapter(model, core));
       app.ticker.add(() => {
         const now = performance.now();
         const t = now / 1000;
@@ -448,8 +486,16 @@ if (new URLSearchParams(location.search).get('panel') === '1') document.title = 
           const gyDown = gy > 0 ? Math.min(1, gy * GAZE_TUNE.downBoost) : gy;
           const gyParam = -gyDown;      // 参数里"正"= 向上
 
-          core?.setParameterValueById('ParamEyeBallX', mapParam(gx, RANGES.eyeX, GAZE_TUNE.eyeMax));
-          core?.setParameterValueById('ParamEyeBallY', mapParam(gyParam, RANGES.eyeY, GAZE_TUNE.eyeMax));
+          // M4-5 F-3（§5.9）：moodface 进入 hook 模式后，口型/表情/眨眼/look 由 beforeModelUpdate 钩子按
+          // 「口型→表情→眨眼→look」统一写入；ticker 不再写 ParamMouthOpenY，避免每帧覆盖钩子结果。
+          // 若 moodface 显式提供 look 层参数（__companionLookParams），眼球参数也交给钩子写；头部角度/
+          // 身体/呼吸是 moodface 不碰的无关参数，仍由 ticker 驱动。
+          const moodfaceHook = window.__companionMoodfaceMode === 'hook';
+          const moodfaceOwnsLook = moodfaceHook && window.__companionLookParams && typeof window.__companionLookParams === 'object';
+          if (!moodfaceOwnsLook) {
+            core?.setParameterValueById('ParamEyeBallX', mapParam(gx, RANGES.eyeX, GAZE_TUNE.eyeMax));
+            core?.setParameterValueById('ParamEyeBallY', mapParam(gyParam, RANGES.eyeY, GAZE_TUNE.eyeMax));
+          }
           core?.setParameterValueById('ParamAngleX',
             Math.sin(t * 0.7) * 2 + mapParam(gx, RANGES.angleX, GAZE_TUNE.angleMaxX));
           core?.setParameterValueById('ParamAngleY',
@@ -457,7 +503,9 @@ if (new URLSearchParams(location.search).get('panel') === '1') document.title = 
           core?.setParameterValueById('ParamBodyAngleX',
             Math.sin(t * 0.45) * 1.5 + mapParam(gx, RANGES.bodyX, GAZE_TUNE.bodyMaxX));
           core?.setParameterValueById('ParamBreath', (Math.sin(t * 1.25) + 1) * 0.5);
-          core?.setParameterValueById('ParamMouthOpenY', Math.min(0.9, Number(window.__companionLevel || 0) * 2.2));
+          if (!moodfaceHook) {
+            core?.setParameterValueById('ParamMouthOpenY', Math.min(0.9, Number(window.__companionLevel || 0) * 2.2));
+          }
         } catch (e) {}
       });
       console.log('Live2D ready', model.width, model.height);
@@ -466,7 +514,6 @@ if (new URLSearchParams(location.search).get('panel') === '1') document.title = 
     }
   })();
 })();
-
 
 
 

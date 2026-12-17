@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"room3d\",\"text\":\"http://127.0.0.1:8007/\\n刷新\\n新窗口打开\",\"iframeCount\":1,\"iframes\":[\"http://127.0.0.1:8007/\"]}"
+}

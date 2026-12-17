@@ -18,12 +18,19 @@
 退出码：0 = 一切正常；1 = 发现问题（丢条或正文被改）
 """
 import argparse
+import collections
 import hashlib
 import json
 import os
 import sqlite3
 import sys
 import time
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_LK = os.path.join(_ROOT, "runtime", "fish_runtime", "lifekernel")
+if _LK not in sys.path:
+    sys.path.insert(0, _LK)
+import memory_writer as _mw  # noqa: E402
 
 # Windows 控制台默认 GBK，直接 print ✅/❌ 会抛 UnicodeEncodeError，
 # 把「校验通过」变成退出码 1（踩过：--verify 明明全过却报错）
@@ -51,6 +58,16 @@ def load_docs():
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     try:
         rows = con.execute("SELECT id, text FROM documents").fetchall()
+    finally:
+        con.close()
+    return {int(i): (t or "") for i, t in rows}
+
+
+def load_active_docs():
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        rows = con.execute(
+            "SELECT id, text FROM documents WHERE " + _mw.active_sql()).fetchall()
     finally:
         con.close()
     return {int(i): (t or "") for i, t in rows}
@@ -151,6 +168,17 @@ def cmd_verify():
 
     new_ids = [i for i in docs if str(i) not in entries]
 
+    # D2/D11：FTS 行数 + active 逐条整行 MATCH；重复正文 hash 清单。
+    try:
+        fts = _mw.verify_fts(DB)
+    except Exception as exc:  # noqa: BLE001
+        fts = {"ok": False, "errors": ["verify_exception: %s" % str(exc)[:120]]}
+    active_docs = load_active_docs()
+    by_hash = collections.defaultdict(list)
+    for did, text in active_docs.items():
+        by_hash[hashlib.sha256(text.encode("utf-8")).hexdigest()].append(did)
+    dup_groups = [sorted(ids) for ids in by_hash.values() if len(ids) > 1]
+
     print(f"账本 {len(entries)} 条 | 库内 {len(docs)} 条 | 新增未记账 {len(new_ids)} 条")
     if retired:
         print(f"ℹ 已登记作废 {len(retired)} 条（纠错/改写，记录仍在账本里）")
@@ -164,7 +192,17 @@ def cmd_verify():
         print("✅ 校验通过：账本里的每一条都还在，正文一字未变")
     if new_ids:
         print(f"ℹ 有 {len(new_ids)} 条新记忆还没进账本，跑 --sync 补上（不影响本次校验）")
-    return 1 if (missing or changed) else 0
+    if fts.get("ok"):
+        print("✅ FTS 一致：active=%s fts=%s，逐条整行 MATCH 命中" % (fts.get("active"), fts.get("fts")))
+    else:
+        print("❌ FTS 不一致：active=%s fts=%s missing=%s extra=%s errors=%s" % (
+            fts.get("active"), fts.get("fts"), fts.get("missing"),
+            fts.get("extra"), fts.get("errors")))
+    if dup_groups:
+        print("❌ 重复正文 hash（active） %d 组：%s" % (len(dup_groups), dup_groups[:10]))
+    else:
+        print("✅ 无重复正文 hash（active）")
+    return 1 if (missing or changed or dup_groups or not fts.get("ok")) else 0
 
 
 def cmd_retire(doc_id, reason="", replaced_by=None, by="user"):

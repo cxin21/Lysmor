@@ -1,3 +1,54 @@
+## 未发布（2026-12-16）
+- 审计处置（2026-12-17，子代理设计对照 3 高 / 5 中 / 5 低）：
+  - 高-1 cue id 幂等：`createCueGate` 增 `firedIds`（落盘、24h 剪枝）与 `hasFired`；`applyCueItem` 命中即计 `cue.duplicate` 并拒绝，同 id 重复推送只触发一次。
+  - 高-2 让位口径：新增 `lastUserAt`，只在 pre-step 解析到非空用户文本时刷新；`cueGate.check` 只读它，不再用每步都刷新的 `lastActive`。
+  - 高-3 延后不丢弃：让位项进 `pendingCues`（同 id 去重、上限 20、10 分钟 / ttl 双过期），`turn-stopping` 与轮询 tick 各 flush 一次。
+  - 中-2 未认领 primary 时拒绝投递（`no-primary`），不再按 `lastActive` 猜会话。
+  - 中-1 / 3 / 4 / 5（草稿观测、§3.2.4 召回预算与 heat 回写、tier 渲染、L2 gen/cancel）明确标注 P1 未做，设计文档「审计处置」逐条写明原因。
+  - 验证：`node --test tests/` = 144/144；Python 272 OK。
+- 打断语义对齐 OpenAI Realtime（2026-12-17）：新增 `interruptNote`（`src/index.js`）——被打断后**下一轮一次性**注入「你上次开口只播出去 X 秒就被打断，后面的话没有说出口」，消费即删、10 分钟过期。对照点：OpenAI 用 `conversation.item.truncate` 删除未播部分让模型知道「说到哪」，本设计不改写 DSH session 历史，用一次性提示达成同一目的。`tests/interrupt-note.test.mjs` 1 例（`/interrupt` 写入 → 4.2 秒文案 → 第二次为空）。
+- 外系统对照调研（2026-12-17）：新增 `docs/research-external-comparison-2026-12-17.md`——打断对照 LiveKit Adaptive Interruption Handling 与 OpenAI Realtime；主动性对照 Letta Schedules；记忆对照 Graphiti（双时态图）与 MemoryOS（三级存储 + heat）；单脑边界未找到等价实现（自定契约）。含「采纳 / 拒绝 / 待定」6 条与复现方式。
+- P0-3 单脑 cue 模型（2026-12-17）：
+  - 插件新增 `src/cue.js`：`normalizeCue` 校验 kind / facts / ttl / urgency，`cuePrompt` 生成受控提示，`createCueGate` 做 30 分钟同 key 冷却 + 让位（turn 进行中 / 通话中 / 用户 10s 内刚说话）+ ttl 过期；冷却状态落盘 `cue-state.json`（重启不清零）。
+  - 新增 `POST /__lysmor-companion/cue`（本机回环 + Bearer dsh-host-local）与 `GET` 状态；`applyCueItem` 成为推送唯一入口：cue 走 `agent.followup` 由 DSH 会话生成正文，无 `facts` 的旧文本按 legacy 照投并计数；主动轮的账本 `source` 标 `proactive`。
+  - 鱼脑侧 `_push_append` 改为写 cue（kind / facts / urgency / ttl / cooldown_key / id，不带正文）；主动决策循环删掉「用自有 prompt 生成正文 + 内容闸门」整段（`_proactive_prompt` / `_proactive_context` / `_proactive_gate` / `_proactive_content_ok` / `_proactive_anchor*` / `_question_quota_left` 及 `_ANCHOR_REJECTS`、`_QMARKS` 一并移除）；提醒改 cue（kind=time）。
+  - 测试：`tests/cue.test.mjs` 4 例（含真跑 POST 路由）、`tests/test_cue_push.py` 3 例；`tests/test_proactive_content_gate.py` 随被删函数移除，`tests/test_route_wiring.py` 名单同步。
+- P0-9 单脑白名单契约（2026-12-17）：新增 `src/single-brain.js`（SPEAK_SITES W1/W2/W3 + `classifyLlmPurpose`）；代理路由按 `purpose` 判定，dialogue / chat / reply 直接 403 且计 `llmProxy.rejected`，其余按用途计数（未传记 `unspecified`），`llm.stream` 调用带 `purpose` 透传；`tests/single-brain.test.mjs` 5 例做源码契约（llm.stream 唯一、followup 唯一、鱼脑不生成正文，扫描前先剥注释）。
+- 记忆渲染与 metadata（2026-12-17）：新增 `src/timefmt.js`（`parseTs` / `relTime` / `stampShort`，相对词只渲染不落库）；`renderMemoryContext` 加硬限 ≤5 条 / ≤600 字符并在超限时显式注明；`renderRecall` 每条带 `[MM-DD HH:MM]`；`readMemoryContext` 注入条数 8→5。鱼脑 `_life_memory_record` 写入 tier / mode / valid_from / valid_to / source_episode_ids / heat / last_access；新增 `code/tools/migrate_memory_meta.py`（幂等，`json_valid` 守卫修掉设计 SQL 对空 metadata 的 malformed JSON），真库 25 行已迁移（备份 `livingmemory.db.bak-metamigrate`），二次运行 0 改动；`tests/timefmt.test.mjs` 5 例 + `tests/test_memory_meta.py` 2 例。
+- 活网修复与死代码清理（2026-12-17，`http://127.0.0.1:51020` 实测）：
+  - 修 `/cue` body 解析：`readJsonBody` 已返回对象，再 `JSON.parse(String(obj))` 恒得 `[object Object]` → 合法请求永远 400；改为直接用对象并校验空 / 数组，补「POST 真跑」回归。
+  - 恢复被整段替换误删的 `FIELD_BASELINE` 与 `_field_audit_update()`（`/api/field-audit` 曾会 AttributeError），保留 `tests/test_route_wiring.py` 守门。
+  - 删死代码：`index.js` 5 个未使用 import（CUE_DEFAULTS / renderSnapshot / TTS_MODELS / describeActions / allowedActions）、`bridge.js` 的 `_probe`、`voice.js` 的 `clearVoiceCache`。
+  - `lysmor_capabilities` 增加 `cue` 与 `llmProxy` 计数，供活网核对。
+  - 验证：`node --test tests/` = 138/138；Python unittest（272 用例）= OK；活网 `/cue` 200（received:1, deferred.ttl:1）、`/llm/v1/health` 200（llm=true, multimodal=true）、`/panel` 401（宿主门禁生效）。
+- P0-8 打断三层（2026-12-17）：
+  - L1 客户端三段式：首个有声帧 duck（音量 0 + AudioContext.suspend 冻结播放位置、不清队列）→ 连续有声 ≥500ms suspend（起 2s 计时）→ 2s 内静音 resume（200ms 线性恢复）/ 2s 后仍有人说才 commit（清队列 + gen++）。AEC 热身 3s 内不判打断；连续有声 <400ms 视为 backchannel 只 duck；指针/键盘仍是硬取消。
+  - 新增 `src/barge.js` 纯状态机与 `tests/barge.test.mjs`（5 例）；client.js 内置等价 `createBargeLocal`，测试比对四个门限常量防双实现漂移。
+  - L2/L3：新增 `POST /__lysmor-companion/interrupt`，记 `played_ms`、`cutSpeech` 清未播队列、尽力 `agent.cancel({kind:"user"},{keepInbox:true})`（无 agents 能力时如实 `cancelled:false`）；`assistant_played_ms` 随下一轮账本写入后清除；弹窗提示「已打断（只念到 Xs）」。
+  - 回归：`node --test tests/` = 125/125（含 /interrupt→账本端到端 1 例）。未做真机听感/AEC 验证。
+- P0 开发（2026-12-16，按 docs/design-final-architecture-2026-12-16.md R13 定稿）第一棒：
+  - 依赖收紧与拒载：顶层 inject 收敛为 tools/connection/systemPrompt/commands；llm/attachments/credentials/webServer 改为按需 ctx.get；新增只读工具 lysmor_capabilities 与 /__lysmor-companion/outbox 状态路由。
+  - 配置 fail-closed：config.js 新增 readConfigStrict/configFault；解析失败时保存被 409 拒绝且原文件字节不变；保存改 file-lock + 临时文件 fsync + rename（EACCES/EBUSY 重试 3 次）+ 读回校验 + 每次写前 .bak。
+  - 理智模式叠加：section.js 新增 RATIONAL_CONTRACT（312 字），理智模式 L1 = 人格卡 + 转述契约 + 理智契约（保留人格）；volatile 只留时间锚与「当前模式」声明；理智轮次照常记账并标 mode=rational。
+  - 轮次可靠写入：新增 src/outbox.js（追加式分片 JSONL + fsync + 字节游标 + 4xx dead/5xx 退避重试 + 60 分钟窗口转 poison）；turn_id = trn_+sha1(sid|turn|norm(assistant))[0:16] 作幂等键；鱼脑 /api/turn 按 Idempotency-Key 去重并保留 meta 字段。
+  - pre-step 预算与熔断：新增 src/resilience.js；fragment/recall 800ms 总预算（无缓存冷启动 1500ms 一次）、连续 2 次失败熔断 60s、stale cache（24h 过期并在 volatile 标注缓存时间）。
+  - primary 会话：session-state 新增 __primary；/lysmor on 认领、--takeover 抢占；非 primary 的已绑定会话零注入、不写记忆、不收主动消息；/lysmor status 显示主会话。
+  - 测试：新增 tests/p0.test.mjs（outbox/幂等/窗口过期、预算/熔断/stale、配置 fail-closed）与 primary 注入回归；更新 section/bridge/runtime 既有断言；node --test tests/ = 118/118。
+
+- 通话重做（2026-12-16）：弹窗底部由「点按说话 / 免提 / 视频」改为两个通话入口（语音通话 / 视频通话）+ 绝对理智；通话是一整段连续会话（`callKind` + `callPhase: listening|thinking|speaking` + 时长），麦克风常开、VAD 静音 0.7s 断句、播完回 listening 不释放租约，挂断（按钮 / ✕）统一 `endCall()`；通话中弹窗常驻、显示通话条（相位点 + 文案 + 时长 + 挂断）。
+- 视频通话改插件内实现：不再代理 8003 的 `VideoPanel(compact)`；悬浮窗内是她的 Live2D 大画面 + 本地摄像头画中画 + 同一通话音频链路，关窗即停摄像头轨道。
+
+- 语音/视频通话会话互斥：宿主加全局通话租约（单会话持有，TTL 60s + 持有方 8s 续租；别的会话 POST `voice/session-mode` 返回 409），客户端按 `gate.canStart` 禁用弹窗的语音/免提/视频按钮并提示被占，视频窗绑定打开它的会话；新增 `tests/voice-mutex.test.mjs` 与客户端门禁断言。
+- 移除桌宠模块（分支只做 DSH 插件）：删掉 `code/app/`（petweb 9455 / Electron 壳 `/app-src` / OBS 叠加 / 桌面启动器）、`code/lab/companion-app`、`code/lab/haloflux-pet`、`code/lab/pet-figure`。
+- 同步清理引用：hub 状态里的「桌宠（petweb）」条目与 9455 探测、`check_features.py` 的 9455 检查、`services.ps1` 的 petweb 服务行、`configure.py` 的桌宠素材目录、插件里的桌宠/换装/OBS 面板与 `/pet/json`、`ws/pet`、`media?src=pet` 代理路由。
+- 新增 LLM 控制 Live2D 动作：`lysmor_live2d` 工具 + `POST /__lysmor-companion/live2d/action` + `GET /__lysmor-companion/live2d/actions`，客户端 `Live2DView` 轮询并按 motion / 参数预设播放（点头/摇头/歪头/笑/难过/惊讶/害羞/看左/看右）。
+- 修 `tests/section.test.mjs` 里对「最新记忆文本长度 ≥4」的写死门槛：最新一条是真实短句（「我醒了」）时假红；改为「非空且出现在摘要里」。
+- 测试入口 `tests/index.js` 登记 `live2d-assets` / `live2d` / `live2d-runtime` 三个既有/新增测试文件（此前 `node --test tests/` 通过 index.js 跑，未登记的文件不会被执行）。
+- 语音 P1（按句流式朗读）：`voice.js` 新增 `createSpeechSplitter` / `splitSpeechChunks`（首句 12 字门槛、后续 16 字、无标点强制切、代码块整段丢弃、flush 不吞字）；宿主监听 DSH `agent/assistant-stream` 的 text-delta 增量，够一句就入队，`assistant/message` 只作兜底并用 `spokeTurns` 去重（已按句念过的轮次不整条重念）。
+- 语音播放器改 `SPEECH.enqueue`（分块追加到同一条 WebAudio 时间线，句间连续、不打断上一句）+ 代际号挡掉打断后迟到的分块；播放队列改用单调 `seq` 游标，`init=1` 首轮只取游标不回放（修掉旧实现按毫秒比较 `at` 会在同毫秒丢句的缺陷）。
+- 语音 P2（免提）：本地 RMS VAD（说话门限 0.045 / 她说话时 0.09 并请求 `echoCancellation`），静音 1.2s 自动断句提交、单段封顶 15s、她说完自动继续听；播放中检测到用户说话立刻 `SPEECH.stop()` 清空未播队列。入口是弹窗底部「免提」按钮（`data-lysmor-handsfree`），偏好存 `localStorage: lysmor.herHandsfree.v1`。
+- 语音 P2（三态与提交）：`她` 按钮暴露 `data-state=idle|listening|speaking`；ASR 结果经 `useInput` 的 `phase/draft` 驱动提交——输入框忙就等回 `plain`（上限 30s 如实报错）、提交后 1.8s 内草稿未清空则重试（最多 6 次）、草稿里有用户自己打的字时绝不覆盖。
+- 新增回归：`tests/voice-split.test.mjs`（6 例句切分）、`tests/voice-stream.test.mjs`（真 apply + 假 assistant-stream 帧 + 真 `/voice/queue` 路由与去重）、`tests/voice-client.test.mjs`（客户端接线契约 4 例）；`tests/index.js` 同步登记。
 ## v0.9.7-final
 
 - 封存版：移除全仓旧数据目录占位路径，统一为相对 `data/`

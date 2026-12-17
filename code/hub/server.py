@@ -23,6 +23,12 @@ import time
 
 import aiohttp
 from aiohttp import web
+import os as _os_h
+import sys as _sys_h
+_TOOLS_H = _os_h.path.join(_os_h.path.dirname(_os_h.path.dirname(_os_h.path.abspath(__file__))), "tools")
+if _TOOLS_H not in _sys_h.path:
+    _sys_h.path.insert(0, _TOOLS_H)
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -35,6 +41,7 @@ RUNTIME_CONTROL_URL = os.environ.get("LYSMOR_RUNTIME_CONTROL") or "http://127.0.
 DATA_DIR = os.environ.get("LYSMOR_DATA_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
 STATE = os.path.join(DATA_DIR, "state", "mood_state.json")
+LIFE_STATE = os.path.join(DATA_DIR, "lifekernel", "state", "life_state.json")
 MEMDB = os.path.join(DATA_DIR, "livingmemory", "livingmemory.db")
 GALLERY = os.path.join(DATA_DIR, "art", "gallery")
 WEBCHAT_KEY = os.path.join(DATA_DIR, "webchat", "key.txt")
@@ -44,7 +51,9 @@ CAMERA_SOURCE = os.path.join(DATA_DIR, "state", "camera_source.json")
 SERVICES = [
     # 2026-11-29：状态卡只列了 7 项且不完整；补全 configure.py 默认端口里的全部服务，
     # 否则记忆星图 / 大平层 / 扫码页 在 Hub 里永远看不到，用户以为「没接进来」。
-    ("聊天", 8001), ("画廊", 8002), ("视频", 8003), ("生命面板", 8005),
+    # 2026-12-16（D-22 连带）：聊天早就搬到现役鱼脑 8791 了（code/webchat/server.py 桩栈退役），
+    # 这里还探 8001，于是 Hub 上「聊天」永远显示离线 —— 她明明能说话，状态卡说她不在。
+    ("聊天", 8791), ("画廊", 8002), ("视频", 8003), ("生命面板", 8005),
     ("记忆星图", 8006), ("大平层", 8007), ("Hub", 8009),
     ("她的手", 8010),
 ]
@@ -153,9 +162,14 @@ def port_ok(port: int, timeout: float = 0.4) -> bool:
 
 def her_state() -> dict:
     try:
-        d = json.load(open(STATE, encoding="utf-8"))
+        d = read_json(STATE)
     except Exception:
-        return {}
+        d = {}
+    if not isinstance(d, dict) or not d:
+        try:
+            d = read_json(LIFE_STATE)
+        except Exception:
+            return {}
     out = {}
     for k in ("emotion_level", "energy", "hunger", "thirst", "asleep", "sleep_kind",
               "adenosine", "cortisol", "valence", "happiness", "sadness",
@@ -325,6 +339,137 @@ tick(); setInterval(tick,3000);
 
 async def runtime_page(request):
     return web.Response(text=RUNTIME_PAGE, content_type="text/html")
+
+
+# ---------------- 权限边界页（hub index.html:1086/:1952 引用的 /permissions，此前无路由恒 404） ----------------
+# 每一项的「当前状态」都是真实探测结果（端口连通/证书文件存在/目录可写），不是占位文案；
+# 未部署/未开放的能力如实写「未开放/离线」，不冒充已开放。
+PERMISSIONS_PAGE = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lysmor · 权限边界</title>
+<style>
+body{margin:0;background:#0b1117;color:#dceeee;font-family:system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:760px;margin:6vh auto;padding:0 22px}
+h1{font-size:21px;color:#f3d9a8;letter-spacing:.06em}
+.muted{color:#8fa4a8;font-size:13px}
+.card{margin-top:18px;padding:6px 18px;border:1px solid #24414a;border-radius:10px;background:#101a21}
+.row{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid #1c3038;align-items:baseline}
+.row:first-child{border-top:0}
+.name{font-weight:600}
+.scope{color:#8fa4a8;font-size:12.5px;max-width:440px;line-height:1.55}
+.ok{color:#8fe3c0}.bad{color:#ff9b9b}.warn{color:#f3d9a8}
+</style></head><body><main>
+<h1>她的权限边界</h1>
+<p class="muted">只读观察、开放范围与立即收回。每项状态都是本机实时探测结果（非缓存、非占位）。</p>
+<div class="card" id="root">读取中…</div>
+</main>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+async function tick(){
+  var root=document.getElementById('root');
+  try{
+    var r=await fetch('/api/permissions',{cache:'no-store'});
+    var j=await r.json();
+    if(!j.ok||!Array.isArray(j.items)) throw new Error('bad payload');
+    var h='';
+    j.items.forEach(function(it){
+      var cls=it.level==='open'?'ok':(it.level==='closed'?'bad':'warn');
+      var label=it.level==='open'?'开放':(it.level==='closed'?'未开放':'受限');
+      h+='<div class="row"><span class="name">'+esc(it.name)+'</span>'
+        +'<span class="'+cls+'">'+label+(it.status?' · '+esc(it.status):'')+'</span></div>'
+        +'<div class="row"><span class="scope">'+esc(it.scope)+'</span>'
+        +'<span class="scope">'+esc(it.source||'')+'</span></div>';
+    });
+    root.innerHTML=h;
+  }catch(e){
+    root.innerHTML='<div class="row"><span class="name">权限清单</span><span class="bad">读取失败：'+esc(e)+'</span></div>';
+  }
+}
+tick(); setInterval(tick,5000);
+</script></body></html>"""
+
+
+async def _perm_probe_json(url: str, timeout: float = 1.5):
+    try:
+        to = aiohttp.ClientTimeout(total=timeout)
+        async with aiohttp.ClientSession(timeout=to) as sess:
+            async with sess.get(url) as r:
+                return r.status, await r.json(content_type=None)
+    except Exception:
+        return None, None
+
+
+async def api_permissions(request):
+    """权限边界清单：每项 status 都来自当次真实探测（端口/HTTP/文件系统）。"""
+
+    def file_exists(p):
+        return os.path.isfile(p)
+
+    fish_st, fish = await _perm_probe_json("http://127.0.0.1:8791/api/health")
+    hands_ok = await asyncio.to_thread(port_ok, 8010)
+    video_ok = await asyncio.to_thread(port_ok, 8003)
+    tls_crt = os.path.join(DATA_DIR, "tls", "server.crt")
+    tls_key = os.path.join(DATA_DIR, "tls", "server.key")
+    tls_ok = await asyncio.to_thread(lambda: file_exists(tls_crt) and file_exists(tls_key))
+    gal_ok = await asyncio.to_thread(port_ok, 8002)
+    rt_st, rt = await _perm_probe_json(RUNTIME_HEALTH_URL, timeout=1.0)
+
+    async def _http_ok(url):
+        try:
+            to = aiohttp.ClientTimeout(total=1.5)
+            async with aiohttp.ClientSession(timeout=to) as sess:
+                async with sess.get(url) as r:
+                    return r.status < 500
+        except Exception:
+            return False
+
+    hands_write_open = False  # hands_server.py 参考版 /do 恒 501：写操作未开放，如实标注
+    items = [
+        {
+            "name": "只读观察（鱼脑）",
+            "level": "open" if fish_st == 200 else "closed",
+            "status": ("standalone · 在线" if (fish_st == 200 and fish and fish.get("mode") == "standalone")
+                       else ("在线" if fish_st else "离线（8791 未响应）")),
+            "scope": "今日对话轮次、主动消息状态、屏幕笔记、记忆查询——全部 GET 只读；她不能替你写文件、发消息。",
+            "source": "GET 127.0.0.1:8791/api/health",
+        },
+        {
+            "name": "她的手（桌面操作）",
+            "level": "open" if (hands_ok and hands_write_open) else ("closed" if not hands_ok else "warn"),
+            "status": ("服务在线 · 写操作未开放" if hands_ok else "离线（8010 未响应）"),
+            "scope": "当前参考版 /do 恒 501：只提供 hand/actions/running/volume 只读接口，不执行真实鼠标键盘写操作。",
+            "source": "TCP 127.0.0.1:8010",
+        },
+        {
+            "name": "视频通话（摄像头/麦克风）",
+            "level": "open" if (video_ok and tls_ok) else ("warn" if video_ok else "closed"),
+            "status": ("8003 在线 · 浏览器内授权后使用" if (video_ok and tls_ok)
+                       else ("8003 在线 · 手机端 HTTPS 证书缺失（8004 受限）" if video_ok
+                             else "离线（8003 未响应）")),
+            "scope": "摄像头与麦克风只在浏览器/手机端页面内经系统授权使用；服务端不落盘音视频。",
+            "source": "TCP 127.0.0.1:8003 + data/tls/server.crt|key（" + ("存在" if tls_ok else "缺失") + "）",
+        },
+        {
+            "name": "画作与画廊",
+            "level": "open" if gal_ok else "closed",
+            "status": "在线 · 仅写本机画廊目录" if gal_ok else "离线（8002 未响应）",
+            "scope": "生图产物只写入本机 code/art/gallery（与 process/ 过程帧）；不上传、不外发。",
+            "source": "TCP 127.0.0.1:8002",
+        },
+        {
+            "name": "运行时控制（启停）",
+            "level": "open" if rt_st == 200 else "closed",
+            "status": ("在线" if rt_st == 200 else "未部署（8898 无服务）"),
+            "scope": "服务的启动/重启/停止控制。当前仓库未附带 8898 运行时控制服务，/runtime 页按钮不可用。",
+            "source": "GET 127.0.0.1:8898/health",
+        },
+    ]
+    return web.json_response({"ok": True, "items": items, "now": int(time.time())})
+
+
+async def permissions_page(request):
+    return web.Response(text=PERMISSIONS_PAGE, content_type="text/html", charset="utf-8")
 
 
 async def runtime_health():
@@ -539,40 +684,16 @@ async def api_life(request):
     return await _proxy_json("http://127.0.0.1:8005/api/state")
 
 
-async def api_brain_stats(request):
-    return await _proxy_json("http://127.0.0.1:8006/api/stats")
-
-
-async def api_brain_recent(request):
-    return await _proxy_json("http://127.0.0.1:8006/api/recent?n=6")
-
-
-async def api_brain_graph(request):
-    return await _proxy_json("http://127.0.0.1:8006/api/graph", timeout=20)
-
-
-async def api_brain_node(request):
-    nid = str(request.query.get("id") or "0")
-    return await _proxy_json("http://127.0.0.1:8006/api/node?id=" + nid)
-
-
 
 
 # ---------------- 脑内（直接搬运 brainviz 页面） ----------------
 BRAIN_STATIC = os.path.join(STATIC, "brain")
 
 
-async def lvb_static(request):
-    """lifeviz 的可视化脚本（直接搬过来的那套）"""
-    name = os.path.basename(request.path)
-    full = os.path.join(STATIC, "lvb", name)
-    if not os.path.isfile(full):
-        return web.Response(status=404)
-    ext = os.path.splitext(full)[1].lower()
-    ctype = {".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}.get(ext, "application/octet-stream")
-    with open(full, "rb") as f:
-        body = f.read()
-    return web.Response(body=body, headers={"Content-Type": ctype, "Cache-Control": "no-store"})
+# 2026-12-16 D-19 连带：/lvb/{name} 与 static/lvb/ 已删除。
+# 那 13 个 js 是 lifeviz 可视化的旧副本（12 个与 code/lifeviz/static/ 逐字节相同，
+# app.js 是 lifeviz 自己的另一版），lifeviz 页面直接从自己的根加载 /pulse.js 等，
+# 仓内无任何页面引用 /lvb/ —— 留着只会两套副本各自漂移。被 git 跟踪，可恢复。
 
 
 async def brain_page(request):
@@ -625,7 +746,6 @@ def build_app():
     app.router.add_get("/manifest.webmanifest", manifest_file)
     app.router.add_get("/she", she_page)
     app.router.add_get("/brain/", brain_page)
-    app.router.add_get("/lvb/{name}", lvb_static)
     app.router.add_get("/brain/{name}", brain_static)
     app.router.add_get("/api/graph", api_graph)
     app.router.add_get("/api/stats", api_bstats)
@@ -636,6 +756,9 @@ def build_app():
     app.router.add_get("/api/ping", api_ping)
     app.router.add_get("/api/status", api_status)
     app.router.add_get("/runtime", runtime_page)
+    app.router.add_get("/permissions", permissions_page)
+    app.router.add_get("/api/permissions", api_permissions)
+    # 有消费者：本文件的 runtime 页内联 JS（fetch('/api/runtime/'+action)，按钮 start/restart/stop）。
     app.router.add_post("/api/runtime/{action}", runtime_control)
     app.router.add_get("/api/art", api_art)
     app.router.add_get("/api/camera_source", api_camera_source)
@@ -644,10 +767,8 @@ def build_app():
     app.router.add_get("/api/she", api_she)
     app.router.add_get("/api/life", api_life)
     app.router.add_get("/api/state", api_life_state)
-    app.router.add_get("/api/brain-stats", api_brain_stats)
-    app.router.add_get("/api/brain-recent", api_brain_recent)
-    app.router.add_get("/api/brain-graph", api_brain_graph)
-    app.router.add_get("/api/brain-node", api_brain_node)
+    # 2026-12-16 D-19：/api/brain-stats|recent|graph|node 已删除（与 /api/stats|recent|graph|node 重复代理，
+    # 脑内页面 code/hub/static/brain/app.js 用的是后者；全仓 0 调用方）。
     app.router.add_get("/artimg", artimg)
     app.router.add_get("/manifest.webmanifest", manifest_dynamic)
     app.router.add_get("/sw.js", static_file)

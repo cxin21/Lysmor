@@ -3,7 +3,7 @@
 单脑原则实现：DSH 内「她」的唯一合法皮。一切对话与数据经 INT-001 桥透传给鱼脑（runtime/fish_runtime/lifekernel/standalone_webchat.py），皮不解析触发词、不落库、不直调 LLM（BR-127/128/E4/E11）。
 
 ## 表面清单（对应设计 T-001..T-004 / S-001）
-- agent 工具：lysmor_send（NDJSON 流式三段超时）/ lysmor_health（三态灯）/ lysmor_push（seq 游标）/ lysmor_doodles
+- agent 工具：lysmor_send（NDJSON 流式三段超时）/ lysmor_health（三态灯）/ lysmor_push（seq 游标）/ lysmor_doodles / lysmor_live2d（Live2D 命令控制：action / motion / params / look / reset，见 docs/live2d.md）
 - fetch 路由（owner-only，BR-129 禁裸路由）：/api/lysmor/health、/api/lysmor/today-summary、/api/lysmor/send（流式）
 - 动态技能：lysmor-companion-snapshot（get() 现调无缓存，读失败降级占位，S-001 契约）
 - 通知桥 v1：6s 轮询 /api/push（≥5s 契约），P7 游标：首拉取 last 初始化不回放、失败不推进（at-least-once）
@@ -20,7 +20,7 @@
 
 ## B1-B8 探针执行手册（最小验证）
 - B1 流式路由（QA-005）：装载后对 /api/lysmor/send POST {"text":"你好"} 记录逐帧到达时间戳，断言 t×n→done 分段非一次性到达。需宿主装载。
-- B2 WebSocket（QA-006）：registerUpgrade 未在 v0.1 骨架内（桌宠 WS 属 INT-003 托管面），Phase 2 项。
+- B2 WebSocket（QA-006）：registerUpgrade 未在 v0.1 骨架内（仅保留 video WS 代理；旧桌宠 WS 已随桌宠模块移除）。
 - B3 iframe（QA-007）：面板卡未在 v0.1 骨架内（INT-009 UI 槽位属 Phase 2）；GUI 限制项，如实标注。
 - B4 动态技能（QA-008）：装载后 invoke skill lysmor-companion 两次，改 life_state 后断言第二次 get() 返回新值；断桥断言占位降级。需宿主装载。
 - B5 会话续聊（QA-009）：GUI 限制项，如实标注（具身会话在 GUI 可见可续聊需人工验证）。

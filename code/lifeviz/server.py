@@ -14,8 +14,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
 DATA_DIR = os.environ.get("LYSMOR_DATA_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-LIVE2D = os.path.join(DATA_DIR, "video", "static", "live2d")
+LIVE2D = os.path.join(os.path.dirname(ROOT), "video", "static", "live2d")
+if not os.path.isdir(LIVE2D):
+    LIVE2D = os.path.join(DATA_DIR, "video", "static", "live2d")
 MOOD = os.path.join(DATA_DIR, "state", "mood_state.json")
+LIFE_STATE = os.path.join(DATA_DIR, "lifekernel", "state", "life_state.json")
 TOKEN = os.path.join(DATA_DIR, "token_status.json")
 PORT = 8005
 
@@ -138,13 +141,38 @@ FACE_BY_LEVEL = {
 }
 
 
+_MOOD_CORE = None
+
+
+def _emotion_now(mood):
+    """按状态算情绪层级（与提示词同一入口）；导入失败回落 state 里的值。
+
+    F-05（2026-12-16）：面板原来直接读 state["emotion_level"] —— 那是个种子常量，
+    永远「平静」，于是她和面板说的不是一件事（提示词说她难过，面板显示平静）。
+    """
+    global _MOOD_CORE
+    try:
+        if _MOOD_CORE is None:
+            import sys as _sys
+            _lk = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__)))), "runtime", "fish_runtime", "lifekernel")
+            if _lk not in _sys.path:
+                _sys.path.insert(0, _lk)
+            import mood_prompt_core as _mpc
+            _MOOD_CORE = _mpc.DafeiyuMood()
+        level, labels = _MOOD_CORE.emotion_now(mood or {})
+        return level or str((mood or {}).get("emotion_level") or "平静"), labels
+    except Exception:  # noqa: BLE001
+        return str((mood or {}).get("emotion_level") or "平静"), []
+
+
 def pick_expression(mood):
     """情绪 → 一张脸（每次只挂一个，不叠加）。
 
     2026-11-10：部署者要求"每个情绪都连上表情"。
     以 emotion_level 为主；平静时才看"刚吃到"的小高光。
     """
-    level = (mood.get("emotion_level") or "平静").strip()
+    level = (_emotion_now(mood)[0] or "平静").strip()
 
     # 饿：不在情绪层级里，单独给一张馋脸（2026-11-10 部署者要的）
     try:
@@ -187,12 +215,9 @@ def pick_expression(mood):
         return "exp05_oo", "有点困"
     if lonely >= 0.60:
         return "exp08_chestnut", "有点想你"
-    return "", level or "平静"
-
-    # 没有这个层级时的兜底
-    energy = _energy(mood)
-    if energy <= 0.32:
-        return "exp05_oo", "困到打哈欠"
+    # 2026-12-16：这段以前写在 return 之后（死代码）——「刚尝到好吃的」永远轮不到，
+    # 她尝到好东西也不会脸红。taste 高光提到 return 之前；energy<=0.32 的困脸上面
+    # 的 energy<=0.42 已经覆盖，删掉重复的那条。
     try:
         taste_at = float(mood.get("last_taste_at") or 0)
     except (TypeError, ValueError):
@@ -255,6 +280,10 @@ def _axes(mood):
 
 def state():
     mood = load(MOOD, {})
+    if not isinstance(mood, dict) or not mood:
+        mood = load(LIFE_STATE, {})
+    if not isinstance(mood, dict):
+        mood = {}
     token = load(TOKEN, {})
     hunger = float(mood.get("hunger", 0.35))
     if hunger < 0.2:
@@ -318,6 +347,9 @@ def state():
         "serotonin": round(float(mood.get("serotonin", 0.65)), 3),
         "noradrenaline": round(float(mood.get("noradrenaline", 0.5)), 3),
         "energy": round(_energy(mood), 3),
+        # F-01/F-05：PAD 由内核 life_tick 派生（事件与时间驱动），面板原样透出，
+        # 不再各算一份。缺字段时如实返回 None，不编造。
+        "pad": mood.get("pad") if isinstance(mood.get("pad"), dict) else None,
         # ---- 神经-体液调节（2026-10-30 加）
         "crh": round(float(mood.get("crh", 0.15)), 3),
         "acth": round(float(mood.get("acth", 0.15)), 3),
@@ -363,7 +395,9 @@ def state():
         "dominance": round(_num(mood, "dominance", 0.5), 3),
         "token_balance": balance,
         "token_low": low,
-        "emotion_level": mood.get("emotion_level", ""),
+        # F-05：给面板/前端的是**现算**层级，不是种子常量
+        "emotion_level": _emotion_now(mood)[0],
+        "emotion_labels": _emotion_now(mood)[1],
         "emotion_type": str(mood.get("emotion_type") or ""),
         "emotion_candidates": list(mood.get("emotion_candidates") or []),
         # P5b：多情绪权重 + 只影响语气的内部提示（面板只读，不往外说）
@@ -505,8 +539,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+
+def _mk_server(host, port, handler_cls):
+    """Windows 上 SO_REUSEADDR 允许抢占已监听端口（后启动者接管流量，表现为「静默劫持」）。
+    本项目所有服务都在本机单实例运行，所以在 Windows 关闭地址复用；POSIX 保留默认（TIME_WAIT 友好）。"""
+    import os as _os
+    from http.server import ThreadingHTTPServer as _T
+
+    class _Srv(_T):
+        allow_reuse_address = (_os.name != "nt")
+
+    return _Srv((host, port), handler_cls)
+
+
 if __name__ == "__main__":
     print(f"TA生命状态: http://127.0.0.1:{PORT}  (局域网需口令)")
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    _mk_server("0.0.0.0", PORT, Handler).serve_forever()
 
 

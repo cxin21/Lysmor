@@ -1227,6 +1227,32 @@ PHYS_ACTIONS = {
 }
 
 
+def _process_names():
+    """当前进程名列表。优先 psutil（快、跨平台）；缺失时回落 tasklist。
+
+    D-20（2026-12-16）：以前这里直接 import psutil，环境里没装就 500，
+    于是「她的手」永远看不见你在玩什么/开什么——功能静默失效。现在有降级路径。
+    """
+    try:
+        import psutil
+        return [(x.info.get("name") or "") for x in psutil.process_iter(["name"])]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import subprocess
+        out = subprocess.run(["tasklist", "/fo", "csv", "/nh"],
+                             capture_output=True, timeout=8,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        names = []
+        for line in out.stdout.decode("utf-8", "ignore").splitlines():
+            parts = [p.strip().strip('"') for p in line.split('","')]
+            if parts and parts[0]:
+                names.append(parts[0].lstrip('"').strip('"'))
+        return names
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def list_windows():
     gw = _pygetwindow()
     out = []
@@ -1271,9 +1297,8 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(urlparse(self.path).query)
             exe = (q.get("exe") or ["ZenlessZoneZero.exe"])[0]
             try:
-                import psutil
-                hit = [p.info["name"] for p in psutil.process_iter(["name"])
-                       if (p.info.get("name") or "").lower() == exe.lower()]
+                names = _process_names()
+                hit = [n for n in names if (n or "").lower() == exe.lower()]
                 return self._json({"ok": True, "exe": exe, "running": bool(hit)})
             except Exception as exc:  # noqa: BLE001
                 return self._json({"ok": False, "error": str(exc)[:120]}, 500)
@@ -1356,7 +1381,11 @@ def main():
         except Exception:
             pass
     os.makedirs(LOG_DIR, exist_ok=True)
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    # D-21：Windows 上 SO_REUSEADDR 允许抢占已监听端口——如果 8010 已有服务在跑，
+    # 新起的进程会「绑定成功」并接管流量，这不是我们想要的。Windows 禁用复用。
+    class _Srv(ThreadingHTTPServer):
+        allow_reuse_address = (os.name != "nt")
+    srv = _Srv(("127.0.0.1", PORT), Handler)
     print("TA的手：http://127.0.0.1:%d（白名单 %d 个动作）" % (PORT, len(ACTIONS)), flush=True)
     srv.serve_forever()
 

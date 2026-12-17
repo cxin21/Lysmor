@@ -36,14 +36,33 @@ class OutcomeTrackerTests(unittest.TestCase):
         self.assertEqual(row["action"], "resolved")
         self.assertEqual(row["result"]["status"], "replied")
 
-    def test_expire_after_window_is_ignored(self):
+    def test_ten_minutes_is_not_ignored(self):
+        # F-16（2026-12-16）：窗口从 600s 改成 6h——十分钟没回多半只是没看手机，
+        # 以前这时候就判「被忽略」，还会给她加难过（现在不加了，见下一条）。
         self.tracker.mark_pending("seek_connection", 1000.0)
-        self.tracker.expire(1700.0)
+        self.tracker.expire(1000.0 + 601)
+        self.assertTrue(os.path.exists(self.pending), "601 秒不该判忽略")
+
+    def test_expire_after_six_hours_is_ignored(self):
+        import outcome_tracker as _ot
+        self.tracker.mark_pending("seek_connection", 1000.0)
+        self.tracker.expire(1000.0 + float(_ot.REPLY_WINDOW) + 1)
         self.assertFalse(os.path.exists(self.pending))
         with open(self.log, encoding="utf-8") as f:
             row = json.loads(f.readline())
         self.assertEqual(row["action"], "expired")
         self.assertEqual(row["result"]["status"], "ignored")
+
+    def test_ignored_carries_no_emotional_penalty(self):
+        # research-c §3.3.5：退让不是惩罚——她可以更安静，但不能因此难过/更孤独/皮质醇升高。
+        import proactive_outcome as _po
+        fb = _po.feedback(_po.IGNORED)
+        for key in ("sadness", "cortisol", "loneliness"):
+            self.assertFalse(fb.get(key), "ignored 不得写 %s（会把被忽略变成委屈来源）" % key)
+        self.assertLess(fb["next_chat_multiplier"], 1.0, "行为上要退让：下次更少主动")
+        self.assertGreater(fb["next_silent_multiplier"], 1.0, "行为上要更安静")
+        rep = _po.feedback(_po.REPLIED)
+        self.assertGreater(rep.get("oxytocin", 0), 0, "被回了仍应给正向反馈")
 
     def test_disabled_does_not_write(self):
         tracker = OutcomeTracker(self.pending, self.log, self.events, enabled=False)

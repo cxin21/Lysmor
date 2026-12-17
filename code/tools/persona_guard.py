@@ -12,6 +12,21 @@
 """
 import difflib, io, json, os, re, shutil, sqlite3, sys, time
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_LK = os.path.join(_ROOT, "runtime", "fish_runtime", "lifekernel")
+if _LK not in sys.path:
+    sys.path.insert(0, _LK)
+import memory_writer as _mw  # noqa: E402
+
+def _fnum(value, default):
+    """数值取值：只有 None 才用默认（0.0 是合法值，不能用 `or` 盖掉）。"""
+    if value is None:
+        return float(default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
 DB = r"data\livingmemory\livingmemory.db"
 PD = r"data\state\persona"
 BELIEFS = os.path.join(PD, "beliefs.jsonl")
@@ -85,7 +100,9 @@ def bump(con, docs, dry):
             continue
         md["importance"] = target
         if not dry:
-            con.execute("UPDATE documents SET metadata=? WHERE id=?", (json.dumps(md, ensure_ascii=False), d["id"]))
+            _mw.write({"op": "update", "row": {"id": d["id"], "metadata": md},
+                       "runId": "persona_guard:bump", "textSha": _mw.text_sha(d["text"]),
+                       "con": con})
         n += 1
     if not dry:
         con.commit()
@@ -110,7 +127,9 @@ def dedupe(con, docs, dry):
         keep, old = (a, b) if a["id"] > b["id"] else (b, a)
         md = dict(old["meta"]); md["status"] = "duplicate"; md["duplicate_of"] = keep["id"]
         if not dry:
-            con.execute("UPDATE documents SET metadata=? WHERE id=?", (json.dumps(md, ensure_ascii=False), old["id"]))
+            _mw.write({"op": "update", "row": {"id": old["id"], "metadata": md},
+                       "runId": "persona_guard:dedupe", "textSha": _mw.text_sha(old["text"]),
+                       "con": con})
     if not dry:
         con.commit()
     print("[去重] %s 重复 %d 组（仅全文相同/相似≥0.95）" % ("DRY" if dry else "APPLY", len(groups)))
@@ -137,8 +156,9 @@ def conflicts(con, docs, dry):
             md = dict(older[0]["meta"]); md["status"] = "superseded"; md["superseded_by"] = newer[0]["id"]
             md["superseded_reason"] = "同主题主张冲突（%s）" % s; md["superseded_at"] = NOW
             if not dry:
-                con.execute("UPDATE documents SET metadata=? WHERE id=?",
-                            (json.dumps(md, ensure_ascii=False), older[0]["id"]))
+                _mw.write({"op": "update", "row": {"id": older[0]["id"], "metadata": md},
+                           "runId": "persona_guard:conflicts",
+                           "textSha": _mw.text_sha(older[0]["text"]), "con": con})
             print("  [主张冲突] %s：旧 #%s 被新 #%s 取代" % (s, older[0]["id"], newer[0]["id"]))
             fixed += 1
     # 事件 vs 主张：只统计张力，不取代
@@ -181,7 +201,7 @@ def reconcile_beliefs(con, docs, dry):
                     neg_events.append(d)
         if neg_claim or len(neg_events) >= 2:
             b["status"] = "challenged"
-            b["confidence"] = round(float(b.get("confidence") or 0.7) * 0.6, 3)
+            b["confidence"] = round(_fnum(b.get("confidence"), 0.7) * 0.6, 3)
             ev = (neg_claim or neg_events[0])["id"]
             b.setdefault("revisions", []).append(
                 {"at": NOW, "why": "被否定主张挑战" if neg_claim else "被 %d 条否定事件挑战" % len(neg_events),
@@ -232,8 +252,9 @@ def psychology(con, docs, dry):
         if changed:
             n[tag] += 1
             if not dry:
-                con.execute("UPDATE documents SET metadata=? WHERE id=?",
-                            (json.dumps(md, ensure_ascii=False), d["id"]))
+                _mw.write({"op": "update", "row": {"id": d["id"], "metadata": md},
+                           "runId": "persona_guard:psychology",
+                           "textSha": _mw.text_sha(d["text"]), "con": con})
     if not dry:
         con.commit()
     print("[心理机制] %s 创伤保底 %d / 未竟事 %d / 闪光灯 %d"
@@ -246,11 +267,12 @@ def main():
         tmp = DB + ".sim-" + time.strftime("%H%M%S") + ".db"
         shutil.copy2(DB, tmp)
         con = sqlite3.connect(tmp, timeout=10)
-        con.execute("INSERT INTO documents (doc_id, text, metadata, created_at) VALUES (?,?,?,?)",
-                    ("sim1", "你从来不会来喂我，也不会陪我。",
-                     json.dumps({"source": "persona_origin", "importance": 0.6, "status": "active",
-                                 "persona_origin": True, "persona_anchor_kind": "trait"}, ensure_ascii=False),
-                     time.strftime("%Y-%m-%d %H:%M:%S")))
+        _sim_text = "你从来不会来喂我，也不会陪我。"
+        _mw.write({"op": "insert",
+                   "row": {"doc_id": "sim1", "text": _sim_text,
+                           "metadata": {"source": "persona_origin", "importance": 0.6, "status": "active",
+                                        "persona_origin": True, "persona_anchor_kind": "trait"}},
+                   "runId": "persona_guard:sim", "textSha": _mw.text_sha(_sim_text), "con": con})
         con.commit()
         docs = load_docs(con)
         conflicts(con, docs, False)

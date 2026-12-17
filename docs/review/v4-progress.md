@@ -1,0 +1,120 @@
+# v4 重构 · 实施进度台账
+
+> 对应方案：`docs/research/2026-12-17-system-refactor.md`（M0–M5）。
+> 规则：每个任务「实施 → 独立审查（含变异负控）→ 修 blocker/high/medium → 再验」，审查报告落在 `docs/review/`。
+
+## 基线（实施前，2026-12-17）
+
+| 项 | 事实 |
+|---|---|
+| 单元测试（25 个文件，排除探针） | **152 pass / 0 fail** |
+| 契约入口 `node --test tests/` | 145（M0 前） |
+| 探针类测试 | `gui-panes-probe.mjs`、`measure-injection.mjs` **既有红/挂起**，不作为回归判据 |
+| 工作区 | 401 个既有未提交改动（非本次），本次只按文件计增量 |
+
+## M0 观测层
+
+| 任务 | 实施 | 审查 | 结论 | 修复/状态 |
+|---|---|---|---|---|
+| M0-1 打点 `src/sys/metrics.js` + `/voice/timings` | impl-m0-1 | rev-m0-1（`m0-1-observability.md`） | **pass**（1 medium M-1） | 已修：`measure` 改 `safeRecord`（打点自身失败不掩盖原异常）+ 回归测试 + 变异负控；已登记 `tests/index.js`；设计文档路径消歧 |
+| M0-2 `src/shared/events.js` + SSE `/voice/events` + 只读投影 | impl-m0-2 | rev-m0-2（`m0-2-events.md`） | **pass**（3 medium + 5 low） | 已修：`ts` 改单调；SSE 抽 `createSseHandler` 工厂 + `tests/events-sse.test.mjs`；连接上限 8 + 写缓冲 256KB 丢帧；`sys/resync` 事件（无 id）；`turn/end` 增发 `work/end` |
+| M0-3 回放基线 `tests/replay/*` | impl-m0-3 + 两轮返工 | rev-m0-3 → rev-m0-3b → 末轮小修完成 | **pass（关账）** | 封样 `--manifest/--write-manifest`（相对路径 + sha256，篡改 exit 2）、`manifestSha/sampleWindow/frozen/seedDistribution`、`turnsWithToolShare` 金常量、calls 分桶、CLI 5 条；全量 233（232 pass/1 skip） |
+
+## M1 入口与打断
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M1-1 闸门规则层 `src/turn/gate.js` | impl-m1-1 + 两轮返工 | rev-m1-1 → **needs_revision**（H-1 R2 误停 / H-2 R3 过判）→ 返工 → rev-m1-1b **pass（附条件）** → N-1 修复 | **pass（关账）** | H-1：R2 改整句精确短语 + 逐层剥语气词；H-2：CJK bigram + ASCII≥2、弱实体需 2 命中；M-1 latencyMs、M-3 R4 收紧、M-4 L2 仅显式 false、L-1 冻结；N-1 红绿自证（剥到底 vs 逐层） | turn-gate 33/33；全量 234（233 pass / 1 skip）；**未接线** |
+| M1-2 admission（RouteResult → 宿主动作） | impl-m1-2 + 两轮返工 | rev-m1-2 → 2 blocker → 返工 → rev-m1-2b → B-3 → 返工 → rev-m1-2c **pass** | **pass（关账）** | B-3：`makeUserMessage` 补 `source.kind`（宿主 `agent.ts:447` 必读）+ 假 agent 校验 + 变异红绿；附带 already-pending→queued 与 id 匹配；`afterStop` 幂等闩；36/36，全量 270（269 pass/1 skip） |
+| M1-3 `/voice/say` 接线 + 中止写回 + 滞留补唤醒 + 客户端切换 | impl-m1-3 完成 | rev-m1-3 **pass**（无 blocker/high）；3 medium 已修并复跑 | **pass（关账）** | M-1：say() 接受 turnBefore、currentTurn 传函数（expired 可达）；M-2：config DEFAULTS 加 gate.enabled/interrupt.bargeCancels + BOOL_PATHS，/voice/say 409 GATE_DISABLED，/interrupt 默认不 cancel；M-3：idleSessions 守卫，空闲「停」零 cancel；lead 修：§3.7 载荷 id/confidence/turnBefore、events result 枚举、**宿主 inbox 数组形状**（H-x）；全量 288（287 pass / 1 skip） |
+| M1-4 M1 阶段集成审查（§7.1 M1 + S-10..S-16） | — | rev-m1-4 **pass**（无 blocker/high；独立探针 123/123） | **pass（M1 关账）** | S-11/S-12/S-13/S-14/S-16 实测通过（假宿主）；S-15 部分（到达顺序正确，无乱序排序/语义合并）；S-10 deferred（T 线 M3）；lib↔src 24 文件零漂移；全量 288（287 pass / 1 skip） |
+
+## M2–M5（未开始）
+
+| 期 | 内容 | 状态 |
+|---|---|---|
+| M2 | 可见性契约、切句、并发播放、已播边界、进度 SSE | 未开始 |
+| M3 | 分类器、T 载体探针、TTS 闸门、compaction 安全 | 未开始 |
+| M4 | 记忆统一写者/FTS/衰减、备份、protocolVersion/held、形象、前端收敛、健康、鉴权、封样入库 | 未开始 |
+| M5 | AudioWorklet 采集 + 两级 ASR | 未开始 |
+
+## 已登记的偏离与解释
+
+| 项 | 方案 | 实现 | 理由 |
+|---|---|---|---|
+| 打点出口路径 | §5.11 原文 `/sys/timings` | `/voice/timings` | 与 §0.5/§3.6 一致；M4 归并到 `/sys/*` 时保留别名（设计文档已消歧） |
+| `ts` | §3.1 毫秒单调 | 单调（hrtime），仅排序/展示 | 修正 M0-2 审查 M-1 |
+| SSE 重同步 | 注释提示 | 额外 `sys/resync` 事件（无 id） | 注释行 EventSource 会丢弃 |
+| §0.3 数字 | 一度写成「±1% 复现」 | 改为历史参考值；回归只比同封样 | 实测抽样指标随 seed/窗口漂移（200 seed 区间 1153.9–1331.5s） |
+| SSE data | §3.7 示例写 payload | 发完整 LyEvent 信封（含 session/lane/type/payload） | M0-2 L-4：只发 payload 丢 session，客户端无法按会话过滤；M2-5 发现并修 |
+
+## 待主控裁定/跟踪
+
+- M0-3 收尾完成后关账，进入 M1-2。
+- M1-1 复审若仍有 high，继续返工；通过后接 M1-2（admission）。
+- 后续如需可执行绝对门禁：M4 入库封样清单并重基线 §0.3。
+
+## M1 带入 M2 的遗留（rev-m1-4 报告 §6）
+- M1-4-M-1：真实客户端 deliverText 不带 turnBefore → 真实语音入口 X1 expired 仍不触发（建议 M2 在 ASR 起点采集轮号透传）。
+- M1-4-M-2：barge 回滚开关对新客户端不完整（新客户端恒 cancel:false，bargeCancels:true 无法恢复旧 barge cancel）—— 需补回滚路径或版本回退说明。
+- M1-4-M-3：S-15/X3 未实现 utteranceId/t0 排序与同轮语义合并；乱序到达会乱序 steer。
+- M1-4-M-4（验证缺口）：真实宿主/真实音频端到端未跑（S-11 下一步照做、S-13 真播放停播、S-14 真宿主 5s 消费）—— 需回放或真机会话复核。
+- 低：voice-client.test.mjs:42 旧断言只被注释命中；say-wiring 有两处字面量 +test( 残留；admission 回执无 turnBefore（可选）而事件 turnBefore 取活轮号；M1-3 L-6/L-7 延续。
+
+## M2 可见性与朗读（进行中）
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M2-1 可见性判定 `src/turn/vis.js` | impl-m2-1 + 返工（387 行，24 测试） | rev-m2-1 → **needs_revision**（H-1 尾部悬空 tool/call；M-1 sentenceId 去重）→ 返工 → rev-m2-1b **pass** | **pass（关账）** | H-1：final 须严格晚于 max(lastToolCall, lastToolResult)；M-1：整句+文本覆盖才去重；emoji 不拆代理对 |
+| M2-2 切句与 think `src/speech/splitter.js` | impl-m2-2 + 两轮返工（558 行，35 测试） | rev-m2-2 → needs_revision → rev-m2-2b → needs_revision（N-1 前缀稳定性回归）→ 返工 → rev-m2-2c **pass**（独立探针 413,688 检查 0 失败） | **pass（关账）** | B-1 句间空白/首尾相接；B-2 连跑硬上限；M-1 新增 sanitizeForSpeech（fenced 丢弃 + Markdown 清理，对齐旧实现）；N-1 非 final 末片不被 final 回裁；N-2 前导空白不计预算；thinking 字段 |
+| M2-3 进度投影 `src/turn/progress.js` + SSE + `/turn/state` | impl-m2-3 + 返工（679 行，24 测试） | rev-m2-3 → **needs_revision**（B-1 工具期被 assistant-stream 覆盖成 streaming；M-1 sessions 无 TTL；M-2 嵌套 source；M-3 digestFor 未接线）→ 返工 → rev-m2-3b **pass**（探针 17/17，3 组变异全红并恢复） | **pass（关账）** | B-1 工具期保护 + chunk 类型透传；TTL 5min/LRU 200；嵌套 source 过滤；digestFor=progressProjector.digest；lib 由主控统一重建 |
+| M2-4 接线 vis/splitter/grace/已播边界/配置 | impl-m2-4 + 返工（index 3725 行；speech-wiring 28 例） | rev-m2-4 → **needs_revision**（H-1/H-2/H-3/M-1）→ 返工 → rev-m2-4b 复审中 | 返工完成 | H-1 跨 attempt 序号唯一；H-2 final 去重纳入已入队多重集；H-3 cancelSpeechStream + 门禁复核；M-1 账本按 sid→Map<turn>；L-2 work/final 出语音门禁；lead 修 speak-mode off 空 cut 回归；lib 已重建；全量 415（414 pass / 1 skip） |
+| M2-5 客户端播放并发 + 呼叫条 + /voice/played + 轮询兜底 | impl-m2-5 完成（client.js 改动 + tests/playback-client 16 例） | rev-m2-5 **pass**（独立 VM 探针 74/74；3 组变异真红并恢复；早期发现 SSE 线格式 + lib 漂移两个 blocker，已修并复核） | **pass（关账）** | TTS_CONCURRENCY=2 顺序排程、40ms 淡出、offsetChars 回报、HER_WORK SSE 五类事件 + 3s 轮询 + 5s 重连、herCallLabel 合并、turnBefore、TTS 失败文案；带入 M2 遗留：watcher 并发乱序、fetch 无超时、非数字 turnBefore 回落 currentTurn、HER_WORK.close 不保停 SPEECH、played lane 硬编码 work、重连无 Last-Event-ID |
+| M2-6 M2 阶段集成审查 | — | rev-m2-6 → needs_revision（唯一 high H-1 回滚开关）→ H-1 修复 → rev-m2-6b **pass**（H-1 关闭；探针 31/31；2 组变异真红并恢复） | **pass（M2 关账）** | S-03/04/05/21/22/23 全部实测通过（探针 58/58 + M1 回归 9/9）；回滚：`voice.streamSpeak=false`（整轮静音仅轮末念 final）+ `playback.concurrency=1`（串行 TTS）；lib↔src 27 文件一致；全量 424（423 pass / 1 skip） |
+## M2 关账（2026-12-17 18:50）
+- M2-1 vis（24 测试）、M2-2 splitter（35）、M2-3 progress（24）、M2-4 朗读接线（speech-wiring 34）、M2-5 客户端（playback-client 19）、M2-6 集成审查全部 pass。
+- 全量：424 tests / 423 pass / 1 skip / 0 fail；lib↔src 27 文件逐字节一致。
+- 设计对照：S-03/S-04/S-05/S-21/S-22/S-23 实测通过（假宿主/注入时钟/真实 SSE 与客户端 VM）；真实宿主、真实浏览器 WebAudio、真机 TTS/ASR、真实墙钟 41s 长工具为 deferred 验证缺口。
+- M2 带入 M3 的遗留见上一节（M2-5-M-1..M-6、M2-4b L-4/O-1、grace 口径 L-3、__lysmorTest 门禁 L-1）。
+
+## M3 闸门与 T（进行中）
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M3-1 模型分类层 `src/turn/classifier.js` | impl-m3-1 + 返工（404 行，32 测试） | rev-m3-1 → **needs_revision**（H-1 寒暄白名单误杀工作短句 59%；M-1 defaultRoute level；M-2 iterable 超时未 return）→ 返工 → rev-m3-1b **pass**（探针 800/800） | **pass（关账）** | obviousChitchat 改窄白名单整句匹配（对抗集 42 句 0 误判、寒暄 28 句全中）；levelFor 按路由；超时调用 iterator.return()；规则优先→模型→默认 work |
+| M3-2 T 线载体探针与运行时 `src/turn/lane.js` | impl-m3-2 + 四轮返工（1809 行，48 测试） | rev-m3-2 → needs_revision → 返工 → rev-m3-2b → 10 项关闭、新 N-2/N-3 → 返工 → rev-m3-2c → N-1..N-5 关闭、新 R-2/R-1 → 返工 → rev-m3-2d **pass**（探针 257/257） | **pass（关账）** | isolation 须显式 origin/meta 证据；list/search 须有效列表；restrict 失败即拒绝并 dispose；inFlight/claim 并发去重；O3 五项全过；不收养孤儿；探针清理重试+orphans；persist 后与每个异步窗口复查 closedSessions；registerTalk 拒 retired；hangupHandledTalkIds 防重复 dispose |
+| M3-3 上下文预算与装配 `src/context/{budget,assembler}.js` | impl-m3-3 + 返工（443+726 行，42 测试） | rev-m3-3 → **needs_revision**（H-01 整步 deadline；M-01 标题计入预算；M-02 预取跨 turn；M-03 召回失败缓存；M-04 默认时钟）→ 返工 → rev-m3-3b **pass**（探针 33/33，3 组变异真红并恢复） | **pass（关账）** | 整步 deadline（默认 performance.now）；正文预算不含标题（contentChars；满载 L2 六段全保留 chars 1117）；预取一次性+turn+TTL 30s+全文二次校验；失败不缓存、同 turn 后续重试；诚实降级 |
+| M3-4 接线：config 默认、分类器入 say、T 线入 index、T pre-step/speechGate/写回豁免/挂断、nudge | impl-m3-4 + 返工（config 560 / say 295 / index 4726 行；m3-wiring 24 例） | rev-m3-4 → **needs_revision**（B-1/H-1/H-2/H-3/M-1/M-2/M-3）→ 返工 → rev-m3-4b：7/8 关闭，仅 M-2 部分（坏映射旧 T 未回收） | **pass（附裁定）** | 裁定：现网真实宿主 list() 含 side → isolation 失败 → 诚实退 O4（不会产生 T），接受「坏映射→.bad 备份+告警+重建」；孤儿清理/真实联调带入 M4。B-1 toolCalls 三形状 fail-closed；H-1 maxTokens 20；H-2 T 单一朗读出口入父队列 lane talk；H-3 按真实 agents.create({sessionId,meta,agentOptions})→{agent,dispose} + agent.ctx.get("tools").restrict({allow:[]})；M-1 probes.checks 5 项；M-3 写回守卫负控；L-2 nudge 加 speechGate |
+| M3-5 M3 阶段集成审查（§7.1 M3 + S-10/S-17..S-20） | — | rev-m3-5：无 blocker；1 high H-1（W 线分层装配未接入 pre-step）；独立探针 75/75；变异真红 | **pass（附主控裁定）** | S-10/S-17/S-18/S-19/S-20 假宿主实测通过（探针 75/75）；S-18 负控 tool-violation；回滚开关成立；真实宿主 list() 含 side → 诚实 O4；lib↔src 31 文件零漂移；全量 570（569 pass / 1 skip） |
+## M3 关账（2026-12-17 20:25）与裁定
+- M3-1 分类器（32 测试）、M3-2 T 线（48）、M3-3 上下文（42）、M3-4 接线（24）全部 pass/附条件；M3-5 集成审查无 blocker，探针 75/75，全量 570（569 pass / 1 skip），lib↔src 31 文件一致。
+- **主控裁定（M3-5 H-1）**：W 线 pre-step 接入 createAssembler/assembleStep（L1 冻结、L2 预算、预取哈希、只第一步召回、compaction 重取、诚实降级）**不阻塞 M3 关账，但列为 M4 首项强制任务（M4-1）**，必须接线并审查，不得再留模块空转。
+- M3-5 变异观察：单层把 sendTalk 的 toolCalls 统计归零未红（第二层 adapter.toolCallCount 仍检出）——双层防线有效但测试判别力按单层记录；两层同时归零 6 项红。
+- M3 带入 M4 的遗留：M4-1 W 线 assembler 接线（H-1）；S-17 UI 明示（client 不消费 /talk/state）；O4/失败 ack 仅响应字段、未入语音队列；adapter.sendTalk 不返回 firstAudioMs → firstAudioSamples 恒空；work+longTool→answerBy T 未接线、长工具后台化提示未实现；坏映射旧 T 孤儿清理；测试假宿主 list/search 形状与真实 Registry 不一致；§3.9 完整 v4 schema 字段；/talk/state 无鉴权与 reasons 暴露面；真实宿主端到端与 S-18 p50 未实测。
+
+## M4 系统收口（进行中）
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M4-1 W 线上下文装配接线（M3-5 H-1） | impl-m4-1 + 返工（index 4951；budget 470；context-wiring 18 例；context-assembler 45 例） | rev-m4-1 → **needs_revision**（H-1 L1 契约被截尾；H-2 L2 字段错位 60 字裁掉快照/生命；M-1..M-5）→ 返工 → rev-m4-1b **needs_revision**（H-3 moment 优先级倒置；M-6 life 被固定标题占满；M-7 基础摘要被挤；N-1 人格卡 821→712；H-4 lib 未重建）→ 二次返工（预算再裁定：L1 1400、八段含 memoryBase、life 120/moment 360/memoryBase 240 总 1740）→ rev-m4-1c **pass**（37/37 探针；lib↔src 31 文件一致） | **pass（关账）** | H-1 fetchL1 拆 persona/contract + fitL1 契约≤600 全文保留；H-2 主控裁定新增 `moment` 240 段（fragment 此刻+快照），总预算 1320，裁剪序 …→relation→life→moment；M-1 l1Injected 只补一次；M-2 client ASR URL 带 session；M-3 单候选+跳过 backchannel；M-4 breaker open 不顺延；M-5 withBase single-flight；stepBudgetMs 280；全量 597（596 pass / 1 skip），lib 已重建 |
+| M4-2 鱼脑记忆：统一写者 + FTS + 召回 v2 + 状态过滤 + 备份 | impl-m4-2 + 返工（memory_writer 598；tests_py 31 测试；既有 272 OK） | rev-m4-2 → **needs_revision**（H1 --db 默认路径错；H2 update 自动写 run_id/text_sha；M1 坏 createdAt 阻塞游标；M2 缺 FTS 不回填；M3 守卫可绕过；M5 幂等非原子）→ 返工 → rev-m4-2b **pass** | **pass（关账）** | H1 parents[3]；H2 只写显式字段 + rhythm 只改 importance；M1 坏行兜底+游标推进；M2 建表即回填；M3 AST 守卫 11 变体负控；M5 锁串行+持久化失败告警；L 级空正文/非法时间中性/回滚/备份注释；tests_py 31 OK + 既有 272 OK；真实库仍 active=22/fts=15（待 lead 执行 --rebuild-fts）；4 条旧行时间漂移待运维；**L9：tests/test_proactive_retreat.py 会向真实 data/state/dsh_turns.jsonl 追加记录**（审查已恢复，跑 python 测试时注意） |
+| M4-3 协议握手 protocolVersion/held + outbox 四类错误/时间表示 | impl-m4-3 完成 + medium 修复（protocol 338；outbox 400；bridge 335；index 5116；protocol-held 23 例；Python 4 例） | rev-m4-3 **pass**（无 blocker/high；4 medium）→ 4 medium 已修：M-1 发现失败归 refused；M-2 408/429 可重试；M-3 held 连续 4xx 达 3 次进 dead；M-4 去掉 env 绕过（仅 ctx.__lysmorTestHooks） | **pass（关账，medium 修复待 M4-6 抽查）** | 全量 620（619 pass / 1 skip）；tests_py 35 OK；真实库 FTS 已重建（active=22/fts=22）、4 条旧行时间漂移已归一到 create_time、verify-timestamps 25/25 ok；完整备份 livingmemory_complete_20261217_220708 |
+| M4-4a 形象 presence 纯模块 + live2d priority + moodface 钩子 | impl-m4-4a 完成（presence 3 模块 + live2d.js + moodface.js；presence 29 例） | rev-m4-4a needs_revision（F-1 client 仍 ||3；F-2 拒绝记录无生产调用；F-3 视频页裸 core；F-4 表未对齐）→ M4-5 处理 F-1..F-4 | 部分关闭（M4-5 关闭 F-1/F-2/F-3 主视频页与 widget2；F-4 表对齐） | 已由 M4-6 复核关闭 |
+| M4-4b 健康四态 + 统一鉴权 + 限流 + /sys/* 别名 | impl-m4-4b 完成 + 返修（health 362；middleware 320；index 5461；sys-health 23 例 + auth-guard 23 例） | rev-m4-4b needs_revision（H1 memory 假绿；M1 脱敏漏键；M2 GET/WS Origin；M3 启动自检/退避；M4 限流口径）→ 全部返修 + /sys/health 内联 protocol、timings recent | 已由 M4-6 复核关闭 | H1 memory 读不到 → unknown/memory-unreadable；M1 敏感键递归脱敏；M2 全方法 Origin；M3 启动自检 + refused 退避；M4 asr 10+10/min、tts/say 30+30/min |
+| M4-5 config schema v4 + 前端接线（健康面板/priority/视频页适配） | impl-m4-5 完成 + 返修（config 677；client 3786；live2d/live2d2/moodface；config-v4 15 例 + m4-frontend 25 例） | rev-m4-5 needs_revision（I-1 exp* override 不命中；I-2 共享构建未落地；I-3 timings recent；I-4 live2d2 未适配）→ I-1/I-3/I-4/Low 返修 | 已由 M4-6 复核关闭（I-2 带入收尾遗留） | I-1 exp* 全表 override；I-3 recent 5 条 + stages p50/p95；I-4 widget2 适配器 + ticker 协调；Pill data-* 透传；loading 检查中 |
+| M4-6 M4 阶段集成审查（S-24..S-39） | — | rev-m4-6 pass（无 blocker/high；Node 735/734，定向 207/207，python 34 OK，真实库未变） | pass（M4 关账） | S-26/S-28/S-30/S-31/S-32/S-33/S-36/S-38/S-39 等实测通过；S-34 两前端共享一致未达成（I-2 medium）；真实浏览器/模型/音频/T 线 deferred；部署注意：真实 config 首次加载迁移、standalone_webchat.py 需重启鱼脑 |
+
+## M5 采集升级（进行中）
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M5-1 纯模块 src/speech/asr.js + src/audio/capture.js | impl-m5-1 完成（asr 447；capture 252；m5-asr 31 例） | rev-m5 → needs_revision → 返修 → rev-m5b pass | pass（关账） | F1：previewEnabled 时 final 阈值 = max(silenceMs, previewSilenceMs+reopenMs)=1200ms（reopen 生效）；F2：collector 仅段内 PCM（10.24s 空闲+1.024s 语音 → preview 1.66s/final 2.43s）；F3：WORKLET_SOURCE 两侧逐字符一致（1321 chars，含 samples）；F4：preview 独立桶 30/min、final 10/min；Low：requestId 同值 dropped、LRU 1024、raw>12MB→413、504 带字段、asr.decode 0ms 打点 |
+| M5-2 接线 /voice/asr 协议/预算 + 客户端 AudioWorklet 采集 | impl-m5-2 完成 + 返修（index 5589；voice 638；client 4591；middleware 338；m5-wiring 27 例；lib 已重建） | rev-m5 → needs_revision（F1 blocker/F2 high/F3/F4 medium）→ 返修 → rev-m5b pass（独立探针全过；finalThreshold 变异 10 红后恢复） | pass（M5 关账） | 全量 794（793 pass / 1 skip）；src↔lib 39/39 一致；S-01 decode_ms=0 经 metrics asr.decode 可查、S-02 默认 600/750ms reopen 实测（纯模块+VM）；pending-turn 1.5s 合并、真实浏览器 AudioWorklet/MiMo 网络/真实声学回放 deferred |
+
+## 收尾（2026-12-17 23:50）
+- M0–M5 全部关账；Node 全量 794 tests / 793 pass / 1 skip / 0 fail；lib 已重建且与 src 一致（39 文件）。
+- 真实库 data/livingmemory/livingmemory.db：FTS 重建 active=22/fts=22/errors=[]；4 条旧行 created_at/valid_from 归一到 metadata.create_time；verify-timestamps 25 checked/0 issues；备份 livingmemory_pre_fts_20261217.db 与 livingmemory_complete_20261217_220708.db(+manifest+files)。
+- 真实用户配置 ~/.dsh/lysmor-companion/config.json 为旧版（无 schemaVersion），首次 loadConfig 将迁移到 v4 并备份 config.json.bak（未在本会话修改真实配置）。
+- 部署注意：standalone_webchat.py 改动需重启鱼脑进程生效；否则新插件握手 version 不匹配 → 写回进 held（不丢，重启后自动补投）。
+- 遗留（非阻塞）：M4-6 I-2 两前端共享构建未落地（S-34 未达成）；真实浏览器/Live2D 模型/真实音频/T 线 deferred；M5 pending-turn 1.5s 合并未接线；各卡 low 清单见对应报告。
+- 本轮全部改动提交并推送到 fix/minimal-verify-repairs。

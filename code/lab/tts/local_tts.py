@@ -17,6 +17,13 @@ import subprocess
 import tempfile
 import wave
 
+import sys
+_TOOLS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+from ffmpeg_bin import find_ffmpeg  # noqa: E402
+
+
 MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "piper",
                      "zh_CN-huayan-medium.onnx")
 
@@ -43,7 +50,7 @@ def _get_voice():
 
 
 def available() -> bool:
-    return _get_voice() is not None and shutil.which("ffmpeg") is not None
+    return _get_voice() is not None and find_ffmpeg() is not None
 
 
 def _wav(text: str) -> str | None:
@@ -69,7 +76,7 @@ def synth_pcm(text: str, sr: int = 16000) -> bytes | None:
     try:
         fd, out = tempfile.mkstemp(suffix=".pcm")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", path,
                         "-ar", str(sr), "-ac", "1", "-f", "s16le", out],
                        check=True, timeout=60)
         with open(out, "rb") as f:
@@ -94,7 +101,7 @@ def synth_ogg(text: str, bitrate: str = "24k") -> bytes | None:
     try:
         fd, out = tempfile.mkstemp(suffix=".ogg")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", path,
                         "-c:a", "libopus", "-b:a", bitrate, "-ar", "24000",
                         "-ac", "1", "-f", "ogg", out],
                        check=True, timeout=60)
@@ -119,7 +126,7 @@ def synth_mp3(text: str) -> bytes | None:
     try:
         fd, out = tempfile.mkstemp(suffix=".mp3")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", path,
                         "-c:a", "libmp3lame", "-q:a", "4", out],
                        check=True, timeout=60)
         with open(out, "rb") as f:
@@ -179,7 +186,7 @@ async def edge_pcm16k(text: str, voice: str = EDGE_VOICE,
             f.write(mp3)
         fd, dst = tempfile.mkstemp(suffix=".pcm")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", src,
                         "-ar", "16000", "-ac", "1", "-f", "s16le", dst],
                        check=True, timeout=60)
         with open(dst, "rb") as f:
@@ -206,7 +213,7 @@ def synth_pcm_fast(text: str) -> bytes | None:
             voice.synthesize_wav(text, wf, syn_config=cfg)
         fd, out = tempfile.mkstemp(suffix=".pcm")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", path,
                         "-ar", "16000", "-ac", "1", "-f", "s16le", out],
                        check=True, timeout=60)
         with open(out, "rb") as f:
@@ -232,7 +239,7 @@ async def edge_ogg(text: str, voice: str = EDGE_VOICE,
             f.write(mp3)
         fd, dst = tempfile.mkstemp(suffix=".ogg")
         os.close(fd)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src,
+        subprocess.run([find_ffmpeg() or "ffmpeg", "-y", "-loglevel", "error", "-i", src,
                         "-c:a", "libopus", "-b:a", "24k", "-ar", "24000",
                         "-ac", "1", "-f", "ogg", dst], check=True, timeout=60)
         with open(dst, "rb") as f:

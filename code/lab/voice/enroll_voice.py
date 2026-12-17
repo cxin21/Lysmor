@@ -22,6 +22,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from speaker_lib import SpeakerEncoder, cosine  # noqa: E402
+import os as _os_io
+import sys as _sys_io
+_TOOLS_IO = _os_io.path.join(_os_io.path.dirname(_os_io.path.dirname(_os_io.path.dirname(_os_io.path.abspath(__file__)))), "tools")
+if _TOOLS_IO not in _sys_io.path:
+    _sys_io.path.insert(0, _TOOLS_IO)
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 PEOPLE = os.path.join(HERE, "people")
 NPZ = os.path.join(PEOPLE, "voices.npz")
@@ -78,7 +84,7 @@ def main() -> int:
         old = np.load(NPZ, allow_pickle=False)
         data = {k: old[k] for k in old.files}
     if os.path.isfile(JSON):
-        meta = json.load(open(JSON, encoding="utf-8"))
+        meta = read_json(JSON)
     data[args.name] = mean
     meta[args.name] = {"segments": len(vecs), "inner_sim": round(inner, 3),
                        "mic_device": args.device, "role": args.role,

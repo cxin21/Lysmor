@@ -30,6 +30,12 @@ import sys
 import time
 from collections import Counter
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_LK = os.path.join(_ROOT, "runtime", "fish_runtime", "lifekernel")
+if _LK not in sys.path:
+    sys.path.insert(0, _LK)
+import memory_writer as _mw  # noqa: E402
+
 DB = r"data\livingmemory\livingmemory.db"
 BACKUP_DIR = r"data\livingmemory\backups"
 
@@ -132,7 +138,8 @@ def main():
             kind, conf = classify(text)
             m["claim_type"] = kind
             m["confidence"] = round(conf, 2)
-            con.execute("update documents set metadata=? where id=?", (json.dumps(m, ensure_ascii=False), doc_id))
+            _mw.write({"op": "update", "row": {"id": doc_id, "metadata": m},
+                       "runId": "memory_claim", "textSha": _mw.text_sha(text), "con": con})
             n += 1
         con.commit()
     finally:

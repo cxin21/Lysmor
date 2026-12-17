@@ -21,6 +21,10 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fish_migrate as mig  # noqa: E402
+_TOOLS_S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "code", "tools")
+if _TOOLS_S not in sys.path:
+    sys.path.insert(0, _TOOLS_S)
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 SYSTEM_PROMPT = """你是 Lysmor 的新鱼鱼初始化数据生成器。你只输出 JSON，不要 Markdown，不要解释。
 用户会给你：名字、人设词、和用户的关系、称呼、世界观、边界。
@@ -168,6 +172,12 @@ def write_seed(seed, target_root, confirm=False):
                 "summary": narrative[:200], "narrative": narrative}
     json.dump(self_ctx, open(os.path.join(target_root, "state", "self.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     state = _default_state()
+    # 人格特质真值来自 traits.json（signed）；state 的 0.5 只是出厂占位，初始化时写入同一份 signed 值，
+    # 否则 mood_prompt_core 与 lifeviz 会一直显示 0.5，与人格档案不一致。
+    for state_key, tr_key in (("trait_warmth", "warmth"), ("trait_sensitivity", "sensitivity"),
+                              ("trait_resilience", "resilience"), ("dad_model", "trust")):
+        if tr.get(tr_key) is not None:
+            state[state_key] = _clamp(tr.get(tr_key))
     over = seed.get("life_state_overrides") or {}
     for k in ("dopamine", "oxytocin", "cortisol", "serotonin", "noradrenaline",
               "energy", "hunger", "thirst", "valence"):
@@ -219,7 +229,7 @@ def main():
     ap.add_argument("--data-root", required=True)
     ap.add_argument("--confirm", action="store_true")
     args = ap.parse_args()
-    fields = json.load(open(args.input, encoding="utf-8-sig"))
+    fields = read_json(args.input, encoding="utf-8-sig")   # 原样保留 utf-8-sig（BOM 文件）
     seed = generate(fields, args.config)
     out = write_seed(seed, args.data_root, confirm=args.confirm)
     print(json.dumps(out, ensure_ascii=False, indent=1))

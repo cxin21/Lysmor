@@ -139,8 +139,11 @@ def _load_api(config_path):
         raise ValueError("provider source missing")
     base = str(source.get("api_base") or "").rstrip("/")
     parsed = urllib.parse.urlparse(base)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError("api_base must be https")
+    # 本机回环上的 OpenAI 兼容服务（Ollama / LM Studio / DSH 本地代理）通常是明文 http；
+    # 纯本地部署没有 TLS 也能闭环，故放行 loopback 的 http，其余仍强制 https。
+    loopback = (parsed.hostname or "") in ("127.0.0.1", "localhost", "::1")
+    if (parsed.scheme != "https" and not (parsed.scheme == "http" and loopback)) or not parsed.netloc:
+        raise ValueError("api_base must be https (loopback http 亦可用)")
     keys = [str(k).strip() for k in (source.get("key") or []) if str(k).strip()]
     if not keys:
         raise ValueError("api key missing")

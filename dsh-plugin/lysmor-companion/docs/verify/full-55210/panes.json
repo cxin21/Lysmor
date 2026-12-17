@@ -1,0 +1,269 @@
+{
+  "capturedAt": "2026-12-15T02:01:42.072Z",
+  "url": "http://127.0.0.1:55210/",
+  "panes": {
+    "overview": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "true"
+        },
+        {
+          "text": "生命",
+          "sel": "false"
+        },
+        {
+          "text": "记忆",
+          "sel": "false"
+        },
+        {
+          "text": "大平层",
+          "sel": "false"
+        },
+        {
+          "text": "画廊",
+          "sel": "false"
+        },
+        {
+          "text": "配置",
+          "sel": "false"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "◍\n运行正常\n栈在线，主动性心跳活着 · 主动心跳正常 · 阈值 90 秒\n桥接 独立模式 · 轮询 10:01\n6\n今日对话轮次\n2026-12-15\n0\n主动消息\n暂无\n7\n房间（示例布局）\n她在 客厅 · 晒太阳\n0\n画作\n目录 data/art/gallery\n15\n记忆条目\n库 92.0 KB · 库内直读\n她此刻\n饥饿度\n0.10\n饥饿压力\n0.00\n饥饿影响 · 皮质醇\n0.00\n饥饿影响 · 血清素\n0.00\n饥饿影响 · 去甲肾上腺素\n0.00\n饥饿影响 · 多巴胺\n0.00\n多巴胺\n0.44\n催产素\n0.62\n她的主动消息\n暂无主动消息。她会在满足不打扰条件时主动开口；通知桥每 6 秒轮询一次。"
+    },
+    "life": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "false"
+        },
+        {
+          "text": "生命",
+          "sel": "true"
+        },
+        {
+          "text": "记忆",
+          "sel": "false"
+        },
+        {
+          "text": "大平层",
+          "sel": "false"
+        },
+        {
+          "text": "画廊",
+          "sel": "false"
+        },
+        {
+          "text": "配置",
+          "sel": "false"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "数据来源实时端点\nhttp://127.0.0.1:8005/api/state · 拉取于 10:01\n状态数值（0~1 归一）\n饥饿度\n0.10\n饥饿压力\n0.00\n饥饿影响 · 皮质醇\n0.00\n饥饿影响 · 血清素\n0.00\n饥饿影响 · 去甲肾上腺素\n0.00\n饥饿影响 · 多巴胺\n0.00\n多巴胺\n0.44\n催产素\n0.62\n皮质醇\n0.22\n血清素\n0.60\n去甲肾上腺素\n0.30\n精力\n0.55\n促肾上腺皮质激素释放因子\n0.15\n促肾上腺皮质激素\n0.15\n肾上腺素\n0.05\n乙酰胆碱\n0.45\n内啡肽\n0.45\n抗利尿激素\n0.30\n其他数值\n字段\t值\n体温\t36.6\n周期长度\t30\n更新时间\t1797236958.67\n回落顺序：D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json → D:\\DSH-PLUGIN\\Lysmor\\data\\state\\life_state.json → D:\\DSH-PLUGIN\\Lysmor\\data\\state\\mood_state.json → D:\\DSH-PLUGIN\\Lysmor\\runtime\\fish_runtime\\lifekernel\\state\\life_state.json"
+    },
+    "memory": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "false"
+        },
+        {
+          "text": "生命",
+          "sel": "false"
+        },
+        {
+          "text": "记忆",
+          "sel": "true"
+        },
+        {
+          "text": "大平层",
+          "sel": "false"
+        },
+        {
+          "text": "画廊",
+          "sel": "false"
+        },
+        {
+          "text": "配置",
+          "sel": "false"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "92.0 KB\n长期记忆库 livingmemory.db\n更新于 2026-12-14\n12.0 KB\n聊天记录 standalone_chat.db\n更新于 2026-12-15\n6\n今日轮次\n阿澈，我再说一遍哦，今天没过的是我 你是把我这事儿，当成\n长期记忆条目 · 共 15 条库内直读\n来源：D:\\DSH-PLUGIN\\Lysmor\\data\\livingmemory\\livingmemory.db（只读打开 documents 表） · 端点另有 6 条\n图谱节点 0 · 边 0 · 原子 0\n她：就一句话：你难受的时候，我一点想笑的心思都没有\n2026-12-14 15:02:25 · 权重 0.5\n我：用一句话说说你现在的心情\n2026-12-14 15:02:25 · 权重 0.5\n她：嗯…刚才愣了一下，不是卡 看到你说难受，我有点不知道先说什么 现在缓过来了，你说吧\n2026-12-14 15:00:34 · 权重 0.5\n我：刚才是不是有点卡住了\n2026-12-14 15:00:34 · 权重 0.5\n她：没过啊…难受是应该的，别急着消化 不是你的问题，这次就是不合适 想说话我就听着，不想说我就过去陪你坐着 (*/ω＼*)\n2026-12-14 14:59:48 · 权重 0.5\n我：我今天面试没过，有点难受\n2026-12-14 14:59:48 · 权重 0.5\n她：听你说了两遍累，是真的没什么力气了吧 要不别纠结吃什么了，来我这儿，我给你弄点热的 不想动的话就窝着，我过去也行 (´,,•ω•,,)♡\n2026-12-14 14:57:58 · 权重 0.5\n我：今天有点累\n2026-12-14 14:57:58 · 权重 0.5\n她：在的在的 累了就先把身子往沙发上一丢 晚饭…想吃热的还是随便扒两口\n2026-12-14 14:57:57 · 权重 0.5\n我：在吗\n2026-12-14 14:57:57 · 权重 0.5\n我：晚饭吃点什么好呢\n2026-12-14 14:54:07 · 权重 0.5\n我：今天有点累\n2026-12-14 14:53:41 · 权重 0.5\n我：今天有点累\n2026-12-14 14:52:20 · 权重 0.5\n她：在呢 怎么突然问这个 想我啦 (*/ω＼*)\n2026-12-14 14:51:03 · 权重 0.5\n我：在吗\n2026-12-14 14:51:03 · 权重 0.5\n最新一条记忆\n她：就一句话：你难受的时候，我一点想笑的心思都没有\n2026-12-14 15:02:25\n今日对话摘要\n最早你说\t我今天面试怎么样了？\n最新她答\t阿澈，我再说一遍哦，今天没过的是我 你是把我这事儿，当成自己的了吗\n记忆星图端点端点取数\n图谱 http://127.0.0.1:8006/api/graph · 检索 /api/search · 最近 /api/recent\n记忆条目与计数来自 http://127.0.0.1:8006（读 livingmemory.db），端点未启动时回落显示库文件体量。启动：cd D:\\DSH-PLUGIN\\Lysmor\\code\\brainviz && python server.py"
+    },
+    "house": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "false"
+        },
+        {
+          "text": "生命",
+          "sel": "false"
+        },
+        {
+          "text": "记忆",
+          "sel": "false"
+        },
+        {
+          "text": "大平层",
+          "sel": "true"
+        },
+        {
+          "text": "画廊",
+          "sel": "false"
+        },
+        {
+          "text": "配置",
+          "sel": "false"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "当前大平层状态端点取数\n来源：http://127.0.0.1:8007/api/house · 场景时钟 10:01（上午）\n她在\t她 · 客厅\n正在\t晒太阳\n位置\tx 6.4 · y 1.2\n心情\t情绪 平静 · 情绪等级 平静 · 愉悦度 0.58 · 精力 0.55\n平面布局 · 12 × 8 米实时状态 10:01\n客厅\n厨房\n卧室\n书房\n卫生间\n阳台\n玄关\n7\n房间\n2 个区域 · 12 件家具\n实时\n当前房间状态\n来自 127.0.0.1:8007/api/hou · 10:01\n房间与家具\n客厅厨房卧室书房卫生间阳台玄关\n沙发\n窝着看片的地方\n电视\n电视机\n茶几\n茶几\n床\n睡觉的地方\n书桌\n写东西的地方\n椅子\n椅子\n冰箱\n冰箱\n灶台\n灶台\n马桶\n马桶\n洗手池\n洗手池\n绿植\n阳台绿植\n书架\n书架\n布局来源：D:\\DSH-PLUGIN\\Lysmor\\code\\houseviz\\plan.json\n房间几何来自 D:\\DSH-PLUGIN\\Lysmor\\code\\houseviz\\plan.json（示例布局）；她在哪个房间、在做什么来自 http://127.0.0.1:8007/api/house。"
+    },
+    "gallery": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "false"
+        },
+        {
+          "text": "生命",
+          "sel": "false"
+        },
+        {
+          "text": "记忆",
+          "sel": "false"
+        },
+        {
+          "text": "大平层",
+          "sel": "false"
+        },
+        {
+          "text": "画廊",
+          "sel": "true"
+        },
+        {
+          "text": "配置",
+          "sel": "false"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "画作 · 共 0 张真实计数\n扫描目录：D:\\DSH-PLUGIN\\Lysmor\\data\\art\\gallery（data/art/gallery）\n目录存在，当前 0 张画作（画作由鱼脑生图写入；本页是真实目录扫描计数）\n画廊服务：http://127.0.0.1:8002/"
+    },
+    "config": {
+      "nav": [
+        "概览",
+        "生命",
+        "记忆",
+        "大平层",
+        "画廊",
+        "配置"
+      ],
+      "hostTabs": [
+        {
+          "text": "概览",
+          "sel": "false"
+        },
+        {
+          "text": "生命",
+          "sel": "false"
+        },
+        {
+          "text": "记忆",
+          "sel": "false"
+        },
+        {
+          "text": "大平层",
+          "sel": "false"
+        },
+        {
+          "text": "画廊",
+          "sel": "false"
+        },
+        {
+          "text": "配置",
+          "sel": "true"
+        }
+      ],
+      "rect": {
+        "x": 681,
+        "y": 140,
+        "w": 475,
+        "h": 619
+      },
+      "text": "配置存放\n配置文件：C:\\Users\\Administrator\\.dsh\\lysmor-companion\\config.json\nDSH 已注册 4 个模型供应商，共 1 个模型\n模型（引用 DSH）\n\n她的回复由 DSH 里已注册的模型生成：插件在本机开一个 OpenAI 兼容代理，鱼脑把请求发给代理，代理转给 DSH 的 llm 服务。因此不需要再填 DeepSeek api_key，也不会另产生一份凭据。\n\nDSH 模型供应商\n— 选择 DSH 模型供应商 —\nDeepSeek（deepseek-official）\nDeepSeek Account（deepseek-account）\nscm（scm）\ntdb（tdb）\n取自 DSH 已登录/已安装的模型供应商。改动后需保存并写入鱼脑。\n来源：config.json → model.provider\nDSH 模型\n她在对话里实际使用的模型 id。\n来源：config.json → model.model\n单轮最大 token\n她每条回复的长度预算。聊天口吻短句建议 200~400。\n来源：对应鱼脑 FISH_LLM_MAX_TOKENS（默认 320）\n温度\n越高越随机。人格化闲聊常用 0.8~1.0。\n来源：config.json → model.temperature\n核采样阈值（top_p）\n核采样阈值，一般与温度二选一调节。\n来源：config.json → model.topP\n单轮超时（毫秒）\n超过即中止本轮，避免界面一直转圈。\n来源：config.json → model.timeoutMs；写入鱼脑时换算为秒\n鱼脑 llm_config.json：存在（由本插件写入）\n路径：D:\\DSH-PLUGIN\\Lysmor\\runtime\\fish_runtime\\llm_config.json\n当前指向：http://127.0.0.1:55210/__lysmor-companion/llm/v1\n当前模型：deepseek-v4.1-flash\n保存时会自动写入；若想退回原配置点下方「恢复鱼脑原配置」。\n鱼脑桥接\n\n插件通过 HTTP 找她的「鱼脑」（唯一事实源）。端口要和实际运行的 standalone_webchat 一致。\n\n鱼脑端口\n端点发现的第一步；发现失败时会继续探测 8001/8788/8899。\n来源：config.json → bridge.port；对应 FISH_STANDALONE_PORT（默认 8791）\n桥接令牌（可选）\n仅当鱼脑启用了 FISH_API_TOKEN 时填写；本机自用通常留空。\n来源：config.json → bridge.token\n鱼脑运行目录\n写入 llm_config.json 的位置：该目录下的 llm_config.json。\n来源：config.json → bridge.fishRuntimeDir\n保存时自动写入鱼脑\n已开启\n打开后，保存模型配置即同步 llm_config.json，鱼脑下一轮对话生效。\n来源：config.json → bridge.autoApply\n观察面板端口\n\n侧栏「面板」页签内嵌的五个只读页面。端口与本机服务一致即可；离线会渲染提示块而不是浏览器错误页。\n\n生命面板\n来源：config.json → panels.life（code/lifeviz，默认 8005）\n记忆星图\n来源：config.json → panels.brain（code/brainviz，默认 8006）\n大平层\n来源：config.json → panels.house（code/houseviz，默认 8007）\n画廊\n来源：config.json → panels.gallery（code/art，默认 8002）\nHub 聚合\n来源：config.json → panels.hub（code/hub，默认 8009）\n主动性与通知\n\n她的主动消息由鱼脑产生，插件只负责轮询推送并落到通知面。\n\n推送轮询间隔（毫秒）\n越小越及时，但会增加本机请求；默认 6 秒。\n来源：config.json → proactive.pollMs（下限 5000，契约 BR-132）\n新主动消息提示\n已开启\n关闭后仍会缓存到面板，只是不弹提示。\n来源：config.json → proactive.notify\n保存并写入鱼脑\n恢复鱼脑原配置\n重新读取"
+    }
+  },
+  "forbidden": {
+    "unbound": false,
+    "rationalInWb": false,
+    "benSession": false
+  }
+}

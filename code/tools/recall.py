@@ -5,10 +5,13 @@
 优先按关键词找，找不到就退回最近几条，保证永远不会把她的嘴封死。
 """
 
+import hashlib
 import json
 import os
 import sqlite3
+import sys
 import time
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 NUDGE_TS = r"data\state\persona\recall_nudge_ts.json"
 
@@ -38,7 +41,7 @@ def _maybe_nudge():
             return
         now = time.time()
         try:
-            last = float(json.load(open(NUDGE_TS, encoding="utf-8")).get("at") or 0)
+            last = float(read_json(NUDGE_TS).get("at") or 0)
         except Exception:
             last = 0.0
         if now - last < 300:
@@ -124,11 +127,21 @@ def recent(limit=3, query=None):
                     "where " + ACTIVE + " "
                     "order by created_at desc limit ?", (max(4, limit * 3),)):
                 cand.append((False, row))
-            # 感觉匹配：只重排，不改变候选集合
+            # 感觉匹配（2026-12-16 修正）：原来 import 的 mood_recall 模块**全仓不存在**，
+            # 整段被 except 吞掉 -> 「心情相似度加权」从来没生效过（死分支）。
+            # 现役召回走 memory_recall.py（时效×重要性，含反刍防护）；这里只取当前效价，
+            # 用 memory_recall.current_valence 做**单向抑制**：难过时不把旧伤心事往前排。
             cur = None
             try:
-                import mood_recall as _mr
-                cur = _mr.cur_feeling()
+                # code/tools/recall.py -> 上三级才是仓库根（蓝军抓过：少一层 dirname 导致
+                # 指向不存在的 code/runtime/...，import 永远失败，防护从未生效）
+                _lk = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+                                   os.path.abspath(__file__)))),
+                                   "runtime", "fish_runtime", "lifekernel")
+                if _lk not in sys.path:
+                    sys.path.insert(0, _lk)
+                import memory_recall as _mr   # 现役召回模块（含反刍防护口径）
+                cur = _mr.current_valence()
             except Exception:
                 cur = None
             scored = []
@@ -149,26 +162,29 @@ def recent(limit=3, query=None):
                 if cur is not None:
                     try:
                         snap = _row_meta(row).get("mood_snapshot") or {}
-                        sim = _mr.feeling_sim(snap, cur)
-                        s += sim * _mr.MOOD_WEIGHT
-                        sims.append(round(sim, 3))
+                        sv = snap.get("valence")
+                        if sv is not None and float(cur) <= -0.15 and float(sv) <= -0.20:
+                            s *= 0.6   # 反刍防护（与 memory_recall 同一口径）
+                            sims.append(-0.6)
                     except Exception:
                         pass
                 scored.append((s, line))
             scored.sort(key=lambda x: -x[0])
+            seen_bodies = set()
             for s, line in scored:
                 if line in seen:
                     continue
+                body = line.split("] ", 1)[-1] if line.startswith("[") else line
+                bh = hashlib.sha256(body.encode("utf-8")).hexdigest()
+                if bh in seen_bodies:
+                    continue
                 seen.add(line)
+                seen_bodies.add(bh)
                 out.append(line)
                 if len(out) >= limit:
                     break
-            if cur is not None:
-                try:
-                    import mood_recall as _mr
-                    _mr.shadow_log(q, cur, sims)
-                except Exception:
-                    pass
+            # 影子日志那段也依赖不存在的 mood_recall（死分支），一并删除；
+            # 现在召回重排可直接观察 sims（上面已记录负数标记）。
         finally:
             con.close()
     except Exception:

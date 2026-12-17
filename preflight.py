@@ -6,7 +6,7 @@
     python preflight.py --json     # 机器可读输出
 
 检查项：
-  1. Python 版本（需要 3.12+）
+  1. Python 版本（需要 3.11+）
   2. pip 是否可用
   3. 核心依赖是否装上（aiohttp / Pillow / requests / numpy / qrcode / PyJWT / cryptography）
   4. config.json 是否已生成
@@ -27,7 +27,9 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MIN_PY = (3, 12)
+# 2026-12-16：现役 9 个服务全部跑在 Python 3.11（用户机 Python311），tests/ 275 条在 3.11 全绿。
+# 原来写 3.12+ → 装机自检恒 FAIL，与「实际能跑」矛盾。3.11 是实现下限。
+MIN_PY = (3, 11)
 
 CORE = [
     ("aiohttp", "aiohttp"),
@@ -49,7 +51,7 @@ def add(name, ok, detail, fix=""):
 def check_python():
     ok = sys.version_info[:2] >= MIN_PY
     detail = "Python %d.%d.%d" % sys.version_info[:3]
-    add("Python 版本", ok, detail, "安装 Python 3.12+ 并勾选 Add to PATH" if not ok else "")
+    add("Python 版本", ok, detail, "安装 Python 3.11+ 并勾选 Add to PATH" if not ok else "")
 
 
 def check_pip():
@@ -78,8 +80,16 @@ def check_config():
     p = os.path.join(ROOT, "config.json")
     if os.path.isfile(p):
         add("config.json", True, "已存在", "")
-    else:
-        add("config.json", False, "还没有配置", "双击 一键配置.cmd 完成配置（会自动生成）")
+        return
+    # 2026-12-16：现役形态是「DSH 插件 + 鱼脑服务栈」，配置真值在插件自有文件里；
+    # 根 config.json 只是旧「一键配置」向导的产物。把「没有根 config.json」判成阻断，
+    # 会让一台明明在正常运行的机器过不了自检。两者有一个即算已配置。
+    plugin = os.path.join(os.path.expanduser("~"), ".dsh", "lysmor-companion", "config.json")
+    if os.path.isfile(plugin):
+        add("config.json", True, "使用 DSH 插件配置（%s）" % plugin, "")
+        return
+    add("config.json", False, "还没有配置",
+        "在 DSH 里配置 Lysmor 插件；或双击 一键配置.cmd 生成根 config.json")
 
 
 def check_ffmpeg():
@@ -129,4 +139,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

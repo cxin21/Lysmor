@@ -1,0 +1,2904 @@
+{
+ "generatedAt": "2026-12-15T08:16:23.771Z",
+ "liveDb": "D:\\DSH-PLUGIN\\Lysmor\\data\\livingmemory\\livingmemory.db",
+ "scratchDb": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\recall\\scratch-livingmemory.db",
+ "corpusSize": 328,
+ "scratchCount": 328,
+ "tiers": {
+  "contract": {
+   "label": "contract",
+   "docCount": 328,
+   "randomBaselineTop5": 0.01524390243902439,
+   "modes": {
+    "chain": {
+     "total": 218,
+     "hits": 217,
+     "rate": 0.9954128440366973,
+     "perType": {
+      "long": {
+       "total": 105,
+       "hits": 105
+      },
+      "short": {
+       "total": 42,
+       "hits": 42
+      },
+      "english": {
+       "total": 15,
+       "hits": 15
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 55
+      }
+     },
+     "failures": [
+      {
+       "id": "q171",
+       "q": "我问她在不在她怎么答",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [
+        "1. **只写身份，不写性格**：她叫什么、你和她怎么称呼、是什么关系、有哪些底线。 - 例：`她叫小满，是住在电脑里的女孩；我叫她满满，她叫我阿澈；我们是家人",
+        "我：在吗",
+        "### 2.1 概览 Overview（client.js:283-390） - **现有可交互功能**：无写操作，纯展示——三态灯（`bridge.triSt",
+        "### 2.2 生命 Life（client.js:391-427） - **现有可交互功能**：只读——`life_state` 顶层 0~1 数值画条（≤1",
+        "### 2.6 配置 Config（client.js:556-720） - **现有可交互功能**：`GET /__lysmor-companion/conf"
+       ],
+       "error": null
+      }
+     ]
+    },
+    "hybrid": {
+     "total": 218,
+     "hits": 210,
+     "rate": 0.963302752293578,
+     "perType": {
+      "long": {
+       "total": 105,
+       "hits": 105
+      },
+      "short": {
+       "total": 42,
+       "hits": 42
+      },
+      "english": {
+       "total": 15,
+       "hits": 15
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 48
+      }
+     },
+     "failures": [
+      {
+       "id": "q164",
+       "q": "我喊你你在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [
+        "doc:4d2187950280",
+        "doc:2c372b8c49df",
+        "doc:72e2656d5838",
+        "doc:7d3e76c00c91",
+        "doc:0daa39b61188"
+       ],
+       "error": null
+      },
+      {
+       "id": "q165",
+       "q": "现在在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [
+        "doc:003673e8d48a",
+        "doc:6cdb4775847c",
+        "doc:df1f27bafd1e",
+        "doc:f23e46465029",
+        "doc:73c39fe28540"
+       ],
+       "error": null
+      },
+      {
+       "id": "q166",
+       "q": "我叫你你答应吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [
+        "doc:261ab40c237e",
+        "doc:4d2187950280",
+        "doc:6598c6519654",
+        "doc:c622a174375e",
+        "doc:aebc58230c0d"
+       ],
+       "error": null
+      },
+      {
+       "id": "q169",
+       "q": "她问我是不是想她了",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [
+        "chat-20-77984101",
+        "doc:83465dce185c",
+        "doc:4d4de7c3b35f",
+        "doc:61f492d9221d",
+        "doc:d5a4ec80df36"
+       ],
+       "error": null
+      },
+      {
+       "id": "q171",
+       "q": "我问她在不在她怎么答",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [
+        "doc:4d2187950280",
+        "doc:83465dce185c",
+        "doc:4d4de7c3b35f",
+        "doc:61f492d9221d",
+        "doc:d5a4ec80df36"
+       ],
+       "error": null
+      },
+      {
+       "id": "q180",
+       "q": "今晚吃啥好",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [
+        "doc:b7ab4c0262db",
+        "doc:73d8b69297c3",
+        "doc:31e3b7c16d62",
+        "chat-11-17167514",
+        "chat-12-17167514"
+       ],
+       "error": null
+      },
+      {
+       "id": "q205",
+       "q": "怎么刚才没反应",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [
+        "doc:98f3421bc9d2",
+        "doc:ae5c6a2a629a",
+        "doc:788834e3ae90",
+        "doc:8e11db847cb8",
+        "doc:8d8fd9b1d33c"
+       ],
+       "error": null
+      },
+      {
+       "id": "q208",
+       "q": "她说看到我说难受不知道说什么",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [
+        "doc:4d4de7c3b35f",
+        "doc:c622a174375e",
+        "doc:61f492d9221d",
+        "doc:0dae51e5c768",
+        "doc:0d7149bef41b"
+       ],
+       "error": null
+      }
+     ]
+    },
+    "fts": {
+     "total": 218,
+     "hits": 71,
+     "rate": 0.3256880733944954,
+     "perType": {
+      "long": {
+       "total": 105,
+       "hits": 52
+      },
+      "short": {
+       "total": 42,
+       "hits": 4
+      },
+      "english": {
+       "total": 15,
+       "hits": 15
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 0
+      }
+     },
+     "failures": [
+      {
+       "id": "q6",
+       "q": "### 2.1 概览 Overview（clie",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:73d8b69297c3"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q9",
+       "q": "> 分级：**P0** = 阻塞「真数据可用」验",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:83cb0d40b669"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q11",
+       "q": "**G-06｜生命数值渲染规则会丢字段，且无历史",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:518e39c8f248"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q12",
+       "q": "**G-09｜大平层画的是仓库示例布局，且无任何",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:250f410ee89d"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q13",
+       "q": "**G-12｜主动消息恒空，且没有 DSH 通知",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:4742290115e3"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q14",
+       "q": "**G-15｜出画（`/api/draw`）未暴",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:8da106398095"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q19",
+       "q": "# 2) 插件路由（50060 应全 200；5",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:9445b4b33883"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q20",
+       "q": "# 5) 面板服务 curl -s -o /de",
+       "type": "long",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:3e108035747d"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q22",
+       "q": "**左侧边栏的旧注册方式不可用于右侧**：现有实",
+       "type": "long",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:aec1bdcf0579"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q24",
+       "q": "```ts // src/client/cont",
+       "type": "long",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:8f9c809b5175"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q27",
+       "q": "function lysmorTabDefini",
+       "type": "long",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:32d635c7409a"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q33",
+       "q": "5. 复制骨架到 6 个 tab；概览从 `ma",
+       "type": "long",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:4b07f06dd77a"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q34",
+       "q": "**插件侧** - `dsh-plugin/ly",
+       "type": "long",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:18a7ca089b99"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q39",
+       "q": "```text GET /api/she 由 H",
+       "type": "long",
+       "source": "docs/REFERENCE-INTEGRATION.md",
+       "expect": [
+        "doc:c93a53ac3a32"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q41",
+       "q": "1. 在自己的状态聚合层生成上表字段； 2. 把",
+       "type": "long",
+       "source": "docs/REFERENCE-INTEGRATION.md",
+       "expect": [
+        "doc:5971323ddb38"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q42",
+       "q": "`open_entry.py` 会按 `conf",
+       "type": "long",
+       "source": "docs/REFERENCE-INTEGRATION.md",
+       "expect": [
+        "doc:825d15883c77"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q44",
+       "q": "1. **只写身份，不写性格**：她叫什么、你和",
+       "type": "long",
+       "source": "docs/setup-checklist.md",
+       "expect": [
+        "doc:4d2187950280"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q45",
+       "q": "- ✅ 各页面能开（浏览器 `http://12",
+       "type": "long",
+       "source": "docs/setup-checklist.md",
+       "expect": [
+        "doc:23891ad5992b"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q46",
+       "q": "| 数据/文件 | 唯一 owner | 其他模",
+       "type": "long",
+       "source": "docs/state-ownership.md",
+       "expect": [
+        "doc:bd2e96e265c1"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q50",
+       "q": "### 8. 控制台 / 整合页 - 布局：一页",
+       "type": "long",
+       "source": "docs/ui-design.md",
+       "expect": [
+        "doc:0bc28b1a72c4"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q52",
+       "q": "- **JSON**：life_state.js",
+       "type": "long",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:22e6e315a624"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q53",
+       "q": "> ⚠️ **交付状态说明**：以下设计内容已完",
+       "type": "long",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:2053287341d7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q58",
+       "q": "| # | 对象 | 证据（文件:行号） | 结",
+       "type": "long",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:688f04b228ce"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q59",
+       "q": "纯只读取证，零文件改动（本报告落盘除外）；冲突清",
+       "type": "long",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:3521a3a5ee21"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q61",
+       "q": "```text runtime/fish_run",
+       "type": "long",
+       "source": "docs/代谢与反射弧-v0.8.9.md",
+       "expect": [
+        "doc:24c79f6ffc97"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q62",
+       "q": "8006 大平层 8007 她的手 8010 便",
+       "type": "long",
+       "source": "docs/便携全功能运行包-0.9.0.md",
+       "expect": [
+        "doc:c1481efd3d01"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q64",
+       "q": "```text 个人数据/记忆/日记/人设 AP",
+       "type": "long",
+       "source": "docs/桌面全功能运行包-0.9.1.md",
+       "expect": [
+        "doc:70fe443fbf29"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q66",
+       "q": "oken 保护的 `/api/quit`，等同托",
+       "type": "long",
+       "source": "docs/桌面门禁-0.9.4.md",
+       "expect": [
+        "doc:312b5edaeeb2"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q67",
+       "q": "```text code/video/serve",
+       "type": "long",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:652b2a8f4431"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q68",
+       "q": "```text code/houseviz/st",
+       "type": "long",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:708d596b664c"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q70",
+       "q": "```text 第一方测试：46 条通过 des",
+       "type": "long",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:0264c59199e4"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q71",
+       "q": "- 清理脚本：`scripts/clean-bu",
+       "type": "long",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:c2cdef3b8517"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q72",
+       "q": "Lysmor 把一套完整的「AI 伴侣」系统拆成",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:6ae9de8eef32"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q74",
+       "q": "```text 1. 装环境 按 docs/mo",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:1f529291bc53"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q78",
+       "q": "**Hub 卡片全是灰的？** 日常请用 `打开",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:5f445693333c"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q79",
+       "q": "本项目按 **GNU Affero Genera",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:f622e38cdc35"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q80",
+       "q": "- 本项目不附带任何角色记忆、人格设定、日记或形",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:52d3120b2fa5"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q81",
+       "q": "owershell cd desktop pyt",
+       "type": "long",
+       "source": "README.md",
+       "expect": [
+        "doc:fcda88fed5fa"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q82",
+       "q": "- 修复记忆召回 FTS5 负 BM25 分数反",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:117913e1cdc6"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q85",
+       "q": "ntime/fish_runtime 同步当前",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:3b4011f528e6"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q86",
+       "q": "- 修复壳内视频页摄像头/麦克风被 WebVie",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:a6f3d3d71101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q87",
+       "q": "- 移除旧聊天后端 / 旧 IM 通道依赖，聊天",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:9b805fae9532"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q88",
+       "q": "- 新增 Lysmor 开机动画：启动时播放官方",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:e5287babf017"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q91",
+       "q": "- 桌面应用生命周期补齐：单实例运行，第二次启动",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:73c14a72db84"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q93",
+       "q": "- 修复：向导里填**新的数据目录**时，`ap",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:84e12a2faa3a"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q96",
+       "q": "- 新增「学习式检索 Phase 0」shado",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:9f348b3864d9"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q98",
+       "q": "- 新增桌面入口 `code/app/launc",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:c7f19bfbc969"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q99",
+       "q": "- **完整参考实现**：聊天、视频通话、生命面",
+       "type": "long",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:ba3218b68100"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q101",
+       "q": "```powershell Get-ChildI",
+       "type": "long",
+       "source": "SECURITY.md",
+       "expect": [
+        "doc:cbe32b2037cf"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q102",
+       "q": "- `.gitignore` 已预置屏蔽：数据库",
+       "type": "long",
+       "source": "SECURITY.md",
+       "expect": [
+        "doc:96487e658a3e"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q103",
+       "q": "为了营造开放、友好、包容的社区环境，我们承诺：无",
+       "type": "long",
+       "source": "CODE_OF_CONDUCT.md",
+       "expect": [
+        "doc:f44f28547ec4"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q104",
+       "q": "本行为准则改编自 [Contributor Co",
+       "type": "long",
+       "source": "CODE_OF_CONDUCT.md",
+       "expect": [
+        "doc:8b3bab324483"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q105",
+       "q": "single-context layout: o",
+       "type": "long",
+       "source": "AGENTS.md",
+       "expect": [
+        "doc:643bb8473fc7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q106",
+       "q": "本文描",
+       "type": "short",
+       "source": "docs/architecture.md",
+       "expect": [
+        "doc:d725d90ab222"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q108",
+       "q": "页签定",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:d519b8f0c43d"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q109",
+       "q": "户端面",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:abb1f2f4efc7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q110",
+       "q": "生命页",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:51ec48b6b816"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q111",
+       "q": "画廊无",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:adf31f826865"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q112",
+       "q": "轮询间",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:7f8351712027"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q113",
+       "q": "错误上",
+       "type": "short",
+       "source": "docs/dsh-plugin-gap-analysis.md",
+       "expect": [
+        "doc:22cc8806896a"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q114",
+       "q": "左侧边",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:aec1bdcf0579"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q115",
+       "q": "话内唯",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:c637a305907e"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q116",
+       "q": "类型声",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:d4e17f82cb59"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q117",
+       "q": "延迟注",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:62efe8825394"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q118",
+       "q": "且没超",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:1c9807ec8eb8"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q119",
+       "q": "宿主契",
+       "type": "short",
+       "source": "docs/dsh-plugin-integration-design.md",
+       "expect": [
+        "doc:f45beb6b6b92"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q120",
+       "q": "聊天跑",
+       "type": "short",
+       "source": "docs/login-checklist.md",
+       "expect": [
+        "doc:3ab4584e2f00"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q121",
+       "q": "本清单",
+       "type": "short",
+       "source": "docs/model-requirements.md",
+       "expect": [
+        "doc:b21d841e536d"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q122",
+       "q": "六项基",
+       "type": "short",
+       "source": "docs/REFERENCE-INTEGRATION.md",
+       "expect": [
+        "doc:ca8b8fc513a7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q123",
+       "q": "永远别",
+       "type": "short",
+       "source": "docs/setup-checklist.md",
+       "expect": [
+        "doc:7ed5e1b9af67"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q124",
+       "q": "对外只",
+       "type": "short",
+       "source": "docs/setup-checklist.md",
+       "expect": [
+        "doc:93243fabd590"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q125",
+       "q": "一页一",
+       "type": "short",
+       "source": "docs/ui-design.md",
+       "expect": [
+        "doc:25ef96dea632"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q128",
+       "q": "忆库三",
+       "type": "short",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:2453a70b0d04"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q129",
+       "q": "创建团",
+       "type": "short",
+       "source": "docs/仓库取证与设计补全报告-20261212.md",
+       "expect": [
+        "doc:cf4d533dc2d3"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q130",
+       "q": "自己下",
+       "type": "short",
+       "source": "docs/代谢与反射弧-v0.8.9.md",
+       "expect": [
+        "doc:250cd0d849f7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q131",
+       "q": "视频需",
+       "type": "short",
+       "source": "docs/桌面全功能运行包-0.9.1.md",
+       "expect": [
+        "doc:70fe443fbf29"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q132",
+       "q": "重试路",
+       "type": "short",
+       "source": "docs/桌面门禁-0.9.4.md",
+       "expect": [
+        "doc:2eee036f274f"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q133",
+       "q": "处写死",
+       "type": "short",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:67c638c51e3b"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q134",
+       "q": "清理脚",
+       "type": "short",
+       "source": "docs/清污交接-20261210.md",
+       "expect": [
+        "doc:c2cdef3b8517"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q135",
+       "q": "按画面",
+       "type": "short",
+       "source": "README.md",
+       "expect": [
+        "doc:13098ef501b7"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q136",
+       "q": "日常请",
+       "type": "short",
+       "source": "README.md",
+       "expect": [
+        "doc:5f445693333c"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q138",
+       "q": "用于程",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:e3f04a5496e1"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q139",
+       "q": "同步当",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:3b4011f528e6"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q140",
+       "q": "内置只",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:3cfa5788ec3b"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q141",
+       "q": "但为空",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:73c39fe28540"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q142",
+       "q": "装器与",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:39f716888e8c"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q143",
+       "q": "下载失",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:3b01db17a0e8"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q144",
+       "q": "移除眼",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:08aa56a15320"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q145",
+       "q": "忆与召",
+       "type": "short",
+       "source": "CHANGELOG.md",
+       "expect": [
+        "doc:ba3218b68100"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q146",
+       "q": "任何一",
+       "type": "short",
+       "source": "SECURITY.md",
+       "expect": [
+        "doc:5547813b2685"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q147",
+       "q": "可接受",
+       "type": "short",
+       "source": "CODE_OF_CONDUCT.md",
+       "expect": [
+        "doc:624979994664"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q163",
+       "q": "你在吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q164",
+       "q": "我喊你你在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q165",
+       "q": "现在在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q166",
+       "q": "我叫你你答应吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q167",
+       "q": "我发在吗她回什么",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q168",
+       "q": "你怎么突然问我这个",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q169",
+       "q": "她问我是不是想她了",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q170",
+       "q": "她回我在呢",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q171",
+       "q": "我问她在不在她怎么答",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q172",
+       "q": "我今天很累",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q173",
+       "q": "累了一天了",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q174",
+       "q": "我今天没什么力气",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q175",
+       "q": "今天状态很差有点累",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q176",
+       "q": "我今天很疲惫",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q177",
+       "q": "有点累今天",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q178",
+       "q": "晚饭吃什么好",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q179",
+       "q": "晚上吃点什么好呢",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q180",
+       "q": "今晚吃啥好",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q181",
+       "q": "不知道晚饭吃啥",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q182",
+       "q": "晚饭吃点啥呢",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q183",
+       "q": "她说累了就把身子丢沙发上",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q184",
+       "q": "她让我先躺沙发上",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q185",
+       "q": "她说想吃热的还是随便扒两口",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q186",
+       "q": "她想吃热的",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q187",
+       "q": "她听我说了两遍累",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q188",
+       "q": "她说我没什么力气",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q189",
+       "q": "她让我别纠结吃什么",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q190",
+       "q": "她说不想动就窝着",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q191",
+       "q": "她说来她那儿给我弄点热的",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q192",
+       "q": "我今天面试怎么样了",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q193",
+       "q": "面试没通过",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q194",
+       "q": "面试挂了心里难受",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q195",
+       "q": "我面试失败了",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q196",
+       "q": "我今天面试没通过怎么办",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q197",
+       "q": "她说不是你的问题",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q198",
+       "q": "她说这次就是不合适",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q199",
+       "q": "她说想说话她就听着",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q200",
+       "q": "她安慰我说难受是应该的",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q201",
+       "q": "她说不是你问题",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q202",
+       "q": "刚才是不是卡住了",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q203",
+       "q": "你是不是卡了",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q204",
+       "q": "刚才卡了一下",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q205",
+       "q": "怎么刚才没反应",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q206",
+       "q": "刚才是不是有点迟钝",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q207",
+       "q": "她说愣了一下不是卡",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q208",
+       "q": "她说看到我说难受不知道说什么",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q209",
+       "q": "她刚才愣住不是卡住",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q210",
+       "q": "她说现在缓过来了",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q211",
+       "q": "用一句话说说心情",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q212",
+       "q": "你现在心情怎么样",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q213",
+       "q": "说说你现在什么心情",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q214",
+       "q": "你现在的心情说说",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q215",
+       "q": "她说我难受的时候她一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q216",
+       "q": "你难受的时候她什么心情",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q217",
+       "q": "她说一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "q218",
+       "q": "她说她一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      }
+     ]
+    }
+   }
+  },
+  "captain": {
+   "label": "captain",
+   "docCount": 15,
+   "randomBaselineTop5": 0.3333333333333333,
+   "modes": {
+    "chain": {
+     "total": 102,
+     "hits": 102,
+     "rate": 1,
+     "perType": {
+      "verbatim": {
+       "total": 12,
+       "hits": 12
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 56
+      },
+      "short": {
+       "total": 23,
+       "hits": 23
+      },
+      "fragment": {
+       "total": 11,
+       "hits": 11
+      }
+     },
+     "failures": []
+    },
+    "hybrid": {
+     "total": 102,
+     "hits": 99,
+     "rate": 0.9705882352941176,
+     "perType": {
+      "verbatim": {
+       "total": 12,
+       "hits": 12
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 53
+      },
+      "short": {
+       "total": 23,
+       "hits": 23
+      },
+      "fragment": {
+       "total": 11,
+       "hits": 11
+      }
+     },
+     "failures": [
+      {
+       "id": "c3",
+       "q": "我喊你你在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c4",
+       "q": "现在在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [
+        "chat-21-95587203",
+        "chat-22-99276573"
+       ],
+       "error": null
+      },
+      {
+       "id": "c5",
+       "q": "我叫你你答应吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [
+        "chat-19-96235244"
+       ],
+       "error": null
+      }
+     ]
+    },
+    "fts": {
+     "total": 102,
+     "hits": 22,
+     "rate": 0.21568627450980393,
+     "perType": {
+      "verbatim": {
+       "total": 12,
+       "hits": 12
+      },
+      "paraphrase": {
+       "total": 56,
+       "hits": 0
+      },
+      "short": {
+       "total": 23,
+       "hits": 4
+      },
+      "fragment": {
+       "total": 11,
+       "hits": 6
+      }
+     },
+     "failures": [
+      {
+       "id": "c2",
+       "q": "你在吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c3",
+       "q": "我喊你你在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c4",
+       "q": "现在在不在",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c5",
+       "q": "我叫你你答应吗",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c6",
+       "q": "我发在吗她回什么",
+       "type": "paraphrase",
+       "source": "chat-ainma",
+       "expect": [
+        "chat-9-24330587",
+        "chat-14-24330587"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c10",
+       "q": "你怎么突然问我这个",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c11",
+       "q": "她问我是不是想她了",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c12",
+       "q": "她回我在呢",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c13",
+       "q": "我问她在不在她怎么答",
+       "type": "paraphrase",
+       "source": "chat-zaine",
+       "expect": [
+        "chat-10-16469268"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c18",
+       "q": "我今天很累",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c19",
+       "q": "累了一天了",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c20",
+       "q": "我今天没什么力气",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c21",
+       "q": "今天状态很差有点累",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c22",
+       "q": "我今天很疲惫",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c23",
+       "q": "有点累今天",
+       "type": "paraphrase",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c24",
+       "q": "有点累",
+       "type": "short",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c25",
+       "q": "今天累",
+       "type": "short",
+       "source": "chat-lei",
+       "expect": [
+        "chat-11-17167514",
+        "chat-12-17167514",
+        "chat-16-17167514"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c27",
+       "q": "吃点什么好呢",
+       "type": "fragment",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c28",
+       "q": "晚饭吃什么好",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c29",
+       "q": "晚上吃点什么好呢",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c30",
+       "q": "今晚吃啥好",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c31",
+       "q": "不知道晚饭吃啥",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c32",
+       "q": "晚饭吃点啥呢",
+       "type": "paraphrase",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c34",
+       "q": "吃什么",
+       "type": "short",
+       "source": "chat-wanfan",
+       "expect": [
+        "chat-13-9733755"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c37",
+       "q": "她说累了就把身子丢沙发上",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c38",
+       "q": "她让我先躺沙发上",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c39",
+       "q": "她说想吃热的还是随便扒两口",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c40",
+       "q": "她想吃热的",
+       "type": "paraphrase",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c41",
+       "q": "沙发",
+       "type": "short",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c42",
+       "q": "扒两口",
+       "type": "short",
+       "source": "chat-zaidezaide",
+       "expect": [
+        "chat-15-78775341"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c45",
+       "q": "她听我说了两遍累",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c46",
+       "q": "她说我没什么力气",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c47",
+       "q": "她让我别纠结吃什么",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c48",
+       "q": "她说不想动就窝着",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c49",
+       "q": "她说来她那儿给我弄点热的",
+       "type": "paraphrase",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c50",
+       "q": "力气",
+       "type": "short",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c51",
+       "q": "弄点热的",
+       "type": "short",
+       "source": "chat-liangbian",
+       "expect": [
+        "chat-17-46949160"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c53",
+       "q": "面试没过，有点难受",
+       "type": "fragment",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c54",
+       "q": "我今天面试怎么样了",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c55",
+       "q": "面试没通过",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c56",
+       "q": "面试挂了心里难受",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c57",
+       "q": "我面试失败了",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c58",
+       "q": "我今天面试没通过怎么办",
+       "type": "paraphrase",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c59",
+       "q": "面试",
+       "type": "short",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c60",
+       "q": "难受",
+       "type": "short",
+       "source": "chat-mianshi",
+       "expect": [
+        "chat-18-80496194"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c63",
+       "q": "她说不是你的问题",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c64",
+       "q": "她说这次就是不合适",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c65",
+       "q": "她说想说话她就听着",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c66",
+       "q": "她安慰我说难受是应该的",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c67",
+       "q": "她说不是你问题",
+       "type": "paraphrase",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c68",
+       "q": "不合适",
+       "type": "short",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c69",
+       "q": "消化",
+       "type": "short",
+       "source": "chat-meiguo",
+       "expect": [
+        "chat-19-96235244"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c71",
+       "q": "有点卡住了",
+       "type": "fragment",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c72",
+       "q": "刚才是不是卡住了",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c73",
+       "q": "你是不是卡了",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c74",
+       "q": "刚才卡了一下",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c75",
+       "q": "怎么刚才没反应",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c76",
+       "q": "刚才是不是有点迟钝",
+       "type": "paraphrase",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c77",
+       "q": "卡住",
+       "type": "short",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c78",
+       "q": "刚才",
+       "type": "short",
+       "source": "chat-kazhu",
+       "expect": [
+        "chat-20-77984101"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c81",
+       "q": "她说愣了一下不是卡",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c82",
+       "q": "她说看到我说难受不知道说什么",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c83",
+       "q": "她刚才愣住不是卡住",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c84",
+       "q": "她说现在缓过来了",
+       "type": "paraphrase",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c85",
+       "q": "愣了一下",
+       "type": "short",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c86",
+       "q": "缓过来",
+       "type": "short",
+       "source": "chat-lengle",
+       "expect": [
+        "chat-21-95587203"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c88",
+       "q": "说说你现在的心情",
+       "type": "fragment",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c89",
+       "q": "用一句话说说心情",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c90",
+       "q": "你现在心情怎么样",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c91",
+       "q": "说说你现在什么心情",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c92",
+       "q": "你现在的心情说说",
+       "type": "paraphrase",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c93",
+       "q": "心情",
+       "type": "short",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c94",
+       "q": "一句话",
+       "type": "short",
+       "source": "chat-xinqing",
+       "expect": [
+        "chat-22-99276573"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c96",
+       "q": "一点想笑的心思都没有",
+       "type": "fragment",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c97",
+       "q": "她说我难受的时候她一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c98",
+       "q": "你难受的时候她什么心情",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c99",
+       "q": "她说一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c100",
+       "q": "她说她一点想笑的心思都没有",
+       "type": "paraphrase",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c101",
+       "q": "心思",
+       "type": "short",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      },
+      {
+       "id": "c102",
+       "q": "想笑",
+       "type": "short",
+       "source": "chat-yijuhua",
+       "expect": [
+        "chat-23-50680045"
+       ],
+       "got": [],
+       "error": null
+      }
+     ]
+    }
+   }
+  }
+ }
+}

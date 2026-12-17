@@ -1,0 +1,677 @@
+/** 插件自有配置：单一事实源 + LLM 引用 DSH 模型（OpenAI 兼容代理）。
+ *
+ *  设计（m05232）：
+ *  - 所有配置项集中在 ~/.dsh/lysmor-companion/config.json（插件自有文件，不改仓库 config.json）。
+ *  - LLM 不再让用户填 api_key/base_url：鱼脑通过本插件的本地代理调用 DSH 已注册的 provider/model。
+ *    代理路由 /__lysmor-companion/llm/v1/chat/completions 把 OpenAI 请求翻译成宿主 llm.stream()。
+ *  - 「写入鱼脑」动作把 runtime/fish_runtime/llm_config.json 指向代理（首次写入前留 .lysmor-bak 备份）。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { HER_VOICE_PROMPT, ASR_MODEL, TTS_MODELS, voiceStatus } from './voice.js'
+
+// 可用 LYSMOR_COMPANION_DIR 重定向（线下用例隔离 state+config 用）；线上不设该 env，仍是 ~/.dsh/lysmor-companion。
+export const CONFIG_DIR = String(process.env.LYSMOR_COMPANION_DIR || '').trim() || path.join(os.homedir(), '.dsh', 'lysmor-companion')
+export const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json')
+
+export const DEFAULTS = {
+  // 2026-12-17 M4-5：配置 schema v4（§3.9）。旧字段保留一版标 deprecated，新字段补默认。
+  schemaVersion: 4,
+  model: {
+    mode: 'dsh',            // dsh = 引用 DSH 模型（默认）；custom = 自带 OpenAI 兼容端点
+    provider: '',           // DSH provider id
+    model: '',              // DSH model id
+    maxTokens: 320,         // 与鱼脑 FISH_LLM_MAX_TOKENS 默认一致
+    temperature: 0.9,
+    topP: 0.95,
+    timeoutMs: 120000,
+    custom: { baseUrl: '', apiKey: '', model: '' },
+  },
+  bridge: {
+    port: 8791,             // 鱼脑 standalone_webchat 端口
+    token: '',              // 可选：FISH_API_TOKEN
+    fishRuntimeDir: 'D:/DSH-PLUGIN/Lysmor/runtime/fish_runtime',
+    autoApply: true,        // 保存模型配置时自动写入鱼脑 llm_config.json
+  },
+  panels: { life: 8005, brain: 8006, house: 8007, gallery: 8002, hub: 8009 },
+  proactive: { pollMs: 6000, notify: true },
+  // M1-3 §7.1 回滚开关：gate.enabled=false → /voice/say 409（客户端回退旧输入框提交）；
+  // interrupt.bargeCancels=true → /interrupt 未显式给 cancel 时仍 cancel W（旧 barge 行为）。
+  // M3-4：闸门模型分类层与默认路由（§5.3 / §3.9）。
+  gate: { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work' },
+  // M3-4：通话旁路线 T（§5.4 / §3.9）；默认关闭，关时走 O4 单线。
+  talk: { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 },
+  // M3-4：进度静默 nudge（§5.5 / §3.9）；默认关闭，永不触发。
+  progress: { nudgeEnabled: false, nudgeAfterMs: 20000, nudgeEveryMs: 30000 },
+  // M4-1：W 线上下文装配（§5.6）。assemblerEnabled=false 回滚到旧 800/1500ms + stale 路径；
+  // prefetchEnabled 控制 /voice/say|/voice/asr 的文本预取（失败静默，不阻塞说话）。
+  context: { assemblerEnabled: true, prefetchEnabled: true },
+  // M4-5 §3.9：三档打断等级；bargeCancels 为旧回滚开关（保留）。
+  interrupt: { levels: ['L1', 'L2', 'L3'], bargeCancels: false },
+  // M4-5 §3.9：记忆召回/写者策略（默认值，开关由调用方读取）。
+  memory: { statusFilter: 'active', recallFormula: 'v2', writerStrict: true },
+  // M4-5 §3.9：形象动作默认 NORMAL=2 与表情钩子开关。
+  presence: { defaultPriority: 'normal', expressionHook: true },
+  // M4-5 §3.9：观测打点/事件开关与采样率。
+  obs: { timings: true, events: true, sampleRate: 1.0 },
+  // M2-6 §7.1 回滚开关：客户端播放并发（1 = 串行 TTS，2 = 默认并发）；/voice/queue 下发。
+  playback: { concurrency: 2 },
+  // 出画后端（ComfyUI）。以前这些路径硬编码在 code/art/make_art.py 里的某台机器绝对路径上：
+  // 换机/重装就永远画不出，且报的是一行异常栈。现在放这里，Python 侧读同一个文件的 art 段。
+  // 语音面（小米 MiMo）：TTS + ASR 全走 API。默认关闭——没有 Key 时不发请求、不假装能说话。
+  // 音色用 voicedesign 模型按文本描述生成（她是虚拟的，不该克隆真人音色）。
+  voice: {
+    enabled: false,
+    provider: 'mimo',
+    apiKey: '',
+    baseUrl: 'https://api.xiaomimimo.com/v1',
+    // Key 类型决定接口地址：tp-/ttp-（Token Plan）与 sk-（按量付费）地址不通用。
+    // 留空 baseUrl 时不猜——由 voice.js 的 effectiveBaseUrl 按 Key 前缀选择；显式填错会被自动纠正。
+    tokenPlanCluster: 'cn',   // cn / sgp / ams
+    tokenPlanBaseUrl: '',     // 显式覆盖 Token Plan 地址（留空 = 按集群取）
+    timeoutMs: 60000,
+    autoSpeak: true,
+    // M2-6 §7.1 回滚开关：false = 关闭流式投机朗读（整轮静音，只在轮末朗读 final）。
+    streamSpeak: true,
+    graceMs: 200,          // 流式首句投机窗口（毫秒）：窗口内出现工具调用则丢弃不入队
+    splitMinFirst: 8,      // 首句最小字数（splitForSpeech.minFirst）
+    splitMaxFirst: 60,     // 首句硬上限（splitForSpeech.maxFirst）
+    splitRest: 32,         // 后续句目标长度（splitForSpeech.rest）
+    tts: {
+      mode: 'design',
+      format: 'mp3',
+      presetVoice: '冰糖',
+      cloneRef: '',
+      styleTag: '',
+      stream: true,        // 语音对话走 mimo-v2.5-tts 流式（边收边播）
+      streamVoice: '冰糖', // 流式用的预置音色
+      streamStyle: '',     // 流式语气指令（留空 = 内置 HER_STYLE_PROMPT）
+      maxChars: 400,
+      concurrency: 2,      // 同一 lane 并发合成上限（§3.9）
+      cacheSize: 64,       // TTS 缓存条目上限（§3.9）
+      fallback: ['mimo', 'text'], // TTS 失败回退顺序（§3.9）
+    },
+    design: {
+      prompt: '',
+      lockPrompt: false,
+    },
+    asr: {
+      language: 'zh',
+      maxBytes: 10485760,
+      // M4-5 §3.9：ASR 默认只出 final；preview 预览首句与重开窗口（毫秒）。
+      mode: 'final',
+      preview: false,
+      previewMinMs: 400,
+      reopenMs: 800,
+    },
+  },
+  art: {
+    apiBase: 'http://127.0.0.1:8188',
+    comfyRoot: '',            // ComfyUI 安装根（下面几项不填时从它推导）
+    comfyMain: '',            // ComfyUI/main.py 显式路径（可选）
+    comfyPy: '',              // ComfyUI 自带 python 路径（可选）
+    comfyOut: '',             // --output-directory（可选）
+    comfyIn: '',              // --input-directory（可选）
+    extraModelPaths: '',      // --extra-model-paths-config 的 yaml（可选）
+    checkpoint: '',           // 模型文件绝对路径（可选，填了会先校验）
+    model: 'animagine-xl-4.0.safetensors',
+  },
+}
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+function merge(base, patch) {
+  if (!isObj(patch)) return base
+  const out = Array.isArray(base) ? base.slice() : Object.assign({}, base)
+  for (const [k, v] of Object.entries(patch)) {
+    if (isObj(v) && isObj(out[k])) out[k] = merge(out[k], v)
+    else if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
+/** 按 key 的数值/布尔校验。
+ *
+ *  为什么需要：配置是「读-合并-写」链路，任何一次写入带进来的脏值（历史实例里 model.topP 曾被写成 384，
+ *  值域应为 0..1）都会一直留在文件里，并被 writeFishLlmConfig 原样带进鱼脑 llm_config.json。
+ *  合并逻辑本身是按 key 深合并（见 merge），这里补的是「落盘前按字段值域纠正」这一层，
+ *  读取时也执行一次，历史上已经写坏的文件在下次读取即自愈。
+ */
+const NUM_RANGES = {
+  'model.maxTokens': [1, 200000, true],
+  'model.temperature': [0, 2, false],
+  'model.topP': [0, 1, false],
+  'model.timeoutMs': [1000, 600000, true],
+  'bridge.port': [1, 65535, true],
+  'panels.life': [1, 65535, true],
+  'panels.brain': [1, 65535, true],
+  'panels.house': [1, 65535, true],
+  'panels.gallery': [1, 65535, true],
+  'panels.hub': [1, 65535, true],
+  'proactive.pollMs': [500, 600000, true],
+  'voice.timeoutMs': [3000, 300000, true],
+  'voice.tts.maxChars': [20, 2000, true],
+  'voice.graceMs': [0, 5000, true],
+  'voice.splitMinFirst': [2, 30, true],
+  'voice.splitMaxFirst': [20, 200, true],
+  'voice.splitRest': [8, 120, true],
+  'voice.tts.concurrency': [1, 4, true],
+  'voice.tts.cacheSize': [1, 4096, true],
+  'voice.asr.previewMinMs': [0, 10000, true],
+  'voice.asr.reopenMs': [0, 30000, true],
+  'obs.sampleRate': [0, 1, false],
+  'playback.concurrency': [1, 4, true],
+  'voice.asr.maxBytes': [1024, 10485760, true],
+  'gate.modelBudgetMs': [10, 2000, true],
+  'gate.minConfidence': [0, 1, false],
+  'talk.maxTokens': [16, 1000, true],
+  'talk.firstAudioBudgetMs': [200, 10000, true],
+  'progress.nudgeAfterMs': [1000, 600000, true],
+  'progress.nudgeEveryMs': [1000, 600000, true],
+}
+const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels']
+const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
+
+function pickPath(root, dotted) {
+  const parts = String(dotted).split('.')
+  let cur = root
+  for (const k of parts) { if (!isObj(cur)) return undefined; cur = cur[k] }
+  return cur
+}
+
+function putPath(root, dotted, value) {
+  const parts = String(dotted).split('.')
+  let cur = root
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (!isObj(cur[parts[i]])) return
+    cur = cur[parts[i]]
+  }
+  cur[parts[parts.length - 1]] = value
+}
+
+/** 返回 { config, fixes }：fixes 记录被纠正的字段（key/from/to），用于向 UI 说明「你的输入被值域纠正」。 */
+export function normalizeConfig(cfg) {
+  const out = JSON.parse(JSON.stringify(isObj(cfg) ? cfg : {}))
+  const fixes = []
+  for (const [dotted, spec] of Object.entries(NUM_RANGES)) {
+    const [min, max, int] = spec
+    const raw = pickPath(out, dotted)
+    if (raw === undefined) continue
+    let n = Number(raw)
+    if (!Number.isFinite(n)) {
+      // 非数值（如面板端口写成 'abc'）回落到该字段的默认值，而不是夹到 min：
+      // 夹到 min 会把面板端口变成 1（特权端口）这种「看起来合法但完全错」的值。
+      const dflt = pickPath(DEFAULTS, dotted)
+      n = typeof dflt === 'number' ? dflt : (int ? Math.round(min) : min)
+    }
+    if (int) n = Math.round(n)
+    n = Math.min(max, Math.max(min, n))
+    if (n !== raw) { putPath(out, dotted, n); fixes.push({ key: dotted, from: raw, to: n }) }
+  }
+  for (const dotted of BOOL_PATHS) {
+    const raw = pickPath(out, dotted)
+    if (raw === undefined || typeof raw === 'boolean') continue
+    const b = !(raw === 'false' || raw === '0' || raw === 0 || raw === '')
+    putPath(out, dotted, b)
+    fixes.push({ key: dotted, from: raw, to: b })
+  }
+  // gate.defaultRoute 非法值归一 'work'（模型输出 stop/backchannel 或配置脏值都不得漏进路由）。
+  const rawRoute = pickPath(out, 'gate.defaultRoute')
+  if (rawRoute !== undefined && DEFAULT_ROUTES.indexOf(rawRoute) < 0) {
+    putPath(out, 'gate.defaultRoute', 'work')
+    fixes.push({ key: 'gate.defaultRoute', from: rawRoute, to: 'work' })
+  }
+  return { config: out, fixes }
+}
+
+/** 纯函数配置迁移（M4-5 §3.9 / §7.3）：
+ *  - 无 schemaVersion 或 <4：合并 DEFAULTS + raw，保留旧字段与未知键一版，新字段补默认，schemaVersion=4；
+ *  - 已有 schemaVersion>=4：视为已迁移（不再改写版本号），仍按 DEFAULTS 补齐缺失段并归一值域；
+ *  - 不读写磁盘、不修改入参，返回 { config, migrated, fromVersion }。
+ */
+export function migrateConfig(raw) {
+  const src = isObj(raw) ? raw : {}
+  const rawVersion = src.schemaVersion
+  let fromVersion = 0
+  if (typeof rawVersion === 'number' && Number.isFinite(rawVersion)) fromVersion = rawVersion
+  else if (rawVersion != null && String(rawVersion).trim() !== '' && Number.isFinite(Number(rawVersion))) fromVersion = Number(rawVersion)
+  const migrated = !(fromVersion >= 4)
+  // JSON 克隆 DEFAULTS，避免归一化/调用方修改污染默认值（尤其数组字段）。
+  const base = JSON.parse(JSON.stringify(DEFAULTS))
+  const merged = merge(base, src)
+  if (migrated) merged.schemaVersion = DEFAULTS.schemaVersion
+  const { config } = normalizeConfig(merged)
+  return { config, migrated, fromVersion }
+}
+
+/** Strict read: never falls back to DEFAULTS. Used by save (fail-closed) and diagnostics. */
+export function readConfigStrict() {
+  let raw
+  try { raw = fs.readFileSync(CONFIG_PATH, 'utf8') }
+  catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: true, missing: true, value: null, path: CONFIG_PATH }
+    return { ok: false, stage: 'read', path: CONFIG_PATH, error: String((e && e.message) || e) }
+  }
+  try {
+    const v = raw.replace(/^\uFEFF/, '')
+    const parsed = JSON.parse(v)
+    if (!isObj(parsed)) return { ok: false, stage: 'parse', path: CONFIG_PATH, error: 'config root is not an object', raw }
+    return { ok: true, missing: false, value: parsed, raw, path: CONFIG_PATH }
+  } catch (e) {
+    return { ok: false, stage: 'parse', path: CONFIG_PATH, error: String((e && e.message) || e), bytes: raw.length, raw }
+  }
+}
+
+let CONFIG_FAULT = null
+
+/** 解析失败时尽量保留损坏文件副本（不覆盖可用配置、不因备份失败抛错）。 */
+function backupCorruptConfig(strict) {
+  const bak = CONFIG_PATH + '.corrupt.bak'
+  try {
+    const raw = typeof strict.raw === 'string' ? strict.raw : fs.readFileSync(CONFIG_PATH, 'utf8')
+    fs.writeFileSync(bak, raw, { mode: 0o600 })
+    return { ok: true, path: bak }
+  } catch (e) {
+    return { ok: false, path: bak, error: String((e && e.message) || e) }
+  }
+}
+
+/** Runtime read: degraded config is usable (DEFAULTS) but the fault stays visible until repaired. */
+export function loadConfig() {
+  const strict = readConfigStrict()
+  if (!strict.ok) {
+    if (strict.stage === 'parse') {
+      const backup = backupCorruptConfig(strict)
+      CONFIG_FAULT = Object.assign({}, strict, { corruptBackup: backup.ok ? backup.path : null, corruptBackupError: backup.ok ? undefined : backup.error })
+    } else {
+      CONFIG_FAULT = strict
+    }
+    return normalizeConfig(JSON.parse(JSON.stringify(DEFAULTS))).config
+  }
+  if (strict.missing) {
+    CONFIG_FAULT = null
+    return normalizeConfig(JSON.parse(JSON.stringify(DEFAULTS))).config
+  }
+  const mig = migrateConfig(strict.value)
+  if (!mig.migrated) {
+    CONFIG_FAULT = null
+    return mig.config
+  }
+  // 旧版本：先备份原文件（逐字节），备份失败绝不覆盖原文件；只返回内存迁移结果并留 fault。
+  const bakPath = CONFIG_PATH + '.bak'
+  let rawText = typeof strict.raw === 'string' ? strict.raw : null
+  if (rawText === null) { try { rawText = fs.readFileSync(CONFIG_PATH, 'utf8') } catch { rawText = null } }
+  if (rawText === null) {
+    CONFIG_FAULT = { ok: false, stage: 'migrate-backup', path: CONFIG_PATH, backupPath: bakPath, fromVersion: mig.fromVersion, error: 'original config unreadable for backup', warning: '配置迁移备份失败；未覆盖原文件，使用内存迁移结果' }
+    return mig.config
+  }
+  try {
+    fs.writeFileSync(bakPath, rawText, { mode: 0o600 })
+  } catch (e) {
+    CONFIG_FAULT = { ok: false, stage: 'migrate-backup', path: CONFIG_PATH, backupPath: bakPath, fromVersion: mig.fromVersion, error: String((e && e.message) || e), warning: '配置迁移备份失败；未覆盖原文件，使用内存迁移结果' }
+    return mig.config
+  }
+  // 写回：tmp + fsync + rename（重试短暂锁冲突）；失败只留 fault，不抛错。
+  const text = JSON.stringify(mig.config, null, 2)
+  const tmp = CONFIG_PATH + '.tmp-' + process.pid
+  let renamed = false
+  let lastErr = null
+  for (let i = 0; i < 3; i++) {
+    try {
+      fs.writeFileSync(tmp, text, { mode: 0o600 })
+      try { const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) } } catch {}
+      fs.renameSync(tmp, CONFIG_PATH)
+      renamed = true
+      break
+    } catch (e) {
+      lastErr = e
+      const code = e && e.code
+      if (code !== 'EACCES' && code !== 'EBUSY' && code !== 'EPERM') break
+      sleepSync(50)
+    }
+  }
+  if (!renamed) {
+    try { if (fs.existsSync(tmp) && fs.statSync(tmp).isFile()) fs.rmSync(tmp, { force: true }) } catch {}
+    CONFIG_FAULT = { ok: false, stage: 'migrate-write', path: CONFIG_PATH, backupPath: bakPath, fromVersion: mig.fromVersion, error: String((lastErr && lastErr.message) || 'write-back failed'), warning: '配置迁移写回失败；使用内存迁移结果，原配置未覆盖' }
+    return mig.config
+  }
+  let readback = null
+  try { readback = fs.readFileSync(CONFIG_PATH, 'utf8') } catch { readback = null }
+  if (readback !== text) {
+    try { fs.writeFileSync(CONFIG_PATH, rawText, { mode: 0o600 }) } catch {}
+    CONFIG_FAULT = { ok: false, stage: 'migrate-readback', path: CONFIG_PATH, backupPath: bakPath, fromVersion: mig.fromVersion, error: 'readback mismatch', warning: '配置迁移回读不一致；已尝试恢复原文件，使用内存迁移结果' }
+    return mig.config
+  }
+  CONFIG_FAULT = null
+  return mig.config
+}
+
+export function configFault() { return CONFIG_FAULT }
+
+function sleepSync(ms) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(20, ms)) } catch { break }
+  }
+}
+
+function withConfigLock(fn) {
+  const lock = CONFIG_PATH + '.lock'
+  fs.mkdirSync(CONFIG_DIR, { recursive: true })
+  let fd = null
+  for (let i = 0; i < 60; i++) {
+    try { fd = fs.openSync(lock, 'wx'); break }
+    catch (e) {
+      if (!e || e.code !== 'EEXIST') throw e
+      try { const st = fs.statSync(lock); if (Date.now() - st.mtimeMs > 10000) { fs.rmSync(lock, { force: true }); continue } } catch {}
+      sleepSync(25)
+    }
+  }
+  if (fd === null) return { ok: false, code: 'lock-timeout', path: lock, config: loadConfig(), fixes: [] }
+  try { return fn() } finally { try { fs.closeSync(fd) } catch {} try { fs.rmSync(lock, { force: true }) } catch {} }
+}
+
+/** Save: fail-closed. Parse error => refuse (never overwrite); else lock -> reread -> merge -> tmp+fsync -> rename -> readback -> .bak. */
+export function saveConfig(patch) {
+  return withConfigLock(() => {
+    const strict = readConfigStrict()
+    if (!strict.ok) {
+      CONFIG_FAULT = strict
+      return { ok: false, code: 'config-corrupt', stage: strict.stage, path: strict.path, error: strict.error, config: loadConfig(), fixes: [] }
+    }
+    const base = strict.missing ? JSON.parse(JSON.stringify(DEFAULTS)) : merge(DEFAULTS, strict.value)
+    const merged = merge(base, patch)
+    const { config: next, fixes } = normalizeConfig(merged)
+    next.schemaVersion = DEFAULTS.schemaVersion
+    const text = JSON.stringify(next, null, 2)
+    let old = null
+    if (!strict.missing) { try { old = fs.readFileSync(CONFIG_PATH, 'utf8') } catch { old = null } }
+    if (old !== null) {
+      try { fs.writeFileSync(CONFIG_PATH + '.bak', old, { mode: 0o600 }) } catch {}
+    }
+    const tmp = CONFIG_PATH + '.tmp-' + process.pid
+    let renamed = false
+    for (let i = 0; i < 3; i++) {
+      try {
+        fs.writeFileSync(tmp, text, { mode: 0o600 })
+        try { const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) } } catch {}
+        fs.renameSync(tmp, CONFIG_PATH)
+        renamed = true
+        break
+      } catch (e) {
+        const code = e && e.code
+        if (code !== 'EACCES' && code !== 'EBUSY' && code !== 'EPERM') break
+        sleepSync(50)
+      }
+    }
+    if (!renamed) {
+      CONFIG_FAULT = { ok: false, stage: 'write', path: CONFIG_PATH, error: 'rename failed' }
+      return { ok: false, code: 'write-failed', path: CONFIG_PATH, config: next, fixes }
+    }
+    let readback = null
+    try { readback = fs.readFileSync(CONFIG_PATH, 'utf8') } catch {}
+    if (readback !== text) {
+      if (old !== null) { try { fs.writeFileSync(CONFIG_PATH, old, { mode: 0o600 }) } catch {} }
+      CONFIG_FAULT = { ok: false, stage: 'readback', path: CONFIG_PATH, error: 'readback mismatch' }
+      return { ok: false, code: 'readback-mismatch', path: CONFIG_PATH, config: next, fixes }
+    }
+    CONFIG_FAULT = null
+    return { ok: true, config: next, fixes }
+  })
+}
+
+export function fishLlmConfigPath(cfg) {
+  // 事故教训（2026-12-16）：CONFIG_DIR 在首次 import 时固化，测试里换 LYSMOR_COMPANION_DIR 不生效，
+  // 于是「写鱼脑配置」会回落真实仓库路径——一次测试就能把线上 llm_config 指到死端口。
+  // 测试模式下把目标钉死在当前 CONFIG_DIR 下，绝不允许触碰真实鱼脑目录。
+  if (process.env.LYSMOR_TEST_HOOKS === '1') {
+    const root = String(process.env.LYSMOR_COMPANION_DIR || '').trim() || CONFIG_DIR
+    return path.join(root, 'fish_runtime', 'llm_config.json')
+  }
+  return path.join(String(cfg.bridge.fishRuntimeDir || DEFAULTS.bridge.fishRuntimeDir), 'llm_config.json')
+}
+
+export function readFishLlmConfig(cfg) {
+  const p = fishLlmConfigPath(cfg)
+  try {
+    // 鱼脑的 llm_config.json 可能带 UTF-8 BOM，JSON.parse 会直接抛错，读前剥掉
+    const raw = fs.readFileSync(p, 'utf8').replace(new RegExp('^\\uFEFF'), '')
+    return { path: p, exists: true, value: JSON.parse(raw) }
+  }
+  catch (e) { return { path: p, exists: false, value: null, error: String(e?.message || e).slice(0, 120) } }
+}
+
+/** 把鱼脑 llm_config.json 指向本插件代理。dshBase 形如 http://127.0.0.1:50060 */
+export function writeFishLlmConfig(cfg, dshBase) {
+  // 硬保险（2026-12-16 事故）：测试进程绝不写鱼脑 llm_config.json。
+  // 之前靠 index.js 的启动自愈守卫，但任何绕过 apply 的路径（别处调 config API）仍可能写真实文件，
+  // 一次就把线上聊天指向死端口。这里从最底层写入口直接拒绝。
+  if (process.env.LYSMOR_TEST_HOOKS === '1') {
+    return { changed: false, skipped: 'test-mode', file: fishLlmConfigPath(cfg), value: null }
+  }
+  const file = fishLlmConfigPath(cfg)
+  const dir = path.dirname(file)
+  if (!fs.existsSync(dir)) throw new Error('鱼脑目录不存在：' + dir)
+  if (fs.existsSync(file) && !fs.existsSync(file + '.lysmor-bak')) {
+    try { fs.copyFileSync(file, file + '.lysmor-bak') } catch { /* 备份失败不阻断，下面写入仍可回滚 */ }
+  }
+  const base = String(dshBase || '').trim().replace(new RegExp('/+$'), '')
+  const model = String(cfg.model.model || '').trim()
+  if (!model) throw new Error('尚未选择 DSH 模型（model.model 为空）')
+  const payload = {
+    default_provider: 'dsh-host',
+    provider: [{
+      id: 'dsh-host',
+      provider_source_id: 'dsh-host-proxy',
+      model,
+      timeout: Math.max(5, Math.round(Number(cfg.model.timeoutMs || 120000) / 1000)),
+    }],
+    provider_sources: [{
+      id: 'dsh-host-proxy',
+      api_base: base + '/__lysmor-companion/llm/v1',
+      key: ['dsh-host-local'],
+      enable: true,
+    }],
+    _lysmor_managed: {
+      by: 'dsh-lysmor-companion',
+      at: new Date().toISOString(),
+      note: '由插件「配置 · 模型」写入；原文件备份见 llm_config.json.lysmor-bak',
+    },
+  }
+  const tmp = file + '.tmp-' + process.pid
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8')
+  fs.renameSync(tmp, file)
+  return { path: file, value: payload }
+}
+
+/** 自愈：宿主端口变了（dsh web 重启到新端口）后，把受管的鱼脑 llm_config.json 重新指到当前宿主。
+ *  只处理 _lysmor_managed 的文件——用户自己的 llm_config.json 永不改写。
+ *  opts.otherAlive=true 表示原 api_base 指向的另一个宿主代理仍然存活：此时不抢占（B2 多宿主互改）。 */
+export function ensureFishLlmApplied(cfg, dshBase, opts) {
+  const file = fishLlmConfigPath(cfg)
+  if (!fs.existsSync(file)) return { changed: false, reason: 'missing' }
+  let cur = null
+  try { cur = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch { return { changed: false, reason: 'unreadable' } }
+  if (!cur || !cur._lysmor_managed) return { changed: false, reason: 'unmanaged' }
+  let base = String(dshBase || '').trim()
+  while (base.endsWith('/')) base = base.slice(0, -1)
+  const want = base + '/__lysmor-companion/llm/v1'
+  const have = String((cur.provider_sources && cur.provider_sources[0] && cur.provider_sources[0].api_base) || '')
+  if (have === want) return { changed: false, reason: 'in-sync', apiBase: have }
+  if (opts && opts.otherAlive) return { changed: false, reason: 'other-host-alive', apiBase: have }
+  const out = writeFishLlmConfig(cfg, dshBase)
+  return { changed: true, from: have, to: out.value.provider_sources[0].api_base }
+}
+
+/** G4：配置页「应用」的唯一写入口。只有受管文件（_lysmor_managed）或缺文件时才写；
+ *  用户手写/别的工具写的 llm_config.json 一律不动，除非显式 force。 */
+export function applyFishLlmConfig(cfg, dshBase, opts) {
+  const file = fishLlmConfigPath(cfg)
+  const force = Boolean(opts && opts.force)
+  if (!fs.existsSync(file)) {
+    const out = writeFishLlmConfig(cfg, dshBase)
+    return { changed: true, from: null, to: out.value.provider_sources[0].api_base, created: true }
+  }
+  let cur = null
+  try { cur = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch { cur = null }
+  if (!cur) {
+    if (!force) return { changed: false, reason: 'unreadable', hint: '鱼脑 llm_config.json 无法解析；确需覆盖请传 force:true（会先备份为 .lysmor-bak）' }
+    const out0 = writeFishLlmConfig(cfg, dshBase)
+    return { changed: true, from: null, to: out0.value.provider_sources[0].api_base, forced: true }
+  }
+  if (!cur._lysmor_managed && !force) {
+    return {
+      changed: false, reason: 'unmanaged', apiBase: String((cur.provider_sources && cur.provider_sources[0] && cur.provider_sources[0].api_base) || ''),
+      hint: '这份 llm_config.json 不是你让插件写的（没有 _lysmor_managed 标记），插件不覆盖；确需覆盖请传 force:true（会先备份为 .lysmor-bak）',
+    }
+  }
+  const have = String((cur.provider_sources && cur.provider_sources[0] && cur.provider_sources[0].api_base) || '')
+  const out = writeFishLlmConfig(cfg, dshBase)
+  const forced = Boolean(force && !cur._lysmor_managed)
+  const res = { changed: true, from: have, to: out.value.provider_sources[0].api_base }
+  if (forced) res.forced = true // 只有真的覆盖了「别人写的文件」才带这个标记
+  return res
+}
+
+/** G5：只读描述鱼脑 llm_config 现状，绝不写盘（给 GET /config 用）。 */
+export function describeFishLlm(cfg, dshBase) {
+  const file = fishLlmConfigPath(cfg)
+  const base = String(dshBase || '').trim().replace(new RegExp('/+$'), '')
+  const want = base + '/__lysmor-companion/llm/v1'
+  if (!fs.existsSync(file)) return { path: file, exists: false, managed: false, inSync: false, want }
+  const r = readFishLlmConfig(cfg)
+  const v = r.value || {}
+  const apiBase = String((v.provider_sources && v.provider_sources[0] && v.provider_sources[0].api_base) || '')
+  return { path: file, exists: true, managed: Boolean(v._lysmor_managed), apiBase, want, inSync: apiBase === want, readable: Boolean(r.value) }
+}
+
+/** 探活：这个 api_base 上的插件代理是不是还活着（B2 多宿主互改的保护，探 /health）。 */
+export async function probeFishLlmProxy(apiBase, timeoutMs = 800) {
+  const base = String(apiBase || '').trim().replace(new RegExp('/+$'), '')
+  if (!/\/__lysmor-companion\/llm\/v1$/.test(base)) return { ours: false, alive: false }
+  try {
+    const r = await fetch(base + '/health', { headers: { authorization: 'Bearer dsh-host-local' }, signal: AbortSignal.timeout(timeoutMs) })
+    const j = await r.json().catch(() => null)
+    return { ours: Boolean(j && j.service === 'lysmor-companion'), alive: Boolean(r.ok && j && j.ok), pid: j && j.pid }
+  } catch (e) { return { ours: false, alive: false, reason: String((e && e.name) || e) } }
+}
+
+/** 恢复首次写入前的鱼脑 llm_config.json 备份（若无备份则删除代理配置）。 */
+export function restoreFishLlmConfig(cfg) {
+  const file = fishLlmConfigPath(cfg)
+  if (fs.existsSync(file + '.lysmor-bak')) {
+    fs.copyFileSync(file + '.lysmor-bak', file)
+    return { path: file, restored: 'backup' }
+  }
+  if (fs.existsSync(file)) {
+    // G5：没有备份时只能删「自己写的」文件（_lysmor_managed）；用户手写的文件绝不能因为点了一次「恢复」被删掉。
+    let cur = null
+    try { cur = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch { cur = null }
+    if (cur && cur._lysmor_managed) { fs.unlinkSync(file); return { path: file, restored: 'removed' } }
+    return { path: file, restored: 'refused', reason: 'no-backup-unmanaged', hint: '没有可恢复的备份，且这份 llm_config.json 不是插件写的；已拒绝删除' }
+  }
+  return { path: file, restored: 'noop' }
+}
+
+/** 配置项说明（UI 直接渲染）：每项 = 名称 + 解释 + 来源 + 类型。 */
+export function configMeta(cfg) {
+  const fish = readFishLlmConfig(cfg)
+  return {
+    sections: [
+      {
+        id: 'model',
+        title: '模型（引用 DSH）',
+        note: '她的回复由 DSH 里已注册的模型生成：插件在本机开一个 OpenAI 兼容代理，鱼脑把请求发给代理，代理转给 DSH 的 llm 服务。因此不需要再填 DeepSeek api_key，也不会另产生一份凭据。',
+        items: [
+          { key: 'model.provider', label: 'DSH Provider', type: 'provider', value: cfg.model.provider, source: 'config.json → model.provider', desc: '取自 DSH 已登录/已安装的模型供应商。改动后需保存并写入鱼脑。' },
+          { key: 'model.model', label: 'DSH 模型', type: 'model', value: cfg.model.model, source: 'config.json → model.model', desc: '她在对话里实际使用的模型 id。' },
+          { key: 'model.maxTokens', label: '单轮最大 token', type: 'number', min: 32, max: 4096, value: cfg.model.maxTokens, source: '对应鱼脑 FISH_LLM_MAX_TOKENS（默认 320）', desc: '⚠️ 未接入：宿主 llm.stream 的采样由 DSH 决定，本项当前不生效（保留字段做兼容）。' },
+          { key: 'model.temperature', label: '温度', type: 'number', min: 0, max: 2, step: 0.05, value: cfg.model.temperature, source: 'config.json → model.temperature', desc: '⚠️ 未接入：采样参数由 DSH 宿主决定，本项当前不生效（保留字段做兼容）。' },
+          { key: 'model.topP', label: 'top_p', type: 'number', min: 0.1, max: 1, step: 0.05, value: cfg.model.topP, source: 'config.json → model.topP', desc: '⚠️ 未接入：采样参数由 DSH 宿主决定，本项当前不生效（保留字段做兼容）。' },
+          { key: 'model.timeoutMs', label: '单轮超时（毫秒）', type: 'number', min: 5000, max: 600000, step: 1000, value: cfg.model.timeoutMs, source: 'config.json → model.timeoutMs；写入鱼脑时换算为秒', desc: '超过即中止本轮，避免界面一直转圈。' },
+        ],
+        fish: {
+          path: fish.path,
+          exists: fish.exists,
+          managed: !!(fish.value && fish.value._lysmor_managed),
+          apiBase: fish.value?.provider_sources?.[0]?.api_base || null,
+          model: fish.value?.provider?.[0]?.model || null,
+          error: fish.error || null,
+        },
+      },
+      {
+        id: 'bridge',
+        title: '鱼脑桥接',
+        note: '插件通过 HTTP 找她的「鱼脑」（唯一事实源）。端口要和实际运行的 standalone_webchat 一致。',
+        items: [
+          { key: 'bridge.port', label: '鱼脑端口', type: 'number', min: 1, max: 65535, value: cfg.bridge.port, source: 'config.json → bridge.port；对应 FISH_STANDALONE_PORT（默认 8791）', desc: '端点发现的第一步；发现失败时会继续探测 8001/8788/8899。' },
+          { key: 'bridge.token', label: '桥接令牌（可选）', type: 'password', value: cfg.bridge.token, source: 'config.json → bridge.token', desc: '仅当鱼脑启用了 FISH_API_TOKEN 时填写；本机自用通常留空。' },
+          { key: 'bridge.fishRuntimeDir', label: '鱼脑运行目录', type: 'text', value: cfg.bridge.fishRuntimeDir, source: 'config.json → bridge.fishRuntimeDir', desc: '写入 llm_config.json 的位置：该目录下的 llm_config.json。' },
+          { key: 'bridge.autoApply', label: '保存时自动写入鱼脑', type: 'boolean', value: cfg.bridge.autoApply, source: 'config.json → bridge.autoApply', desc: '打开后，保存模型配置即同步 llm_config.json，鱼脑下一轮对话生效。' },
+        ],
+      },
+      {
+        id: 'panels',
+        title: '本机服务端口（原生面板读取）',
+        note: '原生工作台直接调用这些本机服务的 HTTP API 渲染自己的 React 界面（不内嵌任何原页面、不使用 iframe）。端口需与服务一致；离线时界面显示实测错误而不是伪造数据。',
+        items: [
+          { key: 'panels.life', label: '生命面板', type: 'number', value: cfg.panels.life, source: 'config.json → panels.life（code/lifeviz，默认 8005）' },
+          { key: 'panels.brain', label: '记忆星图', type: 'number', value: cfg.panels.brain, source: 'config.json → panels.brain（code/brainviz，默认 8006）' },
+          { key: 'panels.house', label: '大平层', type: 'number', value: cfg.panels.house, source: 'config.json → panels.house（code/houseviz，默认 8007）' },
+          { key: 'panels.gallery', label: '画廊', type: 'number', value: cfg.panels.gallery, source: 'config.json → panels.gallery（code/art，默认 8002）' },
+          { key: 'panels.hub', label: 'Hub 聚合', type: 'number', value: cfg.panels.hub, source: 'config.json → panels.hub（code/hub，默认 8009）' },
+        ],
+      },
+      {
+        id: 'proactive',
+        title: '主动性与通知',
+        note: '她的主动消息由鱼脑产生，插件只负责轮询推送并落到通知面。',
+        items: [
+          { key: 'proactive.pollMs', label: '推送轮询间隔（毫秒）', type: 'number', min: 5000, max: 120000, step: 1000, value: cfg.proactive.pollMs, source: 'config.json → proactive.pollMs（下限 5000，契约 BR-132）', desc: '越小越及时，但会增加本机请求；默认 6 秒。' },
+          { key: 'proactive.notify', label: '新主动消息提示', type: 'boolean', value: cfg.proactive.notify, source: 'config.json → proactive.notify', desc: '⚠️ 未实现：当前没有系统通知通道；关闭与否都只缓存到面板（保留字段做兼容）。' },
+        ],
+      },
+      {
+        id: 'voice',
+        title: '语音（小米 MiMo · TTS + ASR）',
+        note: '她的声音走 API：TTS 用 voicedesign 模型按文本描述生成音色（她是虚拟的，不克隆真人），ASR 走 mimo-v2.5-asr。语音只是这条 DSH 会话的外壳，不生成回复、不存对话；缺 Key 时整段语音面如实报阻塞，不假装能说话。',
+        items: [
+          { key: 'voice.enabled', label: '启用语音', type: 'boolean', value: cfg.voice.enabled, source: 'config.json → voice.enabled', desc: '关闭时所有语音请求直接拒绝，不会偷偷发到上游。' },
+          { key: 'voice.apiKey', label: 'MiMo API Key', type: 'password', value: cfg.voice.apiKey, source: 'config.json → voice.apiKey；env MIMO_API_KEY / LYSMOR_VOICE_API_KEY 兜底', desc: '在小米 MiMo 控制台申请。留空时状态显示「缺 Key」而不是伪造可用。' },
+          { key: 'voice.tokenPlanCluster', label: 'Token Plan 集群', type: 'text', value: cfg.voice.tokenPlanCluster || 'cn', source: 'config.json → voice.tokenPlanCluster：cn / sgp / ams', desc: 'Key 以 tp-/ttp- 开头（Token Plan）时使用：接口地址自动切到 https://token-plan-<集群>.xiaomimimo.com/v1；按量付费的 sk- Key 不受影响。' }, { key: 'voice.baseUrl', label: '接口地址', type: 'text', value: cfg.voice.baseUrl, source: 'config.json → voice.baseUrl（默认 https://api.xiaomimimo.com/v1）', desc: 'OpenAI 兼容 /chat/completions；TTS 与 ASR 共用同一个入口。' },
+          { key: 'voice.tts.mode', label: 'TTS 模式', type: 'text', value: cfg.voice.tts.mode, source: 'config.json → voice.tts.mode：design / preset / clone', desc: 'design = 按「音色描述」生成她的声音（默认）；preset = 预置音色；clone = 参考音频复刻。' },
+          { key: 'voice.tts.format', label: '音频格式', type: 'text', value: cfg.voice.tts.format, source: 'config.json → voice.tts.format：mp3 / wav', desc: '浏览器播放用 mp3；需要无损时用 wav。' },
+          { key: 'voice.tts.presetVoice', label: '预置音色（mode=preset）', type: 'text', value: cfg.voice.tts.presetVoice, source: 'config.json → voice.tts.presetVoice', desc: '可选：冰糖 / 茉莉 / 苏打 / 白桦 / Mia / Chloe / Milo / Dean。' },
+          { key: 'voice.tts.styleTag', label: '风格标签（可选）', type: 'text', value: cfg.voice.tts.styleTag, source: 'config.json → voice.tts.styleTag', desc: '合成前插到正文开头的标签，例如「温柔」「(慵懒)」；留空=不加。' },
+          { key: 'voice.tts.stream', label: '流式朗读（语音对话）', type: 'boolean', value: cfg.voice.tts.stream !== false, source: 'config.json → voice.tts.stream', desc: '开启后语音对话走 mimo-v2.5-tts 流式：边收边播，点击/按键/再次说话可立刻打断。' },
+          { key: 'voice.tts.streamVoice', label: '流式音色（预置）', type: 'text', value: cfg.voice.tts.streamVoice, source: 'config.json → voice.tts.streamVoice', desc: '流式只能用预置音色（冰糖 / 茉莉 / 苏打 / 白桦 / Mia / Chloe / Milo / Dean）；她的语气由下面的流式语气指令拉回来。' },
+          { key: 'voice.tts.streamStyle', label: '流式语气指令', type: 'text', value: cfg.voice.tts.streamStyle, source: 'config.json → voice.tts.streamStyle（留空 = 内置 HER_STYLE_PROMPT）', desc: 'preset 模型的 user 消息：用自然语言描述语速、气息、情绪。' },
+          { key: 'voice.tts.maxChars', label: '单次朗读字数上限', type: 'number', min: 20, max: 2000, value: cfg.voice.tts.maxChars, source: 'config.json → voice.tts.maxChars', desc: '超出部分截断：长文朗读不在本轮范围。' },
+          { key: 'voice.design.prompt', label: '她的音色描述', type: 'text', value: String(cfg.voice.design.prompt || HER_VOICE_PROMPT), source: 'config.json → voice.design.prompt（留空时用内置 HER_VOICE_PROMPT）', desc: 'voicedesign 模型的 user 消息：写得越具体越像她。保存后点「试听」即可听到。' },
+          { key: 'voice.asr.language', label: '识别语种', type: 'text', value: cfg.voice.asr.language, source: 'config.json → voice.asr.language：auto / zh / en', desc: '明确语种识别更准；auto 交给模型判断。' },
+          { key: 'voice.autoSpeak', label: '自动朗读她的回复', type: 'boolean', value: cfg.voice.autoSpeak, source: 'config.json → voice.autoSpeak', desc: '开启后，绑定会话里她的回复会合成语音；输入框旁的扬声器按钮可按会话临时关闭。' },
+          { key: 'voice.timeoutMs', label: '请求超时（毫秒）', type: 'number', min: 3000, max: 300000, step: 1000, value: cfg.voice.timeoutMs, source: 'config.json → voice.timeoutMs', desc: '超时即中止，界面显示上游/超时原因。' },
+        ],
+        voice: (() => { try { return voiceStatus(cfg) } catch (e) { return { ok: false, error: String(e && e.message || e) } } })(),
+        models: { tts: TTS_MODELS, asr: ASR_MODEL },
+      },
+      {
+        id: 'art',
+        title: '出画后端（ComfyUI）',
+        note: '她的画由 ComfyUI 出图。这里填的是**Python 侧同一个配置文件里的 art 段**——插件与生图脚本读同一份，不再有第二套路径。全部留空＝不自动启动，只在已有人工启动的 ComfyUI 上出图。',
+        items: [
+          { key: 'art.apiBase', label: 'ComfyUI 地址', type: 'text', value: cfg.art.apiBase, source: 'config.json → art.apiBase（env LYSMOR_COMFY_API 优先）', desc: '默认 http://127.0.0.1:8188；端口也用于自动启动。' },
+          { key: 'art.comfyRoot', label: 'ComfyUI 安装根', type: 'text', value: cfg.art.comfyRoot, source: 'config.json → art.comfyRoot', desc: '填了它，main.py 与 .venv 的 python 会自动从它推导。' },
+          { key: 'art.comfyMain', label: 'main.py 路径', type: 'text', value: cfg.art.comfyMain, source: 'config.json → art.comfyMain', desc: '安装根推导不出时显式指定。' },
+          { key: 'art.comfyPy', label: 'ComfyUI python 路径', type: 'text', value: cfg.art.comfyPy, source: 'config.json → art.comfyPy', desc: '跑 ComfyUI 的解释器（通常 <安装根>/ComfyUI/.venv/Scripts/python.exe）。' },
+          { key: 'art.comfyOut', label: '输出目录', type: 'text', value: cfg.art.comfyOut, source: 'config.json → art.comfyOut', desc: '对应 --output-directory；留空用 ComfyUI 默认。' },
+          { key: 'art.comfyIn', label: '输入目录', type: 'text', value: cfg.art.comfyIn, source: 'config.json → art.comfyIn', desc: '对应 --input-directory；留空用 ComfyUI 默认。' },
+          { key: 'art.model', label: '模型文件名', type: 'text', value: cfg.art.model, source: 'config.json → art.model', desc: '从 checkpoints 里按名字加载。' },
+          { key: 'art.checkpoint', label: '模型绝对路径（可选）', type: 'text', value: cfg.art.checkpoint, source: 'config.json → art.checkpoint', desc: '填了会先校验文件是否存在，不存在直接给可读错误。' },
+        ],
+      },
+    ],
+    file: CONFIG_PATH,
+  }
+}

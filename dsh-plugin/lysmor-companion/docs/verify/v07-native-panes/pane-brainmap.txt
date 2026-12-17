@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"brainmap\",\"text\":\"15\\n最近条目数（DB/端点实取）\\n15\\n记忆总量（8006 /api/stats.memories）\\n0\\n图谱节点（/api/graph.nodes）\\n0\\n图谱边（/api/graph.edges）\\n星图\\n图谱还没有节点\\n记忆图谱由她写入 livingmemory.db（8006 brainviz 读出）。/api/graph 当前返回 0 节点；端点错误时见下方来源。\\n来源：http://127.0.0.1:8006/api/graph\\n最近记忆\\n她：就一句话：你难受的时候，我一点想笑的心思都没有\\n2026-12-14 15:02:25\\n我：用一句话说说你现在的心情\\n2026-12-14 15:02:25\\n她：嗯…刚才愣了一下，\",\"iframeCount\":0,\"iframes\":[]}"
+}

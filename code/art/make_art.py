@@ -21,23 +21,80 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GALLERY = ROOT / "gallery"
-PROCESS = ROOT / "process"
+REPO = ROOT.parent.parent                      # <repo>/code/art → <repo>
+DATA_DIR = Path(os.environ.get("LYSMOR_DATA_DIR") or (REPO / "data"))
+# 2026-12-16：产物必须和读它的地方同根。以前写 code/art/gallery，而 8002 画廊与鱼脑
+# /art/<file> 都读 data/art/gallery —— ComfyUI 装好了画也永远不出现。现在按同一约定解析。
+GALLERY = Path(os.environ.get("LYSMOR_GALLERY") or (DATA_DIR / "art" / "gallery"))
+PROCESS = Path(os.environ.get("LYSMOR_ART_PROCESS") or (GALLERY.parent / "process"))
 GALLERY.mkdir(parents=True, exist_ok=True)
 PROCESS.mkdir(parents=True, exist_ok=True)
 
-API = "http://127.0.0.1:8188"
-MODEL = "animagine-xl-4.0.safetensors"
-COMFY_ROOT = Path(r"E:\ComfyUI视频制作\ComfyUI (1)")
-COMFY_PY = COMFY_ROOT / "ComfyUI" / ".venv" / "Scripts" / "python.exe"
-COMFY_MAIN = COMFY_ROOT / "ComfyUI" / "main.py"
-EXTRA_PATHS = Path(
-    r"C:\你的用户\AppData\Roaming\Comfy Desktop"
-    r"\instance-model-paths\inst-1792255860058.yaml"
-)
-COMFY_OUT = Path(r"E:\Comfy-Desktop\ComfyUI-Shared\output")
-COMFY_IN = Path(r"E:\Comfy-Desktop\ComfyUI-Shared\input")
-COMFY_LOG = Path(r"data\logs\comfyui-art.log")
+
+class ComfyUnavailable(RuntimeError):
+    """生图后端不可用：带可读原因 + 修复提示。CLI 转成 JSON，绝不吐异常栈给调用方。"""
+
+    def __init__(self, error: str, hint: str = ""):
+        super().__init__(error)
+        self.error = error
+        self.hint = hint
+
+
+def _load_json(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def plugin_config_path() -> Path:
+    """插件自有配置（dsh 插件是基座）：~/.dsh/lysmor-companion/config.json 的 art 段。"""
+    d = os.environ.get("LYSMOR_COMPANION_DIR") or os.path.join(os.path.expanduser("~"), ".dsh", "lysmor-companion")
+    return Path(d) / "config.json"
+
+
+def art_config() -> dict:
+    """出画后端配置，优先级：环境变量 > 插件配置 art 段 > 仓库 config.json art 段。"""
+    cfg: dict = {}
+    for path in (plugin_config_path(), REPO / "config.json"):
+        data = _load_json(path)
+        if isinstance(data, dict) and isinstance(data.get("art"), dict):
+            cfg = {**data["art"], **cfg}      # 先读到的（插件）优先
+    env_map = {
+        "apiBase": "LYSMOR_COMFY_API",
+        "model": "LYSMOR_COMFY_MODEL",
+        "comfyRoot": "LYSMOR_COMFY_ROOT",
+        "comfyMain": "LYSMOR_COMFY_MAIN",
+        "comfyPy": "LYSMOR_COMFY_PY",
+        "comfyOut": "LYSMOR_COMFY_OUT",
+        "comfyIn": "LYSMOR_COMFY_IN",
+        "extraModelPaths": "LYSMOR_COMFY_EXTRA_PATHS",
+        "checkpoint": "LYSMOR_COMFY_CHECKPOINT",
+    }
+    for key, env in env_map.items():
+        val = os.environ.get(env)
+        if val:
+            cfg[key] = val
+    return cfg
+
+
+def _opt_path(value):
+    return Path(value) if value else None
+
+
+ART = art_config()
+API = str(ART.get("apiBase") or "http://127.0.0.1:8188").rstrip("/")
+MODEL = str(ART.get("model") or "animagine-xl-4.0.safetensors")
+COMFY_ROOT = _opt_path(ART.get("comfyRoot"))
+COMFY_MAIN = _opt_path(ART.get("comfyMain")) or (COMFY_ROOT / "ComfyUI" / "main.py" if COMFY_ROOT else None)
+COMFY_PY = _opt_path(ART.get("comfyPy")) or (COMFY_ROOT / "ComfyUI" / ".venv" / "Scripts" / "python.exe" if COMFY_ROOT else None)
+EXTRA_PATHS = _opt_path(ART.get("extraModelPaths"))
+COMFY_OUT = _opt_path(ART.get("comfyOut"))
+COMFY_IN = _opt_path(ART.get("comfyIn"))
+CHECKPOINT = _opt_path(ART.get("checkpoint"))
+COMFY_LOG = DATA_DIR / "logs" / "comfyui-art.log"
+API_PORT = int(urllib.parse.urlparse(API).port or 8188)
 
 NEG = (
     "lowres, bad anatomy, bad hands, extra fingers, fewer fingers, missing fingers, "
@@ -83,31 +140,60 @@ def _server_up() -> bool:
         return False
 
 
+def backend_status() -> dict:
+    """只读：生图后端此刻能不能用。给 CLI --check 与插件预检用（不启动任何进程）。"""
+    if _server_up():
+        return {"ok": True, "running": True, "api": API, "model": MODEL}
+    missing = []
+    if COMFY_MAIN is None or not COMFY_MAIN.exists():
+        missing.append("ComfyUI main.py（art.comfyRoot 或 art.comfyMain）")
+    if COMFY_PY is None or not COMFY_PY.exists():
+        missing.append("ComfyUI 的 python（art.comfyPy 或 art.comfyRoot）")
+    if missing:
+        return {
+            "ok": False, "running": False, "api": API, "model": MODEL,
+            "error": "生图后端未配置：" + "、".join(missing),
+            "hint": "DSH 插件配置 → 出画后端：把 ComfyUI 安装根目录填到 art.comfyRoot；"
+                    "或自行启动 ComfyUI 监听 " + API + " 后重试。",
+        }
+    if CHECKPOINT is not None and not CHECKPOINT.exists():
+        return {
+            "ok": False, "running": False, "api": API, "model": MODEL,
+            "error": "模型文件不存在：" + str(CHECKPOINT),
+            "hint": "检查 art.checkpoint / art.model 是否与实际模型一致。",
+        }
+    return {"ok": True, "running": False, "api": API, "model": MODEL}
+
+
 def ensure_comfy() -> bool:
     """返回 True 表示这次是脚本自己启动的。"""
     global _server_proc
     if _server_up():
         return False
-    if not COMFY_PY.exists() or not COMFY_MAIN.exists():
-        raise RuntimeError("ComfyUI 路径不存在")
-    if not (Path(r"E:\Comfy-Desktop\ComfyUI-Shared\models\checkpoints") / MODEL).exists():
-        raise RuntimeError("模型不存在：" + MODEL)
+    status = backend_status()
+    if not status.get("ok"):
+        raise ComfyUnavailable(str(status.get("error") or "生图后端不可用"),
+                               str(status.get("hint") or ""))
     COMFY_LOG.parent.mkdir(parents=True, exist_ok=True)
     log = open(COMFY_LOG, "a", encoding="utf-8", buffering=1)
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    cmd = [
+        str(COMFY_PY), str(COMFY_MAIN),
+        "--listen", "127.0.0.1", "--port", str(API_PORT),
+        "--preview-method", "none",
+        "--disable-auto-launch",
+        "--disable-all-custom-nodes",
+    ]
+    if EXTRA_PATHS is not None:
+        cmd += ["--extra-model-paths-config", str(EXTRA_PATHS)]
+    if COMFY_OUT is not None:
+        cmd += ["--output-directory", str(COMFY_OUT)]
+    if COMFY_IN is not None:
+        cmd += ["--input-directory", str(COMFY_IN)]
     _server_proc = subprocess.Popen(
-        [
-            str(COMFY_PY), str(COMFY_MAIN),
-            "--listen", "127.0.0.1", "--port", "8188",
-            "--extra-model-paths-config", str(EXTRA_PATHS),
-            "--output-directory", str(COMFY_OUT),
-            "--input-directory", str(COMFY_IN),
-            "--preview-method", "none",
-            "--disable-auto-launch",
-            "--disable-all-custom-nodes",
-        ],
+        cmd,
         cwd=str(COMFY_MAIN.parent),
         stdout=log,
         stderr=subprocess.STDOUT,
@@ -142,6 +228,13 @@ def stop_comfy(started: bool) -> None:
             except Exception:
                 pass
         _server_proc = None
+
+
+def _local_python() -> str:
+    """跑本地脚本（stroke_paint.py）用的解释器：优先 ComfyUI 的（依赖齐），否则当前解释器。"""
+    if COMFY_PY is not None and COMFY_PY.exists():
+        return str(COMFY_PY)
+    return sys.executable
 
 
 def workflow(prompt: str, seed: int) -> dict:
@@ -190,6 +283,13 @@ def _pick_mood() -> tuple[str, dict]:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
+        state = {}
+    if not isinstance(state, dict) or not state:
+        try:
+            state = json.loads((Path(data_dir) / "lifekernel" / "state" / "life_state.json").read_text(encoding="utf-8"))
+        except Exception:
+            return "calm", {}
+    if not isinstance(state, dict):
         return "calm", {}
     v = float(state.get("valence", 0) or 0)
     sad = float(state.get("sadness", 0) or 0)
@@ -248,7 +348,7 @@ def generate(idea: str, title: str = "", source: str = "webchat") -> dict:
         stroke_final = PROCESS / f"{art_id}_stroke.png"
         subprocess.run(
             [
-                str(COMFY_PY), str(ROOT / "stroke_paint.py"),
+                _local_python(), str(ROOT / "stroke_paint.py"),
                 str(final),
                 "--out", str(stroke_final),
                 "--video", str(raw_video),
@@ -291,12 +391,28 @@ def generate(idea: str, title: str = "", source: str = "webchat") -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--idea", required=True)
+    ap.add_argument("--idea", default="")
     ap.add_argument("--title", default="")
     ap.add_argument("--source", default="webchat")
+    ap.add_argument("--check", action="store_true", help="只报告生图后端状态，不出图")
     args = ap.parse_args()
-    item = generate(args.idea, args.title, args.source)
-    print(json.dumps(item, ensure_ascii=False))
+    if args.check:
+        status = backend_status()
+        print(json.dumps(dict(status, ok=bool(status.get("ok"))), ensure_ascii=False))
+        sys.exit(0 if status.get("ok") else 2)
+    if not args.idea.strip():
+        print(json.dumps({"ok": False, "error": "缺少 --idea（画什么）"}, ensure_ascii=False))
+        sys.exit(2)
+    try:
+        item = generate(args.idea, args.title, args.source)
+    except ComfyUnavailable as exc:
+        # 后端不可用是环境事实，不是崩溃：输出一行 JSON，调用方（鱼脑/插件）直接展示。
+        print(json.dumps({"ok": False, "error": exc.error, "hint": exc.hint}, ensure_ascii=False))
+        sys.exit(2)
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"ok": False, "error": str(exc)[:300]}, ensure_ascii=False))
+        sys.exit(1)
+    print(json.dumps(dict(item, ok=True), ensure_ascii=False))
 
 
 if __name__ == "__main__":

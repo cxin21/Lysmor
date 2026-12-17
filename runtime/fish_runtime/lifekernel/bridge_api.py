@@ -118,7 +118,12 @@ def proactive_status(state_path, live_secs=None):
         st = proactive_state.load_state(state_path)
         if not isinstance(st, dict):
             st = {}
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
+        # D-17: 以前静默吞掉——状态读不出来时 proactive-status 显示「不在」，没人知道是读失败。
+        try:
+            LOG.warning('proactive state 读取失败（按空状态返回）：%s', str(exc)[:160])
+        except Exception:  # noqa: BLE001
+            pass
         st = {}
 
     def _f(v):

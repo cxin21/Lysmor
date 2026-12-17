@@ -52,3 +52,12 @@ desktop/.deps/
 desktop/build-test/
 desktop/build-test/*.spec
 !code/houseviz/plan.json
+
+# ---- 本地会话/工具状态（不提交）----
+.codegraph/
+.agent-teams/
+.harness/
+.logs/
+.out/
+.tmp-*/
+.tmp-*

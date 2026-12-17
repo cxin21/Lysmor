@@ -13,6 +13,20 @@
 写 state/self_emotion.json，供情绪插件/提示词读取。
 """
 import io
+
+def _fnum(value, default):
+    """数值取值：只有 None 才用默认值。
+
+    为什么不用 `v or default`：0.0 / 0 是**合法值**（精疲力尽、自我价值 0），
+    用 or 会被默认值覆盖 —— 她的「没力气了」会被当成「还行」。
+    """
+    if value is None:
+        return float(default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
 import json
 import os
 import sqlite3
@@ -38,7 +52,7 @@ def _today_stats():
                 "SELECT metadata FROM documents ORDER BY created_at DESC LIMIT 200"):
             try:
                 md = json.loads(m)
-                if float(md.get("create_time") or 0) < day0:
+                if _fnum(md.get("create_time"), 0) < day0:
                     continue
                 src = md.get("source")
                 vs = (md.get("mood_snapshot") or {}).get("valence")
@@ -63,7 +77,7 @@ def _active_promises():
     try:
         d = json.load(io.open(NAILS, encoding="utf-8"))
         now = time.time()
-        return sum(1 for p in d.get("promises", []) if float(p.get("until") or 0) > now)
+        return sum(1 for p in d.get("promises", []) if _fnum(p.get("until"), 0) > now)
     except Exception:  # noqa: BLE001
         return 0
 
@@ -81,7 +95,8 @@ def evaluate():
     # 和解：和上次平滑（不因一天好坏大起大落）——"能原谅自己"
     prev = 0.5
     try:
-        prev = float(json.load(io.open(OUT, encoding="utf-8")).get("worth") or 0.5)
+        _w = json.load(io.open(OUT, encoding="utf-8")).get("worth")
+        prev = _fnum(_w, 0.5)   # worth 恰为 0.0 时不能用 `or 0.5`（会被盖成 0.5）
     except Exception:  # noqa: BLE001
         pass
     worth = round(0.6 * raw + 0.4 * prev, 3)

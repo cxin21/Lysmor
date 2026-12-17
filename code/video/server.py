@@ -1,4 +1,18 @@
 import asyncio
+
+def _fnum(value, default):
+    """数值取值：只有 None 才用默认值。
+
+    为什么不用 `v or default`：0.0 / 0 是**合法值**（精疲力尽、自我价值 0），
+    用 or 会被默认值覆盖 —— 她的「没力气了」会被当成「还行」。
+    """
+    if value is None:
+        return float(default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
 import base64
 import io
 import json
@@ -42,6 +56,10 @@ except Exception:
 
 
 import aiohttp
+try:
+    from ffmpeg_bin import FFMPEG as _FFMPEG  # PATH 找不到时再查常见安装位置（winget 只加了 shim）
+except Exception:  # noqa: BLE001
+    _FFMPEG = "ffmpeg"
 sys.path.insert(0, os.path.join(_DATA_DIR, "lab", "tts"))
 import local_tts
 try:
@@ -51,11 +69,16 @@ except Exception:  # noqa: BLE001
     # 以前裸导入让 8003 启动即崩；改为可选，缺失时直接用本地 piper 兜底。
     edge_tts = None
 # 2026-11-16：统一对话口径（网页/视频/眼镜/陪玩/主动消息一个来源）
-sys.path.insert(0, os.path.join(_DATA_DIR, "dialogue"))
+# A#12：统一对话口径模块在 code/dialogue/，不是 data/dialogue/；路径错 → ImportError 被吞 → chspec=None。
+sys.path.insert(0, os.path.join(_HERE, "..", "dialogue"))
 try:
     import channel_spec as chspec
 except Exception:  # noqa: BLE001
     chspec = None
+# 模型只认 DSH：本机没有第二个大脑。runtime/dsh_llm.py 读插件写入的端点配置，
+# 遇到外部 api_base（例如 https://api.deepseek.com）直接报错而不是悄悄出网。
+sys.path.insert(0, os.path.join(_HERE, "..", "..", "runtime"))
+import dsh_llm
 from aiohttp import web
 sys.path.insert(0, os.path.join(_DATA_DIR, "lab", "asr"))
 sys.path.insert(0, os.path.join(_DATA_DIR, "lab", "hands"))
@@ -100,7 +123,9 @@ from text_utils import (
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
-CONFIG_PATH = os.path.join(ROOT, "config.json")
+# A#3：配置属于数据不属于代码。以前读 code/video/config.json（从未存在）→ CFG={} →
+# 任何 LLM 调用在 CFG["api_key"] 处 KeyError（.logs/video.log 实测 86 次）。
+CONFIG_PATH = os.path.join(_DATA_DIR, "video", "config.json")
 MEMORY_DB = os.path.join(_DATA_DIR, "livingmemory", "livingmemory.db")
 MEMORY_INDEX = os.path.join(_DATA_DIR, "livingmemory", "livingmemory.index")
 EMBED_URL = "http://127.0.0.1:11434/v1/embeddings"
@@ -320,7 +345,7 @@ async def fresh_scene_note() -> str:
     try:
         with open(SCREEN_STATE, encoding="utf-8") as f:
             st = json.load(f)
-        age = time.time() - float(st.get("updated") or 0)
+        age = time.time() - _fnum(st.get("updated"), 0)
         if st.get("watching") and st.get("summary") and age < 10:
             FRESH_SCENE["text"] = st["summary"]
             FRESH_SCENE["ts"] = time.time()
@@ -392,8 +417,8 @@ def _user_clients():
     return [c for c in list(CLIENTS) if c not in PANEL_CLIENTS and c not in PET_CLIENTS]
 
 
-HER_NOTES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "state", "her_notes.jsonl")
+# A#11：她的笔记是数据。以前落在 code/state/（目录不存在），LLM 链一修好就转成「写入失败」。
+HER_NOTES = os.path.join(_DATA_DIR, "state", "her_notes.jsonl")
 
 
 def _note_append(text, tag="diary", mood=None):
@@ -557,6 +582,7 @@ async def _enroll_capture(ws, data: bytes):
         await _enroll_say("声纹保存失败，请再试一次。")
 
 
+# 对外约定接口：Pico 眼镜端 Android 应用 com.companion.window 触发声纹采集（APK 在本仓外）。
 async def api_voice_enroll_start(request):
     if VOICE_ENROLL["active"]:
         return web.json_response({"error": "已经在采集"}, status=409)
@@ -576,6 +602,7 @@ async def api_voice_enroll_start(request):
     return web.json_response({"ok": True, "total": total, "dir": d})
 
 
+# 对外约定接口：同上，Pico 眼镜端 com.companion.window 取消声纹采集。
 async def api_voice_enroll_cancel(request):
     VOICE_ENROLL.update({"active": False, "paths": [], "dir": ""})
     await _enroll_say("声纹采集已取消。")
@@ -604,8 +631,12 @@ def _remember_companion(force=False):
 # ---------------------------------------------------------------- 记忆纠错
 # 视频/陪玩不经过聊天服务，所以这边自己认「纠正 关键词 => 正确内容」。
 import sys as _sys
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 MEMFIX_PY = _sys.executable
-MEMFIX_TOOL = os.path.join(os.environ.get("LYSMOR_DATA_DIR") or _DATA_DIR, "tools", "memory_correct.py")
+# D-12：这个工具以前指向 <data>/tools/memory_correct.py（全仓不存在）→「纠正记忆」必挂。
+# 单一实现放在 fish_runtime/tools/memory_correct.py；repo 根 = 数据根的上一级。
+_REPO_ROOT = os.path.dirname(os.path.abspath(os.environ.get("LYSMOR_DATA_DIR") or _DATA_DIR))
+MEMFIX_TOOL = os.path.join(_REPO_ROOT, "runtime", "fish_runtime", "tools", "memory_correct.py")
 MEMFIX_RE = re.compile(r"^[/／]?(?:纠正|改记忆|更正记忆)\s*(.+)$", re.S)
 MEMFIX_USAGE = (
     "纠正记忆要用这个格式：纠正 关键词 => 正确的内容。"
@@ -745,7 +776,7 @@ def screen_context():
     try:
         with open(SCREEN_STATE, encoding="utf-8") as f:
             s = json.load(f)
-        age = time.time() - float(s.get("updated") or 0)
+        age = time.time() - _fnum(s.get("updated"), 0)
         if not s.get("watching") or age > 60:
             return ""
         if not s.get("summary"):
@@ -801,13 +832,22 @@ def _asr_warmup():
         except OSError:
             pass
 
-HOUSE_EVENTS_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "..", "houseviz", "mood_events.jsonl")
+# A#7：写方在 houseviz（data/state/mood_events.jsonl）；以前从 CONFIG_PATH 反推，反推出的不是同一个文件。
+HOUSE_EVENTS_PATH = os.path.join(_DATA_DIR, "state", "mood_events.jsonl")
 try:
     with open(CONFIG_PATH, encoding="utf-8-sig") as f:
         CFG = json.load(f)
 except (OSError, ValueError):
     CFG = {}
 
+
+def _llm_api_key():
+    """视频服务的 LLM 凭据 = DSH 代理的静态 key（由插件写进 llm_config.json）。
+
+    以前这里读 CFG["api_key"] 并要求用户自己去填外部供应商密钥；现在本机模型一律由
+    DSH 提供，缺的只可能是「插件没跑/没写配置」，所以错误直接指向那个原因。
+    """
+    return dsh_llm.key()
 PERSONA = CFG.get("persona") or "你是一个温柔、可靠的 AI 伴侣，用中文简洁地回答。"
 
 
@@ -834,7 +874,7 @@ def persona_base(channel=None):
         return PERSONA
     try:
         import json as _json
-        _blk = _json.load(open(os.path.join(_DATA_DIR, "state", "persona", "blocks.json"), encoding="utf-8"))
+        _blk = read_json(os.path.join(_DATA_DIR, "state", "persona", "blocks.json"))
         _skip = {"b02_temper"}          # 性格声明段：撤掉，不留替代提示词
         _text = "".join(b["video"] for b in _blk["blocks"] if b["id"] not in _skip)
     except Exception:  # noqa: BLE001
@@ -857,6 +897,10 @@ VISION_ACCURATE_LOCK = False
 FRAME_DEDUP = {"thumb": None, "at": 0.0, "frame_ts": 0.0}
 REUSE_STAT = {"n": 0, "saved": 0}   # 省掉的视觉调用次数（日志限流用）
 # 2026-11-16：每 60 秒打一次眼镜帧率，用来客观判断"省流"有没有生效
+# 累计计数（不清零）：回答「头显到底有没有在调我们」。2026-12-16 复核时，「Pico 是外部 APK
+# 的消费者」只能算合理推断（仓内无 .apk、也没有真机可测），所以给一个可查事实：
+# 真机上线后看一眼 frames_total 是否增长即可，不用再猜。
+PICO_TOTAL = {"frames_total": 0, "reused_total": 0, "last_at": 0.0}
 PICO_STAT = {"frames": 0, "reused": 0, "at": time.time()}
 # 2026-11-16："看看"时让眼镜立刻补一帧（不受省流间隔限制）
 PICO_WANT_FRESH = {"at": 0.0}
@@ -879,21 +923,34 @@ def frame_thumb(data: bytes):
 def _peek_want_fresh():
     """探询用：只看有没有请求，不消耗（消费留给真正的换帧响应）。"""
     try:
-        at = float(PICO_WANT_FRESH.get("at") or 0.0)
+        at = _fnum(PICO_WANT_FRESH.get("at"), 0.0)
         return bool(at and time.time() - at <= 8.0)
     except Exception:  # noqa: BLE001
         return False
 
 
+# 对外约定接口：Pico 眼镜端 com.companion.window 轮询省流（APK 在本仓外；与 /api/pico_look 配对）。
 async def api_pico_probe(request):
     """眼镜省流时会跳过上传；这里用极轻的 GET 问一句"要不要新帧"。"""
     return web.json_response({"want_fresh": _peek_want_fresh()})
 
 
+async def api_pico_stat(request):
+    """累计计数：回答「头显到底有没有在调我们」。
+
+    2026-12-16 复核发现：「Pico 是外部 APK 的消费者」只能算合理推断——仓内没有 .apk，
+    也没有真机可测。与其在文档里断言，不如留一个可查事实：真机上线后 frames_total 增长即可。
+    """
+    return web.json_response({"ok": True, "frames_total": int(PICO_TOTAL.get("frames_total", 0)),
+                             "reused_total": int(PICO_TOTAL.get("reused_total", 0)),
+                             "last_at": float(PICO_TOTAL.get("last_at", 0.0)),
+                             "camera_source": camera_source()})
+
+
 def _take_want_fresh():
     """"看看"后 6 秒内，让眼镜收到一次 want_fresh=true（只给一次）。"""
     try:
-        at = float(PICO_WANT_FRESH.get("at") or 0.0)
+        at = _fnum(PICO_WANT_FRESH.get("at"), 0.0)
         if at and time.time() - at <= 6.0:
             PICO_WANT_FRESH["at"] = 0.0
             return True
@@ -1003,7 +1060,7 @@ async def accurate_look(source: str) -> str:
         if not caption:
             return ""
         if source == "pico":
-            if frame_ts + 0.001 >= float(PICO_VISION.get("frame_ts") or 0.0):
+            if frame_ts + 0.001 >= _fnum(PICO_VISION.get("frame_ts"), 0.0):
                 PICO_VISION["text"] = caption
                 PICO_VISION["ts"] = time.time()
                 PICO_VISION["frame_ts"] = frame_ts
@@ -1049,7 +1106,7 @@ def _direct_vision_content(user_text: str):
         if camera_source() != "pc":
             return user_text
         data = WEB_LAST_FRAME.get("data") or b""
-        age = time.time() - float(WEB_LAST_FRAME.get("ts") or 0.0)
+        age = time.time() - _fnum(WEB_LAST_FRAME.get("ts"), 0.0)
         if not data or age > VISION_FRESH_SECONDS:
             return user_text
         mime = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
@@ -1306,7 +1363,7 @@ def recent_memories(limit=3, query=""):
             continue
         try:
             md = json.loads(meta or "{}")
-            importance = float(md.get("importance") or 0)
+            importance = _fnum(md.get("importance"), 0)
             emo = str((md.get("mood_snapshot") or {}).get("emotion") or "")
         except Exception:  # noqa: BLE001
             importance = 0.0
@@ -1324,7 +1381,7 @@ def recent_memories(limit=3, query=""):
         need = 1 if len(compact) <= 8 else 2
         # 情绪一致性（Bower 1981）：与此刻情绪相同的记忆更容易被想起
         try:
-            cur_emo = str((json.load(open(MOOD_STATE, encoding="utf-8")) or {}).get("emotion_type") or "")
+            cur_emo = str((read_json(MOOD_STATE) or {}).get("emotion_type") or "")
         except Exception:  # noqa: BLE001
             cur_emo = ""
         scored = []
@@ -1361,21 +1418,21 @@ def recent_memories(limit=3, query=""):
 def _persona_anchor():
     """按她此刻状态挑一条自己的经历（记忆权重高的那批里选，确定性规则）。"""
     try:
-        st = json.load(open(MOOD_STATE, encoding="utf-8"))
+        st = read_json(MOOD_STATE)
     except Exception:
         st = {}
     try:
-        energy = float(st.get("energy") or 0)
-        hunger = float(st.get("hunger") or 0)
-        cling = float(st.get("clinginess") or 0)
-        lone = float(st.get("loneliness") or 0)
-        irrit = float(st.get("irritability") or 0)
+        energy = _fnum(st.get("energy"), 0)
+        hunger = _fnum(st.get("hunger"), 0)
+        cling = _fnum(st.get("clinginess"), 0)
+        lone = _fnum(st.get("loneliness"), 0)
+        irrit = _fnum(st.get("irritability"), 0)
         asleep = bool(st.get("asleep"))
     except Exception:
         energy = hunger = cling = lone = irrit = 0.0
         asleep = False
     try:
-        scar = float(st.get("scar") or 0.0)
+        scar = _fnum(st.get("scar"), 0.0)
     except Exception:  # noqa: BLE001
         scar = 0.0
     want = None
@@ -1455,13 +1512,13 @@ async def recall_memory(query, limit=3, cap=800):
     except Exception:  # noqa: BLE001
         pass
     try:
-        _st = json.load(open(MOOD_STATE, encoding="utf-8"))
+        _st = read_json(MOOD_STATE)
         _hints = []
-        if float(_st.get("energy") or 0) <= 0.35:
+        if _fnum(_st.get("energy"), 0) <= 0.35:
             _hints.append("困")
-        if float(_st.get("hunger") or 0) >= 0.60:
+        if _fnum(_st.get("hunger"), 0) >= 0.60:
             _hints.append("饿")
-        if float(_st.get("thirst") or 0) >= 0.60:
+        if _fnum(_st.get("thirst"), 0) >= 0.60:
             _hints.append("渴")
         _lv = str(_st.get("emotion_level") or "").strip()
         if _lv and _lv != "平静":
@@ -1663,7 +1720,7 @@ def note_vision_food(caption):
     if not text:
         return False
     now = time.time()
-    if now - float(VISION_FEED.get("ts") or 0) < 600:
+    if now - _fnum(VISION_FEED.get("ts"), 0) < 600:
         return False
     food = [w for w in VISION_FOOD if w in text]
     if not food:
@@ -1839,14 +1896,14 @@ def body_context():
 def _gen_temperature():
     """她的身体状态影响生成参数（不只是文字）：困→更稳，开心→更跳，炸毛→更跳，疤痕→更沉。"""
     try:
-        st = json.load(open(MOOD_STATE, encoding="utf-8"))
+        st = read_json(MOOD_STATE)
     except Exception:  # noqa: BLE001
         return 0.90
     try:
-        e = float(st.get("energy") or 0.5)
-        v = float(st.get("valence") or 0.0)
-        irr = float(st.get("irritability") or 0.3)
-        scar = float(st.get("scar") or 0.0)
+        e = _fnum(st.get("energy"), 0.5)
+        v = _fnum(st.get("valence"), 0.0)
+        irr = _fnum(st.get("irritability"), 0.3)
+        scar = _fnum(st.get("scar"), 0.0)
     except Exception:  # noqa: BLE001
         return 0.90
     t = 0.90
@@ -1879,20 +1936,20 @@ async def llm_reply(history, user_text, is_pico=False, channel=None):
     messages.extend(history[-6:])
     messages.append({"role": "user", "content": _direct_vision_content(user_text)})
     payload = {
-        "model": CFG.get("model", "deepseek-flash"),
+        "model": dsh_llm.model(CFG.get("model") or "deepseek-flash"),
         "messages": messages,
         "temperature": _gen_temperature(),
         "max_tokens": mode_max_tokens(is_pico, channel),
         "stream": False,
     }
     headers = {
-        "Authorization": "Bearer " + CFG["api_key"],
+        "Authorization": "Bearer " + _llm_api_key(),
         "Content-Type": "application/json",
     }
     timeout = aiohttp.ClientTimeout(total=45)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(
-            CFG.get("api_base", "https://api.deepseek.com") + "/chat/completions",
+            dsh_llm.base() + "/chat/completions",
             json=payload,
             headers=headers,
         ) as resp:
@@ -1995,7 +2052,7 @@ async def transcribe_audio(data: bytes) -> str:
         f.write(data)
     try:
         ff = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-y", "-i", raw_path, "-ar", "16000", "-ac", "1", "-vn", wav_path,
+            _FFMPEG, "-y", "-i", raw_path, "-ar", "16000", "-ac", "1", "-vn", wav_path,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
@@ -2044,20 +2101,20 @@ async def llm_stream(history, user_text, is_pico=False, channel=None):
     messages.extend(history[-6:])
     messages.append({"role": "user", "content": _direct_vision_content(user_text)})
     payload = {
-        "model": CFG.get("model", "deepseek-flash"),
+        "model": dsh_llm.model(CFG.get("model") or "deepseek-flash"),
         "messages": messages,
         "temperature": _gen_temperature(),
         "max_tokens": mode_max_tokens(is_pico, channel),
         "stream": True,
     }
     headers = {
-        "Authorization": "Bearer " + CFG["api_key"],
+        "Authorization": "Bearer " + _llm_api_key(),
         "Content-Type": "application/json",
     }
     timeout = aiohttp.ClientTimeout(total=45, sock_read=30)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(
-            CFG.get("api_base", "https://api.deepseek.com") + "/chat/completions",
+            dsh_llm.base() + "/chat/completions",
             json=payload,
             headers=headers,
         ) as resp:
@@ -2187,10 +2244,10 @@ async def handle_text(ws, history, text, staging_key=None, remember=True, is_pic
             PICO_WANT_FRESH["at"] = time.time()
             # 省流后最后一帧可能已经旧了：等眼镜补一帧新的（最多 3 秒），再做精细识图
             if camera_source() == "pico":
-                _t_before = float(PICO_LAST_FRAME.get("ts") or 0.0)
+                _t_before = _fnum(PICO_LAST_FRAME.get("ts"), 0.0)
                 for _ in range(12):
                     await asyncio.sleep(0.25)
-                    if float(PICO_LAST_FRAME.get("ts") or 0.0) > _t_before + 0.001:
+                    if _fnum(PICO_LAST_FRAME.get("ts"), 0.0) > _t_before + 0.001:
                         print("[识图] 等到新帧，按刚看到的画面回答", flush=True)
                         break
             _acc_src = camera_source()
@@ -2375,7 +2432,7 @@ def _act_allowed(act: dict) -> bool:
         if a == "volume":
             if "mute" in act:
                 return False
-            d = abs(float(act.get("delta") or 0))
+            d = abs(_fnum(act.get("delta"), 0))
             return 0 < d <= PLAY_MAX_VOL_DELTA
         if a == "switch_window":
             t = str(act.get("title") or "").strip()
@@ -2387,6 +2444,7 @@ def _act_allowed(act: dict) -> bool:
 
 _DATA_DIR = _resolve_data_dir()
 MOOD_STATE = os.path.join(_DATA_DIR, "state", "mood_state.json")
+MOOD_FALLBACK = os.path.join(_DATA_DIR, "lifekernel", "state", "life_state.json")
 _MOOD_CACHE = {"t": 0.0, "data": {}}
 
 
@@ -2398,11 +2456,19 @@ def _read_mood_state() -> dict:
     try:
         with open(MOOD_STATE, encoding="utf-8") as f:
             data = json.load(f)
+    except Exception:
+        data = None
+    if not isinstance(data, dict) or not data:
+        try:
+            with open(MOOD_FALLBACK, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as exc:  # noqa: BLE001
+            print("[陪玩] 读状态失败:", exc, flush=True)
+            return _MOOD_CACHE["data"] or {}
+    if isinstance(data, dict) and data:
         _MOOD_CACHE.update({"t": now, "data": data})
         return data
-    except Exception as exc:  # noqa: BLE001
-        print("[陪玩] 读状态失败:", exc, flush=True)
-        return _MOOD_CACHE["data"] or {}
+    return _MOOD_CACHE["data"] or {}
 
 
 def _pick_play_action(summary: str, away: bool = False, game_ok: bool = False) -> dict:
@@ -2914,7 +2980,7 @@ async def proactive_loop():
             if not eid or eid == last_id:
                 continue
             last_id = eid
-            if time.time() - float(ev.get("time") or 0) > 30:
+            if time.time() - _fnum(ev.get("time"), 0) > 30:
                 continue
             event = str(ev.get("event") or "")
             if event not in ("death", "victory", "low_hp"):
@@ -3114,8 +3180,8 @@ PET_LINE_POOLS = {
 
 def _pick_pet_line(kind, mood):
     import re
-    oxy = float(mood.get("oxytocin") or 0)
-    cling = float(mood.get("clinginess") or 0)
+    oxy = _fnum(mood.get("oxytocin"), 0)
+    cling = _fnum(mood.get("clinginess"), 0)
     emo = str(mood.get("emotion_type") or "")
     close = oxy >= 0.55 or cling >= 0.55
     mid = oxy >= 0.35
@@ -3200,7 +3266,7 @@ def _touch_state(now):
                 st = json.load(f)
     except Exception:  # noqa: BLE001
         st = {}
-    strain = float(st.get("strain") or 0.0)
+    strain = _fnum(st.get("strain"), 0.0)
     strain_at = float(st.get("strain_at") or now)
     dt = now - strain_at
     if dt > 0:
@@ -3221,7 +3287,7 @@ def _touch_note(kind, now):
     st["recent"] = recent
     st.setdefault("last", {})[kind] = now
     # 频率 → 积攒烦躁（摸头会安抚，慢慢消）
-    strain = float(st.get("strain") or 0.0)
+    strain = _fnum(st.get("strain"), 0.0)
     n = len(lst)
     if kind == "pat":
         strain = max(0.0, strain - 0.05)
@@ -3258,7 +3324,7 @@ def _touch_tier(kind, n, strain):
 def _pet_touch_deltas(kind, n, strain, mood):
     base = dict(PET_TOUCH_BASE.get(kind) or PET_TOUCH_BASE["poke"])
     d = dict(base)
-    oxy = float(mood.get("oxytocin") or 0.4)
+    oxy = _fnum(mood.get("oxytocin"), 0.4)
     if oxy >= 0.8:
         d["oxytocin"] = max(0.0, d.get("oxytocin", 0.0) * 0.3)   # 催产素已高，边际递减
     if kind == "poke":
@@ -3342,9 +3408,9 @@ async def _pet_touch_line(kind, n, strain, mood):
                   "用一句话回应他（14 字内，第一人称，语气必须贴合上面的感受）。只写这句话。"
                   % (PET_TOUCH_WORDS.get(kind, "碰了碰我"), feel, tone,
                      mood.get("emotion_level") or mood.get("emotion") or "?",
-                     float(mood.get("energy") or 0.5),
-                     float(mood.get("irritability") or 0.15),
-                     float(mood.get("loneliness") or 0.2)))
+                     _fnum(mood.get("energy"), 0.5),
+                     _fnum(mood.get("irritability"), 0.15),
+                     _fnum(mood.get("loneliness"), 0.2)))
         loop = asyncio.get_running_loop()
         raw = await loop.run_in_executor(None, lambda: _b._llm(prompt, 200))
         line = (raw or "").strip().splitlines()
@@ -3478,8 +3544,8 @@ async def dad_presence_loop():
                     prompt = ("你是TA。你正在用电脑。你现在的状态：心情%s、精力%.2f、孤独%.2f。"
                               "跟他说一句话（14 字内，第一人称，不要打扰他做事）。只写这句。"
                               % (mood.get("emotion_level") or mood.get("emotion") or "?",
-                                 float(mood.get("energy") or 0.5),
-                                 float(mood.get("loneliness") or 0.2)))
+                                 _fnum(mood.get("energy"), 0.5),
+                                 _fnum(mood.get("loneliness"), 0.2)))
                     loop = asyncio.get_running_loop()
                     raw = await loop.run_in_executor(None, lambda: _b._llm(prompt, 200))
                     ll = (raw or "").strip().splitlines()
@@ -3558,6 +3624,7 @@ async def api_her_notes_post(request):
     return web.json_response({"ok": True, "entry": entry})
 
 
+# 对外约定接口（只读诊断）：无仓内调用方，保留供现场排障 curl 查看客户端构成（用户/面板/眼镜）。
 async def api_debug_clients(request):
     """只读：当前客户端构成（用户端 / 面板端 / 眼镜端）。"""
     return web.json_response({
@@ -3739,19 +3806,6 @@ async def screen_state(request):
         return web.json_response({"watching": False, "error": str(exc)[:120]})
 
 
-async def screen_watch(request):
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    try:
-        timeout = aiohttp.ClientTimeout(total=20)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(SCREEN_API + "/api/watch", json=body) as resp:
-                return web.json_response(await resp.json(content_type=None))
-    except Exception as exc:
-        return web.json_response({"ok": False, "error": str(exc)[:120]})
-
 
 async def _pico_stat_loop():
     """每 60 秒打一次眼镜帧率：判断"省流"是否生效（改动前约 24 帧/分）。"""
@@ -3833,13 +3887,60 @@ async def _cleanup(app):
         pass
 
 
+# she_state 的字段口径（与 data/state/she_state.json 历史形状一致，页面/桌宠共用）。
+_SHE_STATE_FIELDS = (
+    "emotion_level", "energy", "hunger", "thirst", "adenosine", "cortisol",
+    "valence", "happiness", "sadness", "cycle_phase", "cycle_day",
+    "activity", "activity_note", "asleep", "pad", "expression", "updated",
+)
+
+
+async def _derive_she_state():
+    """从 8005 生命面板实时派生她此刻的状态向量。
+
+    背景：data/state/she_state.json 的历史生成器（persona_consolidate / she_state.py）
+    全仓已不存在，接口于是永久 404 —— 页面和桌宠都显示「未生成」。
+    这里不新增一个写文件的守护进程（会再造一份会过期的副本），而是按同一份事实源派生：
+    生命面板就是她身体的唯一真值，she_state 只是它的对外投影。
+    """
+    timeout = aiohttp.ClientTimeout(total=2.5)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.get("http://127.0.0.1:8005/api/state") as resp:
+            if resp.status != 200:
+                raise RuntimeError("生命面板返回 %d" % resp.status)
+            state = await resp.json(content_type=None)
+    if not isinstance(state, dict) or not state:
+        raise RuntimeError("生命面板没有返回状态")
+    out = {k: state.get(k) for k in _SHE_STATE_FIELDS if k in state}
+    out["source"] = "lifeviz:8005/api/state"
+    out["generated_at"] = int(time.time())
+    out.setdefault("last_update", int(float(state.get("updated") or time.time())))
+    return out
+
+
 async def api_she_state(request):
-    """她此刻的状态向量（身体+关系+自我+记忆），页面/桌宠共用。"""
+    """她此刻的状态向量（身体+关系+自我+记忆），页面/桌宠共用。
+
+    优先级：确有 data/state/she_state.json（人工/外部快照）→ 原样返回；
+    否则从生命面板实时派生（不再永久 404，且不会返回一份过期的常量）。
+    """
+    path = os.path.join(_DATA_DIR, "state", "she_state.json")
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return web.json_response(json.load(f))
+        except Exception as exc:  # noqa: BLE001
+            # 文件存在但读不了：继续走派生，并在响应里说明文件坏在哪。
+            broken = str(exc)[:120]
+    else:
+        broken = ""
     try:
-        with open(os.path.join(_DATA_DIR, "state", "she_state.json"), encoding="utf-8") as f:
-            return web.json_response(json.load(f))
-    except Exception:  # noqa: BLE001
-        return web.json_response({"error": "she_state 未生成"}, status=404)
+        out = await _derive_she_state()
+        if broken:
+            out["file_error"] = broken
+        return web.json_response(out)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({"error": "she_state 未生成", "detail": str(exc)[:160]}, status=404)
 
 
 async def api_mood(request):
@@ -3943,6 +4044,7 @@ async def api_camera_source_state(request):
     return web.json_response({"source": camera_source()})
 
 
+# 对外约定接口：Pico 眼镜端 com.companion.window 上传第一视角帧（APK 在本仓外；UI 侧 camera_source=pico 开关依赖它）。
 async def api_pico_look(request):
     """Pico 眼镜第一视角：只接受最新帧，旧请求晚回来不能覆盖新描述。"""
     if camera_source() != "pico":
@@ -3952,6 +4054,8 @@ async def api_pico_look(request):
         if len(raw) < 1200:
             return web.json_response({"error": "画面太小"}, status=400)
         PICO_STAT["frames"] += 1
+        PICO_TOTAL["frames_total"] += 1
+        PICO_TOTAL["last_at"] = time.time()
         try:
             frame_ts = float(request.headers.get("X-Frame-Ts") or time.time())
         except (TypeError, ValueError):
@@ -3961,7 +4065,7 @@ async def api_pico_look(request):
         if frame_ts > now + 120:
             print("PICO frame_ts 在未来，已按当前时间修正: %.0f -> %.0f" % (frame_ts, now), flush=True)
             frame_ts = now
-        if float(PICO_VISION.get("frame_ts") or 0.0) > now + 120:
+        if _fnum(PICO_VISION.get("frame_ts"), 0.0) > now + 120:
             print("PICO_VISION 时间戳在未来，已重置", flush=True)
             PICO_VISION["text"] = ""
             PICO_VISION["ts"] = 0.0
@@ -3972,25 +4076,25 @@ async def api_pico_look(request):
         if VISION_ACCURATE_LOCK:
             return web.json_response({
                 "caption": PICO_VISION["text"],
-                "frame_ts": float(PICO_VISION.get("frame_ts") or 0.0),
+                "frame_ts": _fnum(PICO_VISION.get("frame_ts"), 0.0),
                 "stale": True,
                 "accurate": True,
             })
-        if frame_ts + 0.001 < float(PICO_VISION.get("frame_ts") or 0.0):
+        if frame_ts + 0.001 < _fnum(PICO_VISION.get("frame_ts"), 0.0):
             return web.json_response({
                 "caption": PICO_VISION["text"],
-                "frame_ts": float(PICO_VISION.get("frame_ts") or 0.0),
+                "frame_ts": _fnum(PICO_VISION.get("frame_ts"), 0.0),
                 "stale": True,
             })
         # 2026-11-16：画面几乎没变就复用上一句描述（省一次 4 秒的视觉模型调用）
         thumb = await asyncio.to_thread(frame_thumb, raw)
         if (thumb is not None and frame_similar(FRAME_DEDUP["thumb"], thumb)
                 and PICO_VISION["text"]
-                and abs(float(PICO_VISION.get("frame_ts") or 0.0)
-                        - float(FRAME_DEDUP.get("frame_ts") or 0.0)) < 0.001
+                and abs(_fnum(PICO_VISION.get("frame_ts"), 0.0)
+                        - _fnum(FRAME_DEDUP.get("frame_ts"), 0.0)) < 0.001
                 and (time.time() - FRAME_DEDUP["at"]) <= 20.0):
             PICO_VISION["ts"] = time.time()
-            PICO_VISION["frame_ts"] = max(frame_ts, float(PICO_VISION.get("frame_ts") or 0.0))
+            PICO_VISION["frame_ts"] = max(frame_ts, _fnum(PICO_VISION.get("frame_ts"), 0.0))
             FRAME_DEDUP["frame_ts"] = PICO_VISION["frame_ts"]
             REUSE_STAT["n"] += 1
             REUSE_STAT["saved"] += 1
@@ -4026,7 +4130,7 @@ async def api_pico_look(request):
         stale = False
         if caption:
             # 只有帧时间不旧于当前记录，才允许写入
-            if frame_ts + 0.001 < float(PICO_VISION.get("frame_ts") or 0.0):
+            if frame_ts + 0.001 < _fnum(PICO_VISION.get("frame_ts"), 0.0):
                 stale = True
             else:
                 PICO_VISION["text"] = caption
@@ -4120,7 +4224,7 @@ def main():
     app.router.add_get("/api/companion/status", api_companion_status)
     app.router.add_post("/api/companion/flush", api_companion_flush)
     app.router.add_get("/api/screen/state", screen_state)
-    app.router.add_post("/api/screen/watch", screen_watch)
+    # 2026-12-16 D-19：/api/screen/watch 已删除（仅转发 8014，已退役服务：SCREEN_WATCH_ENABLED=False，全仓 0 调用方）
     app.router.add_get("/api/mood", api_mood)
     app.router.add_get("/api/she-state", api_she_state)
     app.router.add_get("/api/settings", api_settings)
@@ -4130,6 +4234,7 @@ def main():
     app.router.add_post("/panel/frame", api_panel_frame)
     app.router.add_get("/panel/frame.png", api_panel_frame_png)
     app.router.add_get("/api/pico_probe", api_pico_probe)
+    app.router.add_get("/api/pico_stat", api_pico_stat)
     app.router.add_post("/api/pico_look", api_pico_look)
     app.router.add_post("/api/presence", api_presence)
     app.router.add_post("/api/jslog", api_jslog)
@@ -4181,5 +4286,3 @@ async def _serve(app):
 
 if __name__ == "__main__":
     main()
-
-

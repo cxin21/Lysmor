@@ -1,9 +1,11 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Full-stack health gate used by installer/desktop bootstrap."""
 from __future__ import annotations
 import json, sys, urllib.request
 
-PORTS = ((8001, "/api/health"), (8002, "/"), (8003, "/"), (8005, "/"),
+# 2026-12-16：聊天服务早已从退役的 8001 桩栈迁到现役鱼脑 8791（open_entry.MODULES / hub.SERVICES 同口径）。
+# 这里仍探 8001 → 健康门禁恒假红。健康门禁必须与现役端口一致。
+PORTS = ((8791, "/api/health"), (8002, "/"), (8003, "/"), (8005, "/"),
          (8006, "/"), (8007, "/"), (8010, "/health"), (8009, "/api/status"))
 
 def probe(port, path):

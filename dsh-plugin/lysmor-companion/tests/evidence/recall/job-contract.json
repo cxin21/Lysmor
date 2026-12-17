@@ -1,0 +1,9809 @@
+{
+ "lifekernel_dir": "D:\\DSH-PLUGIN\\Lysmor\\runtime\\fish_runtime\\lifekernel",
+ "db": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\recall\\scratch-livingmemory.db",
+ "docCount": 2001,
+ "modes": [
+  "hybrid",
+  "fts",
+  "chain"
+ ],
+ "queries": [
+  {
+   "id": "q1",
+   "q": "> 本文描述的是一个**通用 AI 伴侣框架**",
+   "type": "long",
+   "expect": [
+    "doc:d725d90ab222"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q2",
+   "q": "> 安全建议：对外的页面全部挂\"口令门禁\"（`?",
+   "type": "long",
+   "expect": [
+    "doc:5178a4844d17"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q3",
+   "q": "| 通道 | 说明 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:4d4de7c3b35f"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q4",
+   "q": "| 模块 | 代码位置 | |---|---|",
+   "type": "long",
+   "expect": [
+    "doc:2c372b8c49df"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q5",
+   "q": "- **「`standalone_webchat",
+   "type": "long",
+   "expect": [
+    "doc:b440dac0ab11"
+   ],
+   "source": "docs/audit-a-interrupted-chains.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q6",
+   "q": "> 一句话结论：上一轮 23 条里 **6 条确",
+   "type": "long",
+   "expect": [
+    "doc:08fe70c7f88c"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q7",
+   "q": "| 段 | 位置 | 现状 | 断点 | |--",
+   "type": "long",
+   "expect": [
+    "doc:5d38e7423d81"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q8",
+   "q": "| 说法 | 结论 | 证据 | |---|--",
+   "type": "long",
+   "expect": [
+    "doc:a7e7e8355082"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q9",
+   "q": "```text # 1) 主动性为什么不可能发生",
+   "type": "long",
+   "expect": [
+    "doc:c0ae3b5cf7ee"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q10",
+   "q": "# 4) 测试资产倒挂 grep -rln 'l",
+   "type": "long",
+   "expect": [
+    "doc:58e4b6172045"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q11",
+   "q": "> 对象：Lysmor（她/小满）算法层。仓库根",
+   "type": "long",
+   "expect": [
+    "doc:28827065ba45"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q12",
+   "q": "**方法**：静态读码 + 纯函数复算（`int",
+   "type": "long",
+   "expect": [
+    "doc:5d7c01e064a8"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q13",
+   "q": "- | --- | | 编号 | **F-07*",
+   "type": "long",
+   "expect": [
+    "doc:ed61c733bde4"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q14",
+   "q": "- | --- | | 编号 | **F-13*",
+   "type": "long",
+   "expect": [
+    "doc:8701707af357"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q15",
+   "q": "- | --- | | 编号 | **F-21*",
+   "type": "long",
+   "expect": [
+    "doc:6c1b49005778"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q16",
+   "q": "- | --- | | 编号 | **F-24*",
+   "type": "long",
+   "expect": [
+    "doc:37ba57f49cb0"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q17",
+   "q": "| 优先级 | 缺口 | 为什么是它 | 改动量",
+   "type": "long",
+   "expect": [
+    "doc:f3b29e92242a"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q18",
+   "q": "```bash py -3 - <<'PY' i",
+   "type": "long",
+   "expect": [
+    "doc:363b7699da6f"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q19",
+   "q": "1. **基座不动**：她仍然只有一个身体——D",
+   "type": "long",
+   "expect": [
+    "doc:694204d1f2d8"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q20",
+   "q": "- [事实] 理智模式下 L1 只返回 RATI",
+   "type": "long",
+   "expect": [
+    "doc:b5c811c4c04c"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q21",
+   "q": "- [事实] 绑定/理智状态按 sid 独立存（",
+   "type": "long",
+   "expect": [
+    "doc:5a5f3bbb3924"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q22",
+   "q": "- 结论：拆两档目标。Tier B（现状链路）p",
+   "type": "long",
+   "expect": [
+    "doc:567acf21f922"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q23",
+   "q": "基线实测：人格卡 + 契约 = 1307 字符；",
+   "type": "long",
+   "expect": [
+    "doc:6a0dc10855e3"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q24",
+   "q": "- **结论**：新增 L1.5 只读居所行（≤",
+   "type": "long",
+   "expect": [
+    "doc:7b541c8d9a7d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q25",
+   "q": "| 文件 | 角色 | 渲染方式 | 预算 |",
+   "type": "long",
+   "expect": [
+    "doc:aedbe0484b67"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q26",
+   "q": "总预算：**普通模式 L1 ≤1400 字符**",
+   "type": "long",
+   "expect": [
+    "doc:4820c8a5fc1b"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q27",
+   "q": "- 为什么不是替换：理智模式下若只返回 RATI",
+   "type": "long",
+   "expect": [
+    "doc:36c63632862e"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q28",
+   "q": "beliefs.jsonl（每行一个 belie",
+   "type": "long",
+   "expect": [
+    "doc:4c59ee78a225"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q29",
+   "q": "**读取规则（消除歧义）**：同一 `id` 可",
+   "type": "long",
+   "expect": [
+    "doc:6e3a2bb0032d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q30",
+   "q": "| 断言 | 判定 | 采集点 | | ---",
+   "type": "long",
+   "expect": [
+    "doc:5d1f8b5dea6c"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q31",
+   "q": "默认参数（R13 修正数字自洽）：队列上限 20",
+   "type": "long",
+   "expect": [
+    "doc:21bf9f19927d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q32",
+   "q": "**分片与游标**：`outbox/<epoch",
+   "type": "long",
+   "expect": [
+    "doc:7fc2fed6722e"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q33",
+   "q": "- `documents(id INTEGER",
+   "type": "long",
+   "expect": [
+    "doc:d1369ece4502"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q34",
+   "q": "保留既有 `text/created_at/im",
+   "type": "long",
+   "expect": [
+    "doc:0b9c5756fe5d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q35",
+   "q": "索引：P0 不建（当前 25 行，全表扫 <1m",
+   "type": "long",
+   "expect": [
+    "doc:94efd714835a"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q36",
+   "q": "~~~ rel(ts, now): 同一天 ->",
+   "type": "long",
+   "expect": [
+    "doc:b62f16194923"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q37",
+   "q": "- 三层硬限：**条数 ≤5**（修正现状 8",
+   "type": "long",
+   "expect": [
+    "doc:1be1669ac095"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q38",
+   "q": "| 层 | 内容 | 预算（字符） | 超限处理",
+   "type": "long",
+   "expect": [
+    "doc:f222e0819858"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q39",
+   "q": "~~~ 来源优先级（R13 修正：真实路径与字段",
+   "type": "long",
+   "expect": [
+    "doc:d6a24b720e99"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q40",
+   "q": "来源：`/api/prompt-fragment",
+   "type": "long",
+   "expect": [
+    "doc:674e903d3e19"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q41",
+   "q": "- **不得注入**：激素名与数值、PAD 三值",
+   "type": "long",
+   "expect": [
+    "doc:7fb5c2ae81e8"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q42",
+   "q": "| 设计状态 | 现网 callPhase |",
+   "type": "long",
+   "expect": [
+    "doc:05118435c78d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q43",
+   "q": "现状 [事实]：上行是 HTTP（录音整段 →",
+   "type": "long",
+   "expect": [
+    "doc:1059c22f3ee3"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q44",
+   "q": "> [推断] 下表除「封装+上传」按 100KB",
+   "type": "long",
+   "expect": [
+    "doc:a0e9a3470209"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q45",
+   "q": "| 环节 | p50 | 说明 | | ---",
+   "type": "long",
+   "expect": [
+    "doc:728c77112f59"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q46",
+   "q": "可选优化（P1，不改变 tier 目标）：首块",
+   "type": "long",
+   "expect": [
+    "doc:02765f417405"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q47",
+   "q": "**转写超时**（LiveKit transcr",
+   "type": "long",
+   "expect": [
+    "doc:d18bef5867cd"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q48",
+   "q": "门限与恢复（参数取自 LiveKit agent",
+   "type": "long",
+   "expect": [
+    "doc:47530b02fecc"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q49",
+   "q": "| 情形 | 规则 | | --- | ---",
+   "type": "long",
+   "expect": [
+    "doc:9203850939af"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q50",
+   "q": "[事实] DSH 的 user 消息结构是 `{",
+   "type": "long",
+   "expect": [
+    "doc:abec928b91b5"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q51",
+   "q": "- **为什么不写为用户发言**：[事实] DS",
+   "type": "long",
+   "expect": [
+    "doc:087f44fe3996"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q52",
+   "q": "- 白名单 = 模型 cdi3 的 `Param",
+   "type": "long",
+   "expect": [
+    "doc:78f4a1a5bcc4"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q53",
+   "q": "同层内按时间戳后写优先。冲突示例：`hold`",
+   "type": "long",
+   "expect": [
+    "doc:decee143942f"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q54",
+   "q": "- **与仓库现有 PRESETS 对齐**：`",
+   "type": "long",
+   "expect": [
+    "doc:17c44c9042be"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q55",
+   "q": "1. 先 `op=list` 拿真实参数与范围，",
+   "type": "long",
+   "expect": [
+    "doc:a31ef293b5e8"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q56",
+   "q": "关键点： 1. cue 不含正文，**正文只能由",
+   "type": "long",
+   "expect": [
+    "doc:ac69413fea57"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q57",
+   "q": "插件在加载时做一次性能力探测，结果写入内存 ca",
+   "type": "long",
+   "expect": [
+    "doc:ad61dbc1249c"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q58",
+   "q": "禁止： - 插件内任何直接调用 llm.stre",
+   "type": "long",
+   "expect": [
+    "doc:31a8af668fbd"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q59",
+   "q": "| 故障 | 表现 | 降级行为 | 用户可见",
+   "type": "long",
+   "expect": [
+    "doc:b6c450433a82"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q60",
+   "q": "| 数据 | 位置 | 保留 | 删除方式 |",
+   "type": "long",
+   "expect": [
+    "doc:1d29481806a0"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q61",
+   "q": "- data/audit/injections.",
+   "type": "long",
+   "expect": [
+    "doc:3daabdc1ede8"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q62",
+   "q": "说明：v2（design-optimal-arc",
+   "type": "long",
+   "expect": [
+    "doc:0b680159ebb7"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q63",
+   "q": "**四视角共识**： 1. 人格必须是**可声明",
+   "type": "long",
+   "expect": [
+    "doc:0d5b8874566a"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q64",
+   "q": "**本轮四问结论**： A. **看图**：DS",
+   "type": "long",
+   "expect": [
+    "doc:28f8915d2dd2"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q65",
+   "q": "--- | --- | --- | | 「瞬态",
+   "type": "long",
+   "expect": [
+    "doc:152d6dd8cf91"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q66",
+   "q": "| 发现 | 处置 | | --- | ---",
+   "type": "long",
+   "expect": [
+    "doc:8292c43418c2"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q67",
+   "q": "仍存的候选改进及处置： - 「向量召回今天就上」",
+   "type": "long",
+   "expect": [
+    "doc:824e67b55e1a"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q68",
+   "q": "| # | 改动 | 说明 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:707da10c3e4e"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q69",
+   "q": "**V21（居所状态）**：原路径不存在（fin",
+   "type": "long",
+   "expect": [
+    "doc:d69aa2d12c15"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q70",
+   "q": "**V23/V24（MiMo）**：TTS 侧修",
+   "type": "long",
+   "expect": [
+    "doc:f608ed2ab2ff"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q71",
+   "q": "| 层 | 状态 | 落点 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:7c2ede45ad07"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q72",
+   "q": "纯函数与防漂移：新增 `src/barge.js",
+   "type": "long",
+   "expect": [
+    "doc:299fe9f5c1a2"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q73",
+   "q": "1. `/cue` 的 body 解析写成 `J",
+   "type": "long",
+   "expect": [
+    "doc:b34cc3fcf984"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q74",
+   "q": "> **已被取代（2026-12-16）**：定",
+   "type": "long",
+   "expect": [
+    "doc:4615aaf758a0"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q75",
+   "q": "| # | 不变量 | 依据 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:08fe352bada2"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q76",
+   "q": "关键判断：**L1 与 L3 不共享状态机**。",
+   "type": "long",
+   "expect": [
+    "doc:dc8cde6bfa16"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q77",
+   "q": "| 方案 | 结论 | 原因 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:4980f33ff7ad"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q78",
+   "q": "- `[事实]` 现状：`src/memory.",
+   "type": "long",
+   "expect": [
+    "doc:db8b9d83a6c8"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q79",
+   "q": "- 召回**必带时间戳**；她的「昨天/今天」需",
+   "type": "long",
+   "expect": [
+    "doc:319658bb99f3"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q80",
+   "q": "```text idle ──开麦──▶ lis",
+   "type": "long",
+   "expect": [
+    "doc:3433cc66319c"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q81",
+   "q": "埋点必须可观测：`transcription_d",
+   "type": "long",
+   "expect": [
+    "doc:aa0bcc629774"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q82",
+   "q": "- 采音必须带 `echoCancellatio",
+   "type": "long",
+   "expect": [
+    "doc:07a63d4724c5"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q83",
+   "q": "[推断] 形象是**状态的投影**（她在听 /",
+   "type": "long",
+   "expect": [
+    "doc:8ad214eecb1c"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q84",
+   "q": "1. **触发**：时间/间隔、状态阈值（饿、很",
+   "type": "long",
+   "expect": [
+    "doc:1d620fbe02ec"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q85",
+   "q": "- **声明驱动**：UI 入口只注册在宿主公开",
+   "type": "long",
+   "expect": [
+    "doc:79d032077b83"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q86",
+   "q": "- 未绑定会话零注入、零推送、零工具可见。 -",
+   "type": "long",
+   "expect": [
+    "doc:e4365df6b86b"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q87",
+   "q": "-- | --- | --- | | [Open",
+   "type": "long",
+   "expect": [
+    "doc:e5d6f65d7eb2"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q88",
+   "q": "**跨项目结论（四组共识）**： 1. 人格与能",
+   "type": "long",
+   "expect": [
+    "doc:c49d9ad8fa0a"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q89",
+   "q": "--- | --- | --- | | 设计缺",
+   "type": "long",
+   "expect": [
+    "doc:2da75f949dcf"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q90",
+   "q": "1. 保持「常驻 DSH 插件」为唯一基座：会话",
+   "type": "long",
+   "expect": [
+    "doc:747752aae86b"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q91",
+   "q": "- 版本：v3 定稿（2026-12-17，经",
+   "type": "long",
+   "expect": [
+    "doc:4ed6bd1cb6fa"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q92",
+   "q": "**结论一：v2 的结构（人格只读分层 / 记忆",
+   "type": "long",
+   "expect": [
+    "doc:a77e14ead5f8"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q93",
+   "q": "**结论四：「打断」的行业共同盲区正是 Lysm",
+   "type": "long",
+   "expect": [
+    "doc:f5d3f4fbf17e"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q94",
+   "q": "| 层 | 位置 | 事实 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:bd7ac0e9fb3f"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q95",
+   "q": "| 项 | 插件面板（前端 A） | 视频通话页",
+   "type": "long",
+   "expect": [
+    "doc:cd57c3cecdd1"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q96",
+   "q": "| 组 | 视角 | 产出 | 项目数 | |",
+   "type": "long",
+   "expect": [
+    "doc:f4f009311971"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q97",
+   "q": "| 级别 | 含义 | 本文如何使用 | | -",
+   "type": "long",
+   "expect": [
+    "doc:b2bad17cdd9b"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q98",
+   "q": "：https://github.com/joon",
+   "type": "long",
+   "expect": [
+    "doc:e8aed5225448"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q99",
+   "q": "：https://github.com/guan",
+   "type": "long",
+   "expect": [
+    "doc:b455fdd1ed35"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q100",
+   "q": "：https://github.com/topo",
+   "type": "long",
+   "expect": [
+    "doc:c337097097ce"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q101",
+   "q": "：https://github.com/supe",
+   "type": "long",
+   "expect": [
+    "doc:8ce799cfd2a9"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q102",
+   "q": "> 本组全部**未做真机听感/延迟实测**，所有",
+   "type": "long",
+   "expect": [
+    "doc:99d7ee021d39"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q103",
+   "q": "：https://github.com/voco",
+   "type": "long",
+   "expect": [
+    "doc:528d520cdcd5"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q104",
+   "q": "：https://github.com/hexg",
+   "type": "long",
+   "expect": [
+    "doc:007cab986a84"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q105",
+   "q": "：https://github.com/mode",
+   "type": "long",
+   "expect": [
+    "doc:aa8d98acb91b"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q106",
+   "q": "：https://github.com/Astr",
+   "type": "long",
+   "expect": [
+    "doc:d40b96c84742"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q107",
+   "q": "**C1｜召回的关键分歧不是「权重给谁」，而是「",
+   "type": "long",
+   "expect": [
+    "doc:5b16c1d2072e"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q108",
+   "q": "**C4｜可审计的人格，最小结构是「值 + 证据",
+   "type": "long",
+   "expect": [
+    "doc:e0d097688616"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q109",
+   "q": "**C7｜barge-in 的行业共同盲区是「已",
+   "type": "long",
+   "expect": [
+    "doc:73d6bc5f66cc"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q110",
+   "q": "**C10｜25 个项目没有一个能给「一个身体、",
+   "type": "long",
+   "expect": [
+    "doc:bbc22ba299c4"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q111",
+   "q": "> 格式：问题（现状证据）→ 外部依据/第一性原",
+   "type": "long",
+   "expect": [
+    "doc:0af805d2c446"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q112",
+   "q": "- **问题**：B9——`resilience",
+   "type": "long",
+   "expect": [
+    "doc:e6a2d9ad5d2e"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q113",
+   "q": "- **问题**：B8——`make_backu",
+   "type": "long",
+   "expect": [
+    "doc:52e765cfef32"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q114",
+   "q": "- **问题**：夜间反思/复核没有失败清单，失",
+   "type": "long",
+   "expect": [
+    "doc:292f332c85fe"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q115",
+   "q": "| 候选 | 来源 | 不做的理由 | 触发条件",
+   "type": "long",
+   "expect": [
+    "doc:67fc658176cb"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q116",
+   "q": "| 事实 | 命令/位置 | 影响 | | --",
+   "type": "long",
+   "expect": [
+    "doc:adb7903bd8a7"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q117",
+   "q": "| --- | --- | --- | | A3",
+   "type": "long",
+   "expect": [
+    "doc:48b987a5b0e6"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q118",
+   "q": "> A4 原文：`docs/review/adv",
+   "type": "long",
+   "expect": [
+    "doc:e76adf3b05d1"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q119",
+   "q": "> A6 原文：`docs/review/adv",
+   "type": "long",
+   "expect": [
+    "doc:1e2949006e13"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q120",
+   "q": "A7 定向核对结果： - A6-01/A6-02",
+   "type": "long",
+   "expect": [
+    "doc:e3d27251d450"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q121",
+   "q": "1. **25 个 GitHub 仓库、四个视角",
+   "type": "long",
+   "expect": [
+    "doc:746c5a5b91b1"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q122",
+   "q": "| 文件 | 大小 | 项目数 | 关键未核实项",
+   "type": "long",
+   "expect": [
+    "doc:27c933124c64"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q123",
+   "q": "- 本文**不替代** `design-fina",
+   "type": "long",
+   "expect": [
+    "doc:773ed4f1094d"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q124",
+   "q": "### 1.1 一轮对话的完整流水线（`runt",
+   "type": "long",
+   "expect": [
+    "doc:df7540262b50"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q125",
+   "q": "### 1.2 七层提示词装配（核心，`_rep",
+   "type": "long",
+   "expect": [
+    "doc:6e86b99cfc34"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q126",
+   "q": "- **PAD 三轴 + 标签**：「愉悦 +0",
+   "type": "long",
+   "expect": [
+    "doc:96d17bfc06bd"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q127",
+   "q": "| 环节 | 行为 | 证据 | |---|--",
+   "type": "long",
+   "expect": [
+    "doc:ca2872b9579c"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q128",
+   "q": "| 能力 | 原实现 | 现行插件 | 结论 |",
+   "type": "long",
+   "expect": [
+    "doc:c42d256d8d6a"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q129",
+   "q": "``` DSH 原生会话（唯一对话） ├─ L1",
+   "type": "long",
+   "expect": [
+    "doc:e563b6c29541"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q130",
+   "q": "1. `src/bridge.js`：新增 `p",
+   "type": "long",
+   "expect": [
+    "doc:19ec42576e80"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q131",
+   "q": "风险与对策： - `agent/pre-step",
+   "type": "long",
+   "expect": [
+    "doc:8e6f0638e981"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q132",
+   "q": "| 层 | 内容 | 来源 | 插件是否迁移 |",
+   "type": "long",
+   "expect": [
+    "doc:0533c904c937"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q133",
+   "q": "| 范式点 | dsh-pua 做法 | 本插件",
+   "type": "long",
+   "expect": [
+    "doc:b91f33e683d1"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q134",
+   "q": "| 项 | 结果 | |---|---| | 单",
+   "type": "long",
+   "expect": [
+    "doc:1530d9fd31b4"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q135",
+   "q": "> 遗留可选清理：`~/.dsh/lysmor-",
+   "type": "long",
+   "expect": [
+    "doc:54e8c0130e07"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q136",
+   "q": "> 桌面端用户从来没输入过 token 也没有",
+   "type": "long",
+   "expect": [
+    "doc:161088d3887e"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q137",
+   "q": "另加只读探活路由 `GET /__lysmor-",
+   "type": "long",
+   "expect": [
+    "doc:920cf55c1ef3"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q138",
+   "q": "| # | 判据 | 命令/操作 | 实测结果",
+   "type": "long",
+   "expect": [
+    "doc:61a2050dd64c"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q139",
+   "q": "| 层 | 现状 | 证据 | |---|---",
+   "type": "long",
+   "expect": [
+    "doc:5e697bb2fa6f"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q140",
+   "q": "| 方案 | 做法 | 代价 | 风险 | |-",
+   "type": "long",
+   "expect": [
+    "doc:0ab68e3027f3"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q141",
+   "q": "1. **插件代码面已经相当完整**：7 条 w",
+   "type": "long",
+   "expect": [
+    "doc:b7ab4c0262db"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q142",
+   "q": "页签定义：`dsh-plugin/lysmor-",
+   "type": "long",
+   "expect": [
+    "doc:d519b8f0c43d"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q143",
+   "q": "### 2.3 记忆 Memory（client",
+   "type": "long",
+   "expect": [
+    "doc:31e3b7c16d62"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q144",
+   "q": "### 2.6 配置 Config（client",
+   "type": "long",
+   "expect": [
+    "doc:0d7149bef41b"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q145",
+   "q": "| 鱼脑端点 | 定义位置 | 实测（8791）",
+   "type": "long",
+   "expect": [
+    "doc:a06243882676"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q146",
+   "q": "**G-02｜五个面板「只探端口、不嵌入」，富交",
+   "type": "long",
+   "expect": [
+    "doc:7d7a09a13109"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q147",
+   "q": "**G-05｜`mood_state.json`",
+   "type": "long",
+   "expect": [
+    "doc:72e2656d5838"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q148",
+   "q": "**G-08｜brainviz 的六个记忆 AP",
+   "type": "long",
+   "expect": [
+    "doc:5c49a2ec0cc7"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q149",
+   "q": "**G-11｜画廊无大图/详情/分组，`/art",
+   "type": "long",
+   "expect": [
+    "doc:adf31f826865"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q150",
+   "q": "**G-14｜六页签全只读：页签内不能发消息、不",
+   "type": "long",
+   "expect": [
+    "doc:7d3e76c00c91"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q151",
+   "q": "**G-17｜记忆纠正 / 提醒等 `/api/",
+   "type": "long",
+   "expect": [
+    "doc:d9abc0744a08"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q152",
+   "q": "**G-20｜配置页签无连通性自检/无模型能力提",
+   "type": "long",
+   "expect": [
+    "doc:e5aed6a66ecd"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q153",
+   "q": "**G-23｜两套并行实现（宿主 fetch 路",
+   "type": "long",
+   "expect": [
+    "doc:a4a9ff0d2396"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q154",
+   "q": "**G-26｜六页签渲染未做浏览器级验证** -",
+   "type": "long",
+   "expect": [
+    "doc:2898ca2c4b1e"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q155",
+   "q": "```bash # 1) 靶机确认：谁在跑插件",
+   "type": "long",
+   "expect": [
+    "doc:f1276512d751"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q156",
+   "q": "# 4) 鱼脑 curl -s http://1",
+   "type": "long",
+   "expect": [
+    "doc:d3cdb367e652"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q157",
+   "q": "> 本文只做设计，不改代码。阶段3 起按第 5",
+   "type": "long",
+   "expect": [
+    "doc:09523c4ebc31"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q158",
+   "q": "1. **产品自己这么说**：`dsh-clie",
+   "type": "long",
+   "expect": [
+    "doc:76b37a81ef8e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q159",
+   "q": "两阶段都用 `definition.id` 作为",
+   "type": "long",
+   "expect": [
+    "doc:b5ea5c0a8a62"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q160",
+   "q": "排序规则（`README.md:88`）：`pr",
+   "type": "long",
+   "expect": [
+    "doc:a701ec8c4a5e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q161",
+   "q": "```ts { sidebar: { expan",
+   "type": "long",
+   "expect": [
+    "doc:cd84b38da6e2"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q162",
+   "q": "**默认页规则**（`contract/seed",
+   "type": "long",
+   "expect": [
+    "doc:0aa112e09780"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q163",
+   "q": "```js // dsh-plugin/lysm",
+   "type": "long",
+   "expect": [
+    "doc:d4e17f82cb59"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q164",
+   "q": "function makeTabBody(key",
+   "type": "long",
+   "expect": [
+    "doc:80d71e52728b"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q165",
+   "q": "// 5) 挂进现有 apply（client.",
+   "type": "long",
+   "expect": [
+    "doc:6f2c2fb9c484"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q166",
+   "q": "| 限制 | 原文要点 | 对六页签的影响 |",
+   "type": "long",
+   "expect": [
+    "doc:1f2edfe4a323"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q167",
+   "q": "| 检查项 | 结果 | | --- | ---",
+   "type": "long",
+   "expect": [
+    "doc:2835fc0ed44a"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q168",
+   "q": "| 页签 | 主源（端点） | 备源（文件） |",
+   "type": "long",
+   "expect": [
+    "doc:09a5bd8f6cfa"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q169",
+   "q": "1. 按 1.6 骨架注册 **1 个** `l",
+   "type": "long",
+   "expect": [
+    "doc:2ba264a854e7"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q170",
+   "q": "**宿主契约** - `@deepseek-ai",
+   "type": "long",
+   "expect": [
+    "doc:f45beb6b6b92"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q171",
+   "q": "**待复核（本阶段未取证，阶段3 补）** -",
+   "type": "long",
+   "expect": [
+    "doc:5eb736d1ab1f"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q172",
+   "q": "**有写入者的 17 个**：activity,",
+   "type": "long",
+   "expect": [
+    "doc:5beaf899caf6"
+   ],
+   "source": "docs/f11-field-audit-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q173",
+   "q": "| 选项 | 含义 | 代价 | 建议适用 |",
+   "type": "long",
+   "expect": [
+    "doc:5bd17bdcf65a"
+   ],
+   "source": "docs/f11-field-audit-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q174",
+   "q": "全仓断裂不是零散 bug，而是**v0.6.0",
+   "type": "long",
+   "expect": [
+    "doc:7e8729d2108a"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q175",
+   "q": "1. **读时积分，不靠后台 tick 兜底**",
+   "type": "long",
+   "expect": [
+    "doc:1bfd8cad000d"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q176",
+   "q": "| # | 问题 | 修法 | 验证 | |--",
+   "type": "long",
+   "expect": [
+    "doc:2d0853dfe4f7"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q177",
+   "q": "她产出的 `img`/`voice`/`art`",
+   "type": "long",
+   "expect": [
+    "doc:08bfae456449"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q178",
+   "q": "情绪与主动性**只在鱼脑算**，插件只读结果（注",
+   "type": "long",
+   "expect": [
+    "doc:47fb82bc4218"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q179",
+   "q": "`node build.mjs` 构建通过；`n",
+   "type": "long",
+   "expect": [
+    "doc:495b9970c92c"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q180",
+   "q": "| # | 事实 | 为什么还没修 | |---",
+   "type": "long",
+   "expect": [
+    "doc:b9cea5afc1b3"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q181",
+   "q": "``` 鱼脑 / 视频 / 视觉 / 旧 web",
+   "type": "long",
+   "expect": [
+    "doc:a313508201e0"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q182",
+   "q": "| 判据 | 命令/方式 | 结果 | |---",
+   "type": "long",
+   "expect": [
+    "doc:7079690610f8"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q183",
+   "q": "| 判据 | 结果 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:66b46dcc633a"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q184",
+   "q": "- 未 kill 8791（鱼脑）与 51049",
+   "type": "long",
+   "expect": [
+    "doc:67c09a844324"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q185",
+   "q": "结论：只有 `/api/runtime` 在定义",
+   "type": "long",
+   "expect": [
+    "doc:9d807c612633"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q186",
+   "q": "真实路由表验证（不是只看文本：用 `aiohtt",
+   "type": "long",
+   "expect": [
+    "doc:2da640383743"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q187",
+   "q": "1. **`/lvb/{name}`（审计提到、",
+   "type": "long",
+   "expect": [
+    "doc:a969d6875931"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q188",
+   "q": "```text tests/test_initi",
+   "type": "long",
+   "expect": [
+    "doc:7dbd5b4a5a05"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q189",
+   "q": "```text # 改后用例的实际取值（探针，非",
+   "type": "long",
+   "expect": [
+    "doc:53ae142dc827"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q190",
+   "q": "- 跑：`Ran 6 tests ... OK`",
+   "type": "long",
+   "expect": [
+    "doc:476936684f64"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q191",
+   "q": "**变异 A（引擎字段改名，验证 D-23 的盲",
+   "type": "long",
+   "expect": [
+    "doc:bcdbc6d5c22b"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q192",
+   "q": "**变异 B（拆掉 D-16 同意门）**：把",
+   "type": "long",
+   "expect": [
+    "doc:a5ba78d73438"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q193",
+   "q": "$ grep -n 'intent_kind_r",
+   "type": "long",
+   "expect": [
+    "doc:c469a05ccef1"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q194",
+   "q": "输出里的中文是 GBK 控制台乱码（如 `状态文",
+   "type": "long",
+   "expect": [
+    "doc:3a17c9c3251b"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q195",
+   "q": "本项目**不含任何账号或密钥**。部署时由**你",
+   "type": "long",
+   "expect": [
+    "doc:7cb3a19eee3b"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q196",
+   "q": "1. 先配 **DeepSeek API Key",
+   "type": "long",
+   "expect": [
+    "doc:3ab4584e2f00"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q197",
+   "q": "| 接口 | 用途 | 获取方式 | 授权/计费",
+   "type": "long",
+   "expect": [
+    "doc:f31f3d17a998"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q198",
+   "q": "| 东西 | 说明 | 怎么准备 | |---|",
+   "type": "long",
+   "expect": [
+    "doc:c13501eaec9a"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q199",
+   "q": "> 口径：只写有证据的。已修的（04:00 链",
+   "type": "long",
+   "expect": [
+    "doc:43b6a2f7da6a"
+   ],
+   "source": "docs/open-items-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q200",
+   "q": "| 项 | 证据 | | --- | --- |",
+   "type": "long",
+   "expect": [
+    "doc:1d7608b62c7c"
+   ],
+   "source": "docs/open-items-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q201",
+   "q": "| 维度 | 结论 | | --- | ---",
+   "type": "long",
+   "expect": [
+    "doc:650152580421"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q202",
+   "q": "- 本轮所有「已修」结论，均由**独立子代理**",
+   "type": "long",
+   "expect": [
+    "doc:bdb077df8608"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q203",
+   "q": "- **D-04**：push 生产者只剩 `_",
+   "type": "long",
+   "expect": [
+    "doc:ec2366537db0"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q204",
+   "q": "life_tick_closure.py`（14",
+   "type": "long",
+   "expect": [
+    "doc:3bbc5c03328a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q205",
+   "q": "1. 观察 **第一条真实主动消息**：现役状态",
+   "type": "long",
+   "expect": [
+    "doc:355836d7ae07"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q206",
+   "q": "| 项 | 内容 | 验证 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:0d5cdad4d7b0"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q207",
+   "q": "结论：整条链（engine → policy →",
+   "type": "long",
+   "expect": [
+    "doc:ced58fad6719"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q208",
+   "q": "**问题**：`纠正 关键词 => 正确内容`",
+   "type": "long",
+   "expect": [
+    "doc:1593dbe523f1"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q209",
+   "q": "**验证**： - 真实库（只读）：`--fin",
+   "type": "long",
+   "expect": [
+    "doc:68af355da6ce"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q210",
+   "q": "| 层 | 证据 | 结论 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:2a1b588a0fda"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q211",
+   "q": "独立验证者 `verify-batch3` 报告",
+   "type": "long",
+   "expect": [
+    "doc:683fc74cfa2b"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q212",
+   "q": "- **D-07** 视频活动上下文（`vide",
+   "type": "long",
+   "expect": [
+    "doc:b5497beeaf07"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q213",
+   "q": "- 她的聊天中断约 9 分钟（08:43:31",
+   "type": "long",
+   "expect": [
+    "doc:e39674bc272b"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q214",
+   "q": "## 13. 第八批：视频上下文 / 外部端点同",
+   "type": "long",
+   "expect": [
+    "doc:ad3fe071b74c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q215",
+   "q": "- | --- | --- | | **D-14",
+   "type": "long",
+   "expect": [
+    "doc:2f98fd60eefd"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q216",
+   "q": "- `half_life` 公式是对的：`bas",
+   "type": "long",
+   "expect": [
+    "doc:3af0ef73828a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q217",
+   "q": "- 反刍的**增长项**研究没给，我加了最保守的",
+   "type": "long",
+   "expect": [
+    "doc:d71af0abe230"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q218",
+   "q": "| 现象 | 期望（研究） | 现在 | | -",
+   "type": "long",
+   "expect": [
+    "doc:a87ec5572276"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q219",
+   "q": "--- | --- | | **F-08**",
+   "type": "long",
+   "expect": [
+    "doc:8755117f9c39"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q220",
+   "q": "verify-batch5 结论：**5 VER",
+   "type": "long",
+   "expect": [
+    "doc:28cb2be58951"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q221",
+   "q": "## 20. 第十五批：D-19 未用接口 /",
+   "type": "long",
+   "expect": [
+    "doc:8ba78890450d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q222",
+   "q": "变异负控（隔离副本，live 树未动）： - A",
+   "type": "long",
+   "expect": [
+    "doc:96be75844d3c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q223",
+   "q": "verify-batch6 报告：docs/ve",
+   "type": "long",
+   "expect": [
+    "doc:1eaf1d738fe8"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q224",
+   "q": "## 22. 第十七批：F-16 被忽略不再受伤",
+   "type": "long",
+   "expect": [
+    "doc:bfd5fc45f185"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q225",
+   "q": "| --- | --- | --- | | 静默",
+   "type": "long",
+   "expect": [
+    "doc:6c833c1b7924"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q226",
+   "q": "- 新测试 `tests/test_play_p",
+   "type": "long",
+   "expect": [
+    "doc:6eaf3f15a7e4"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q227",
+   "q": "-- | --- | --- | | **F-1",
+   "type": "long",
+   "expect": [
+    "doc:99014b896470"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q228",
+   "q": "- 审计说「`test_initiative_p",
+   "type": "long",
+   "expect": [
+    "doc:ee3c517d6f95"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q229",
+   "q": "> 没被回，她该把这件事解释成「他忙」，并**用",
+   "type": "long",
+   "expect": [
+    "doc:87ca7f121444"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q230",
+   "q": "1. `_outcome_expire()`：t",
+   "type": "long",
+   "expect": [
+    "doc:4b19f9295f14"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q231",
+   "q": "→ 结论：PPR/links 是「从未建成、也没",
+   "type": "long",
+   "expect": [
+    "doc:82265117dd7d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q232",
+   "q": "--- | --- | --- | | 主动消",
+   "type": "long",
+   "expect": [
+    "doc:7f7ccebfa629"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q233",
+   "q": "接下来：睡 5 小时左右（+0.115/h）到",
+   "type": "long",
+   "expect": [
+    "doc:ceca3cad0259"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q234",
+   "q": "## 24. 第十九批：F-13 内容闸门补齐（",
+   "type": "long",
+   "expect": [
+    "doc:558b837408aa"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q235",
+   "q": "锚点硬要求如果 **5** 次连续因 `no_a",
+   "type": "long",
+   "expect": [
+    "doc:4d14837dd01c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q236",
+   "q": "在 | | --- | --- | | 两个字段",
+   "type": "long",
+   "expect": [
+    "doc:480175e810df"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q237",
+   "q": "- 新增 2 条测试：`test_missing",
+   "type": "long",
+   "expect": [
+    "doc:5ebe23ad4176"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q238",
+   "q": "- 现役 `GET :8005/api/stat",
+   "type": "long",
+   "expect": [
+    "doc:4eeb1cec378a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q239",
+   "q": "| 类型 | 匹配词 | Δ | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:8b299273c780"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q240",
+   "q": "**诚实边界**：这是规则评价器（关键词），不是",
+   "type": "long",
+   "expect": [
+    "doc:66907d9b960d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q241",
+   "q": "- 测试：`test_question_abou",
+   "type": "long",
+   "expect": [
+    "doc:996c2cc7c07a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q242",
+   "q": "## 25. 第二十批：verify-batch",
+   "type": "long",
+   "expect": [
+    "doc:8fe5d8409998"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q243",
+   "q": "| 项 | 蓝军判定 | 我的处理 | | --",
+   "type": "long",
+   "expect": [
+    "doc:6f6f2d4c9745"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q244",
+   "q": "1. `initiative_bridge.py",
+   "type": "long",
+   "expect": [
+    "doc:68f47751c593"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q245",
+   "q": "工具：`code/tools/scan_stat",
+   "type": "long",
+   "expect": [
+    "doc:df122ec34c5a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q246",
+   "q": "- **A 补生产者**：只建议给能诚实建模的少",
+   "type": "long",
+   "expect": [
+    "doc:131f57e87dff"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q247",
+   "q": "| 项 | 之前（第一版） | 现在 | | -",
+   "type": "long",
+   "expect": [
+    "doc:d107ec5b9d61"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q248",
+   "q": "**教训（写下来）**：Python 允许同名函",
+   "type": "long",
+   "expect": [
+    "doc:26f9a8190884"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q249",
+   "q": "## 29. 第二十四批：检查器自己的断链（「扫",
+   "type": "long",
+   "expect": [
+    "doc:92d6cbe9a0c9"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q250",
+   "q": "| 文件 | 问题 | 后果 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:8540b520ec29"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q251",
+   "q": "1. 扫描仓库必须 ≥5 个脚本且返回 0（防「",
+   "type": "long",
+   "expect": [
+    "doc:71de68f9ddc4"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q252",
+   "q": "附带发现：`persona_daily.py`",
+   "type": "long",
+   "expect": [
+    "doc:deaa5984bb86"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q253",
+   "q": "**现役状态**：`maintenance.js",
+   "type": "long",
+   "expect": [
+    "doc:f6316b51a6f8"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q254",
+   "q": "- `maintenance.json`：`la",
+   "type": "long",
+   "expect": [
+    "doc:2a29464d916d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q255",
+   "q": "**目的（人话）**：人在难过时更容易想起难过的",
+   "type": "long",
+   "expect": [
+    "doc:1abc7afc8dc6"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q256",
+   "q": "``` 我：<system-reminder>",
+   "type": "long",
+   "expect": [
+    "doc:50f6e3e26f32"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q257",
+   "q": "``` ❌ 通道 food 0 条 ｜ 当前 h",
+   "type": "long",
+   "expect": [
+    "doc:f3f0057e6658"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q258",
+   "q": "测试：`tests/test_mood_damp",
+   "type": "long",
+   "expect": [
+    "doc:73243f3d133a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q259",
+   "q": "| 内容 | | --- | --- | | 风",
+   "type": "long",
+   "expect": [
+    "doc:8b0635067d44"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q260",
+   "q": "| 现象 | `test_life_tick_c",
+   "type": "long",
+   "expect": [
+    "doc:a03371a560c1"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q261",
+   "q": "``` consume_all dsh: {'o",
+   "type": "long",
+   "expect": [
+    "doc:7d57cd270239"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q262",
+   "q": "机械替换把 `json.load(open(ar",
+   "type": "long",
+   "expect": [
+    "doc:1b9f1dfe4f0c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q263",
+   "q": "**教训（第三次同类）**：字符串级替换在「带前",
+   "type": "long",
+   "expect": [
+    "doc:e1ad99e66c2a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q264",
+   "q": "实 | | --- | --- | | 污染源",
+   "type": "long",
+   "expect": [
+    "doc:b21ef2309fd6"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q265",
+   "q": "**教训（最贵的一次）**：单元测试写真实数据目",
+   "type": "long",
+   "expect": [
+    "doc:5f06e2700e46"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q266",
+   "q": "修守卫测试时踩到：`after.get('thi",
+   "type": "long",
+   "expect": [
+    "doc:a82e31365628"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q267",
+   "q": "``` irritability 900s /",
+   "type": "long",
+   "expect": [
+    "doc:62bd65a6a652"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q268",
+   "q": "``` 12:32:56 adrenaline",
+   "type": "long",
+   "expect": [
+    "doc:e2423e8d34f4"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q269",
+   "q": "法 | | --- | --- | | `Sle",
+   "type": "long",
+   "expect": [
+    "doc:2c8f40c35dc7"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q270",
+   "q": "一次预演把三条链（醒来状态机 / F-11 字段",
+   "type": "long",
+   "expect": [
+    "doc:cba33a49a367"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q271",
+   "q": "| 泄漏 | 根因 | 修法 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:bf2630938b5c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q272",
+   "q": "``` 44a48f9cb1a5 data/li",
+   "type": "long",
+   "expect": [
+    "doc:e5238f5d6fc8"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q273",
+   "q": "实 | | --- | --- | | 生产者",
+   "type": "long",
+   "expect": [
+    "doc:2e90ee55ee43"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q274",
+   "q": "``` tests run: 268 | tes",
+   "type": "long",
+   "expect": [
+    "doc:f5ed42d80495"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q275",
+   "q": "| 建议 | 修法 | 证据 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:931eed66c029"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q276",
+   "q": "| 结果 | | --- | --- | | 反",
+   "type": "long",
+   "expect": [
+    "doc:fcf583930f0b"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q277",
+   "q": "**所以「通过 DSH Web 验证所有功能」这",
+   "type": "long",
+   "expect": [
+    "doc:b1f4927c95c3"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q278",
+   "q": "3 项全 **VERIFIED**（反刍接线位置",
+   "type": "long",
+   "expect": [
+    "doc:2500be91ee12"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q279",
+   "q": "51049（桌面壳的 Web 端口）对我永远 4",
+   "type": "long",
+   "expect": [
+    "doc:74bea53a329d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q280",
+   "q": "→ 结论：**HTTP + cookie 这条通",
+   "type": "long",
+   "expect": [
+    "doc:4e2b1a35551e"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q281",
+   "q": "- 「所有功能」在 **DSH Web 的真实",
+   "type": "long",
+   "expect": [
+    "doc:77c935dcc64c"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q282",
+   "q": "## 38. 第三十三批：DSH Web 全功能",
+   "type": "long",
+   "expect": [
+    "doc:6fe16632614b"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q283",
+   "q": "```text GET /api/she 由 H",
+   "type": "long",
+   "expect": [
+    "doc:c93a53ac3a32"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q284",
+   "q": "```json { \"emotion_level",
+   "type": "long",
+   "expect": [
+    "doc:096289f4af7a"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q285",
+   "q": "1. 在自己的状态聚合层生成上表字段； 2. 把",
+   "type": "long",
+   "expect": [
+    "doc:5971323ddb38"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q286",
+   "q": "`open_entry.py` 会按 `conf",
+   "type": "long",
+   "expect": [
+    "doc:825d15883c77"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q287",
+   "q": "| # | 发现 | 证据 | 对小满的含义 |",
+   "type": "long",
+   "expect": [
+    "doc:ca7d37d739eb"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q288",
+   "q": "但真人也有「开关」时刻：被吓到就是恐惧，被冒犯就",
+   "type": "long",
+   "expect": [
+    "doc:fb7f8111a00b"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q289",
+   "q": "**所以算法该怎么设计（裁决）。** 真人更像「",
+   "type": "long",
+   "expect": [
+    "doc:fcb74933b66b"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q290",
+   "q": "**真人会怎样。** Gross 的过程模型说情",
+   "type": "long",
+   "expect": [
+    "doc:e988ab28c9f1"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q291",
+   "q": "**真人会怎样。** 安全型的人分开后能自己待着",
+   "type": "long",
+   "expect": [
+    "doc:2b838edc6200"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q292",
+   "q": "**有实证，但作用方式是「阈值型放大」，不是「独",
+   "type": "long",
+   "expect": [
+    "doc:c431461938c9"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q293",
+   "q": "**温暖的条件（三者同时成立）。** ①**有由",
+   "type": "long",
+   "expect": [
+    "doc:1f9c82d27f3b"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q294",
+   "q": "**真人视角。** 朋友一天发三条有内容的消息，",
+   "type": "long",
+   "expect": [
+    "doc:111dcc88af93"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q295",
+   "q": "**「已读不回」之后该不该追问：不要。** 没有",
+   "type": "long",
+   "expect": [
+    "doc:43d8eed38a07"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q296",
+   "q": "翻译成消息：**「举着关心的牌子」= 你最近是不",
+   "type": "long",
+   "expect": [
+    "doc:92f6ad586790"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q297",
+   "q": "**最硬的一份证据：HBS 的「AI 伴侣的情绪",
+   "type": "long",
+   "expect": [
+    "doc:264e45316532"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q298",
+   "q": "**第三条线：过度拟人化的风险不是「太像人」，是",
+   "type": "long",
+   "expect": [
+    "doc:0085f09c54e1"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q299",
+   "q": "现码已有三块相关实现，参数建议直接落在它们上：`",
+   "type": "long",
+   "expect": [
+    "doc:6bc630bd58e1"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q300",
+   "q": "主状态就是 PAD 三个数：**P（愉悦，−1.",
+   "type": "long",
+   "expect": [
+    "doc:f791029b9f69"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q301",
+   "q": "用当前 `life_state.json` 的示",
+   "type": "long",
+   "expect": [
+    "doc:a788b244380d"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q302",
+   "q": "合成式（建议初值）： - `ΔP = 0.55",
+   "type": "long",
+   "expect": [
+    "doc:ffb94fc49846"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q303",
+   "q": "有效半衰期： - `t½_eff = t½_ba",
+   "type": "long",
+   "expect": [
+    "doc:6f8244dbda58"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q304",
+   "q": "- **所有推进 = 用 `now − last",
+   "type": "long",
+   "expect": [
+    "doc:547bfd14d4b2"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q305",
+   "q": "| 变量 | 清醒时 / 小时 | 睡眠时 /",
+   "type": "long",
+   "expect": [
+    "doc:d5cc7918054d"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q306",
+   "q": "| 变量 | 健康 | 危险 | 人话 | |",
+   "type": "long",
+   "expect": [
+    "doc:042bfcb30d2d"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q307",
+   "q": "1. **可算**：本次读时能算出状态（不是「文",
+   "type": "long",
+   "expect": [
+    "doc:da25df5f1a9e"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q308",
+   "q": "**生成时的话术模板（正向）｜** 「你上次说",
+   "type": "long",
+   "expect": [
+    "doc:8f7490e8a0d1"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q309",
+   "q": "| 指标 | 健康 | 危险 | 人话 | |",
+   "type": "long",
+   "expect": [
+    "doc:47f2c9271ae2"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q310",
+   "q": "**依恋 / 支持** - Bartholome",
+   "type": "long",
+   "expect": [
+    "doc:5bd5287ed375"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q311",
+   "q": "> 目的：为 P0 四项决定（打断、主动性、记忆",
+   "type": "long",
+   "expect": [
+    "doc:71d4c589d09a"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q312",
+   "q": "**结论**： - 一致：打断时「停播 + 丢队",
+   "type": "long",
+   "expect": [
+    "doc:59611f8f8d6b"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q313",
+   "q": "**结论**： - 一致：「到点把一段话交给同一",
+   "type": "long",
+   "expect": [
+    "doc:90ea519f5da8"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q314",
+   "q": "**结论**： - 一致：存储绝对时间、渲染才相",
+   "type": "long",
+   "expect": [
+    "doc:8eeb256244cc"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q315",
+   "q": "**结论**： - 未找到同类「枚举 + 源码扫",
+   "type": "long",
+   "expect": [
+    "doc:b2bf710d3233"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q316",
+   "q": "照 `docs/model-requiremen",
+   "type": "long",
+   "expect": [
+    "doc:1eade3564803"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q317",
+   "q": "**方式 A（推荐，可视化）**：双击项目根目录",
+   "type": "long",
+   "expect": [
+    "doc:187772e4c5ac"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q318",
+   "q": "以后每天只要**双击根目录的 `打开入口.cmd",
+   "type": "long",
+   "expect": [
+    "doc:89dfe36e1ac2"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q319",
+   "q": "1. `config.json`、`gate_t",
+   "type": "long",
+   "expect": [
+    "doc:93243fabd590"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q320",
+   "q": "```text 1. 一个 state 字段只能",
+   "type": "long",
+   "expect": [
+    "doc:3fd87e040060"
+   ],
+   "source": "docs/state-ownership.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q321",
+   "q": "> 本文是**界面结构设计**（布局、功能、交互",
+   "type": "long",
+   "expect": [
+    "doc:ad8111d30cae"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q322",
+   "q": "### 2. 视频通话页 - 布局：左角色画面（",
+   "type": "long",
+   "expect": [
+    "doc:7c3df62f3bd9"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q323",
+   "q": "### 5. 房间（大平层） - 布局：3D 房",
+   "type": "long",
+   "expect": [
+    "doc:d68a246be426"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q324",
+   "q": "- 主色板：深海蓝底 + 暖色点缀；避免纯黑纯白",
+   "type": "long",
+   "expect": [
+    "doc:91e3ae268970"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q325",
+   "q": "### 1.1 编译与规模 - `py -3 -",
+   "type": "long",
+   "expect": [
+    "doc:d84df8aeea33"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q326",
+   "q": "### 1.4 函数体是否被误删（HEAD →",
+   "type": "long",
+   "expect": [
+    "doc:2b5def889391"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q327",
+   "q": "### 2.2 四类输入实测（默认 state，",
+   "type": "long",
+   "expect": [
+    "doc:09aa5bcd2512"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q328",
+   "q": "ts.test_route_wiring -v`",
+   "type": "long",
+   "expect": [
+    "doc:0c5cd796f51b"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q329",
+   "q": "### 4.3 三个现役接口 + 8005 st",
+   "type": "long",
+   "expect": [
+    "doc:b8f7d628f9e9"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q330",
+   "q": "### 4.5 现役 asleep / ener",
+   "type": "long",
+   "expect": [
+    "doc:f8a2b2673956"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q331",
+   "q": "| # | 复核项 | 判定 | 依据 | |",
+   "type": "long",
+   "expect": [
+    "doc:bce89cc47455"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q332",
+   "q": "-3 code/tools/check_scr",
+   "type": "long",
+   "expect": [
+    "doc:b46fcd4f935a"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q333",
+   "q": "| 样本 | 期望 | 实测 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:765fc9fc9b09"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q334",
+   "q": "`services.ps1` 是 LF-only",
+   "type": "long",
+   "expect": [
+    "doc:c88142a863e2"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q335",
+   "q": "结论：**5 个是真实缺陷**（HEAD 里全",
+   "type": "long",
+   "expect": [
+    "doc:b66e95fe0e43"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q336",
+   "q": "| --- | --- | --- | | 节",
+   "type": "long",
+   "expect": [
+    "doc:e35f84e531d6"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q337",
+   "q": "ate/maintenance.json`（11",
+   "type": "long",
+   "expect": [
+    "doc:6c811503e163"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q338",
+   "q": "备份物：`data/livingmemory/b",
+   "type": "long",
+   "expect": [
+    "doc:42153e775641"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q339",
+   "q": "判断：**备份确实由常驻进程的维护循环触发**，",
+   "type": "long",
+   "expect": [
+    "doc:89fcec573303"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q340",
+   "q": "**(c) 关于「8791 在跑旧代码」。**",
+   "type": "long",
+   "expect": [
+    "doc:1d16936d4f1c"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q341",
+   "q": "`node build.mjs` 未重写未变化的",
+   "type": "long",
+   "expect": [
+    "doc:0fe898527b9d"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q342",
+   "q": "1. **P1**：查清 11:30:07→11",
+   "type": "long",
+   "expect": [
+    "doc:83fc41284db2"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q343",
+   "q": "| --- | --- | | 1 | 反刍防",
+   "type": "long",
+   "expect": [
+    "doc:d0282031edd6"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q344",
+   "q": "我自己构造的探针（临时 DATA_DIR，不动活",
+   "type": "long",
+   "expect": [
+    "doc:85d56492033c"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q345",
+   "q": "⇒ **触发条件没变**（`cur_v <= -",
+   "type": "long",
+   "expect": [
+    "doc:8ced0b89b29a"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q346",
+   "q": "nittest tests.test_mood_",
+   "type": "long",
+   "expect": [
+    "doc:798a9d8a8285"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q347",
+   "q": "果 | | --- | --- | | `doc",
+   "type": "long",
+   "expect": [
+    "doc:29512a93d8d9"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q348",
+   "q": "-m unittest tests.test_h",
+   "type": "long",
+   "expect": [
+    "doc:8cf476c40e4b"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q349",
+   "q": "- 全仓 `grep -rn mood_reca",
+   "type": "long",
+   "expect": [
+    "doc:955cc80fbcea"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q350",
+   "q": "两级 `dirname` 只到 `code\\`，",
+   "type": "long",
+   "expect": [
+    "doc:16a0e9b27652"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q351",
+   "q": "⇒ 死依赖从 `mood_recall` 换成了",
+   "type": "long",
+   "expect": [
+    "doc:f0381625d815"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q352",
+   "q": "阈值我按源码核了（`initiative_eng",
+   "type": "long",
+   "expect": [
+    "doc:dc97c1f51ce5"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q353",
+   "q": "er -s tests` | **Ran 248",
+   "type": "long",
+   "expect": [
+    "doc:e0ebadb4b879"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q354",
+   "q": "&& node --test tests/` *",
+   "type": "long",
+   "expect": [
+    "doc:e72b1ec188e5"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q355",
+   "q": "- 复核人：verify-batch13（独立蓝",
+   "type": "long",
+   "expect": [
+    "doc:59d00e191cbf"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q356",
+   "q": "探针文件：`%TEMP%/verify_b13_",
+   "type": "long",
+   "expect": [
+    "doc:de04dad1e31a"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q357",
+   "q": "- `grep -c 'system-remin",
+   "type": "long",
+   "expect": [
+    "doc:0075ffe59f05"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q358",
+   "q": "``` $ py -3 -X utf8 -W e",
+   "type": "long",
+   "expect": [
+    "doc:5b502739664c"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q359",
+   "q": "**代码层：显式关闭是合理的，不算过度担心；但「",
+   "type": "long",
+   "expect": [
+    "doc:90c9ad37e274"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q360",
+   "q": "- 同时触发了 `ResourceWarning",
+   "type": "long",
+   "expect": [
+    "doc:03d68e9e5b6d"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q361",
+   "q": "tests — OK**（exit 0；bat",
+   "type": "long",
+   "expect": [
+    "doc:3b0e15c689cb"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q362",
+   "q": "`docs/verify-g-batch13-",
+   "type": "long",
+   "expect": [
+    "doc:70ae55fefbfa"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q363",
+   "q": "- 复核人：verify-batch14（独立蓝",
+   "type": "long",
+   "expect": [
+    "doc:93ca39b9e4d9"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q364",
+   "q": "`runtime` + `code` 里**只剩",
+   "type": "long",
+   "expect": [
+    "doc:0c86b8012d70"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q365",
+   "q": "→ `read_json` 缺文件**照样抛 F",
+   "type": "long",
+   "expect": [
+    "doc:e2d7568dd5e5"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q366",
+   "q": "逐条比对 17 处替换的旧参数：16 处原本是",
+   "type": "long",
+   "expect": [
+    "doc:af10696ae4e2"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q367",
+   "q": "### 1.5 ❌ P1 缺陷：`code/vi",
+   "type": "long",
+   "expect": [
+    "doc:13a17f88ba8e"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q368",
+   "q": "``` has global _read_jso",
+   "type": "long",
+   "expect": [
+    "doc:e459a5ea6d85"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q369",
+   "q": "```python try: d = read_",
+   "type": "long",
+   "expect": [
+    "doc:d8f18207d17c"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q370",
+   "q": "- `script`：先把文件自己所在目录插进",
+   "type": "long",
+   "expect": [
+    "doc:ca672c5b54c2"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q371",
+   "q": "`companion_brain` 的 `ROO",
+   "type": "long",
+   "expect": [
+    "doc:e039ee132c1f"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q372",
+   "q": "``` $ cd %TEMP% && py -3",
+   "type": "long",
+   "expect": [
+    "doc:f8c5c4940340"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q373",
+   "q": "### 3.1 九端口（沿用 batch13 基",
+   "type": "long",
+   "expect": [
+    "doc:56467c68a5c4"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q374",
+   "q": "``` $ grep -rn 'jsonio\\|",
+   "type": "long",
+   "expect": [
+    "doc:1b1383e051a1"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q375",
+   "q": "| 文件 | mtime | 对应现役 | 结论",
+   "type": "long",
+   "expect": [
+    "doc:1841369b2794"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q376",
+   "q": "- `runtime/fish_seed.py`",
+   "type": "long",
+   "expect": [
+    "doc:0ef18d7a1a72"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q377",
+   "q": "``` lines = 3 size = 203",
+   "type": "long",
+   "expect": [
+    "doc:f1fda92b1891"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q378",
+   "q": "→ 与 `docs/audit-d-python",
+   "type": "long",
+   "expect": [
+    "doc:f5abe805a3cb"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q379",
+   "q": "| 字段 | field_baseline |",
+   "type": "long",
+   "expect": [
+    "doc:b10a281c05ca"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q380",
+   "q": "1. 连续两个 tick 实测**严格等于**",
+   "type": "long",
+   "expect": [
+    "doc:eab950fe03ed"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q381",
+   "q": "✅ 确认是「相对 DATA_ROOT 子路径」重",
+   "type": "long",
+   "expect": [
+    "doc:17698ed93172"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q382",
+   "q": "``` run1..run5: EXIT=0 R",
+   "type": "long",
+   "expect": [
+    "doc:d9d698fdd8d1"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q383",
+   "q": "同类问题还有：`test_maintenance",
+   "type": "long",
+   "expect": [
+    "doc:1e826400fa8c"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q384",
+   "q": "**整跑为什么仍然安全**：`test_life",
+   "type": "long",
+   "expect": [
+    "doc:2e3be7e39187"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q385",
+   "q": "把真实数据复制到 `%TEMP%`，注入 1 条",
+   "type": "long",
+   "expect": [
+    "doc:6af7a61a577a"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q386",
+   "q": "``` RUN0 test-like no-cu",
+   "type": "long",
+   "expect": [
+    "doc:68a1f7b8cc54"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q387",
+   "q": "| 场景 | thirst（初始 1.0） |",
+   "type": "long",
+   "expect": [
+    "doc:f50213faf640"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q388",
+   "q": "``` HTTP 200 {\"dopamine\"",
+   "type": "long",
+   "expect": [
+    "doc:3d0bcd322461"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q389",
+   "q": "| 端口 | PID | 进程创建 | 服务 |",
+   "type": "long",
+   "expect": [
+    "doc:bf07d8895a59"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q390",
+   "q": "``` tick 12:25:48: aslee",
+   "type": "long",
+   "expect": [
+    "doc:8048df5cac0a"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q391",
+   "q": "- 只新增本报告；临时探针在 `%TEMP%/l",
+   "type": "long",
+   "expect": [
+    "doc:3a53ee070ff7"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q392",
+   "q": "- 复核人：verify-batch16（独立蓝",
+   "type": "long",
+   "expect": [
+    "doc:21b41c593b27"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q393",
+   "q": "注：`SelfCareMemoryKindTes",
+   "type": "long",
+   "expect": [
+    "doc:0ed7b16eaf8b"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q394",
+   "q": "| 对象 | 跑之前 | 跑之后 | 结论 |",
+   "type": "long",
+   "expect": [
+    "doc:87ebe32743b4"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q395",
+   "q": "→ 写保护成立：即使 `SleepStateFi",
+   "type": "long",
+   "expect": [
+    "doc:08889d078479"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q396",
+   "q": "另一次探针抽查了 5 个常量（`rebind_p",
+   "type": "long",
+   "expect": [
+    "doc:841cae95d961"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q397",
+   "q": "**影响判断**：因为 `SleepStateF",
+   "type": "long",
+   "expect": [
+    "doc:15a6bec1c00f"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q398",
+   "q": "该用例不写真实数据，但把重载后的临时路径留给同进",
+   "type": "long",
+   "expect": [
+    "doc:198132b58ff0"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q399",
+   "q": "在 `%TEMP%/lysmor_b16/reg",
+   "type": "long",
+   "expect": [
+    "doc:03698960a7e5"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q400",
+   "q": "四个函数体源码逐字相同（`bodies_iden",
+   "type": "long",
+   "expect": [
+    "doc:6c4caf4931ba"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q401",
+   "q": "| 文件:行 | 残留 | fallback |",
+   "type": "long",
+   "expect": [
+    "doc:ce19d879e84e"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q402",
+   "q": "```text code/lab/memory_",
+   "type": "long",
+   "expect": [
+    "doc:bd17553cc6fb"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q403",
+   "q": "| 端口 | PID | 进程启动 | 相关文件",
+   "type": "long",
+   "expect": [
+    "doc:e682539700be"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q404",
+   "q": "- 前三项与「0.56/0.448/-0.16」",
+   "type": "long",
+   "expect": [
+    "doc:e19473912d0d"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q405",
+   "q": "- 只新增本报告；临时脚本/探针副本在 `C:\\",
+   "type": "long",
+   "expect": [
+    "doc:77a4bdd49bf5"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q406",
+   "q": "| --- | --- | | 1 | bat",
+   "type": "long",
+   "expect": [
+    "doc:075816aca227"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q407",
+   "q": "同进程探针（先 `import standalo",
+   "type": "long",
+   "expect": [
+    "doc:873195fec103"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q408",
+   "q": "### 1.2 `code/tools/self",
+   "type": "long",
+   "expect": [
+    "doc:bf192df0760f"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q409",
+   "q": "| 目标（任务里的旧行号） | 当前实际位置 |",
+   "type": "long",
+   "expect": [
+    "doc:2f86311dde96"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q410",
+   "q": "```python _old_env = os.",
+   "type": "long",
+   "expect": [
+    "doc:e84bae3478cb"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q411",
+   "q": "根因：`_saved_paths` 在 `rel",
+   "type": "long",
+   "expect": [
+    "doc:8a6ff5e6c2f6"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q412",
+   "q": "关键背景：现役 8791 主循环每 ~30s 调",
+   "type": "long",
+   "expect": [
+    "doc:401b31f58558"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q413",
+   "q": "```python _NEURO_BASELIN",
+   "type": "long",
+   "expect": [
+    "doc:292e6463f110"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q414",
+   "q": "判定：`_decay_to` 是 `base +",
+   "type": "long",
+   "expect": [
+    "doc:20d741a35eb7"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q415",
+   "q": "### 2.3 活体：adrenaline 已",
+   "type": "long",
+   "expect": [
+    "doc:832ba6763aa3"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q416",
+   "q": "模型拟合（起点按 12:32:00 的 1.0",
+   "type": "long",
+   "expect": [
+    "doc:aae7e0a35c58"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q417",
+   "q": "| --- | | Python 全量 ×2",
+   "type": "long",
+   "expect": [
+    "doc:ae93ce0a6cb0"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q418",
+   "q": "| 端口 | PID | 进程启动 | 对应文件",
+   "type": "long",
+   "expect": [
+    "doc:d865ae552563"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q419",
+   "q": "`docs/verify-g-batch17-",
+   "type": "long",
+   "expect": [
+    "doc:d94864a756b4"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q420",
+   "q": "- 复验人：verify-batch18（独立蓝",
+   "type": "long",
+   "expect": [
+    "doc:6fec06e4adcc"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q421",
+   "q": "探针：同一进程内 `unittest` 跑 `t",
+   "type": "long",
+   "expect": [
+    "doc:82f6aa235d90"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q422",
+   "q": "```text tests.test_live_",
+   "type": "long",
+   "expect": [
+    "doc:95c76a2715fa"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q423",
+   "q": "```text 79 import standa",
+   "type": "long",
+   "expect": [
+    "doc:a92d36d1a3a1"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q424",
+   "q": "```text STRAY(17) = CHAT",
+   "type": "long",
+   "expect": [
+    "doc:994ebb71e80e"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q425",
+   "q": "`OutcomeTracker.__init__",
+   "type": "long",
+   "expect": [
+    "doc:e2b13046246a"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q426",
+   "q": "**(c) reload 还把模块运行态整体换成",
+   "type": "long",
+   "expect": [
+    "doc:6786f6e6c586"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q427",
+   "q": "```text run 267 fail 0 e",
+   "type": "long",
+   "expect": [
+    "doc:357d381e7f92"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q428",
+   "q": "- 三个真实状态文件在两遍全量跑前后 sha 完",
+   "type": "long",
+   "expect": [
+    "doc:8d584f768bcb"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q429",
+   "q": "- 两遍均 `Ran 267 tests` +",
+   "type": "long",
+   "expect": [
+    "doc:07e07ca94311"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q430",
+   "q": "- 探针：`%TEMP%\\verify_batc",
+   "type": "long",
+   "expect": [
+    "doc:f1729f8abb10"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q431",
+   "q": "-- | --- | | 1 | 泄漏是否真的闭",
+   "type": "long",
+   "expect": [
+    "doc:6f92ed3e1c1a"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q432",
+   "q": "```text BEFORE_ENV LYSMO",
+   "type": "long",
+   "expect": [
+    "doc:497751051b9e"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q433",
+   "q": "**承重性负控（变异副本）**：把 `:133-",
+   "type": "long",
+   "expect": [
+    "doc:9a090f23dc0a"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q434",
+   "q": "**影响面定界**：两处都只发生在 `isola",
+   "type": "long",
+   "expect": [
+    "doc:4673ba4d7100"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q435",
+   "q": "fekernel/life_tick.py:32",
+   "type": "long",
+   "expect": [
+    "doc:b8ce1807b6f3"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q436",
+   "q": "`_log_chat_appraisal(你好烦",
+   "type": "long",
+   "expect": [
+    "doc:a0712663ef32"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q437",
+   "q": "同方法用真实 `_log_chat_apprai",
+   "type": "long",
+   "expect": [
+    "doc:6d1b4a2ddb83"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q438",
+   "q": "- `py -3 -X utf8 -m unit",
+   "type": "long",
+   "expect": [
+    "doc:f97f4fa4b8b8"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q439",
+   "q": "1. **P2｜收掉 `FISH_ROOT` 残",
+   "type": "long",
+   "expect": [
+    "doc:7d6bdb5496f9"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q440",
+   "q": "- 代码：`dsh-plugin/lysmor-",
+   "type": "long",
+   "expect": [
+    "doc:b461ce981326"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q441",
+   "q": "```text 1797347153 (12-1",
+   "type": "long",
+   "expect": [
+    "doc:41f1181b6888"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q442",
+   "q": "```text CASE1_fresh {\"at",
+   "type": "long",
+   "expect": [
+    "doc:4a359d498150"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q443",
+   "q": "[house] 2026-12-16 07:31",
+   "type": "long",
+   "expect": [
+    "doc:112f225f0714"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q444",
+   "q": "```text policy QUIET_STA",
+   "type": "long",
+   "expect": [
+    "doc:34e09691434d"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q445",
+   "q": "```text res1 = {\"video\":",
+   "type": "long",
+   "expect": [
+    "doc:4b3e6b71eeeb"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q446",
+   "q": "```text water_drink appl",
+   "type": "long",
+   "expect": [
+    "doc:97c14b8c786e"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q447",
+   "q": "- 公式：`valence' = clamp(v",
+   "type": "long",
+   "expect": [
+    "doc:17bc0343107c"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q448",
+   "q": "```text node build.mjs &",
+   "type": "long",
+   "expect": [
+    "doc:b6df87e8f019"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q449",
+   "q": "**变异负控**：在临时副本 `src/inde",
+   "type": "long",
+   "expect": [
+    "doc:ca31a5f94a24"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q450",
+   "q": "- `src/section.js::build",
+   "type": "long",
+   "expect": [
+    "doc:aa6668f28b67"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q451",
+   "q": "1. **E-01 ① 是死路径**：`buil",
+   "type": "long",
+   "expect": [
+    "doc:fbc274e6ef51"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q452",
+   "q": "# verify-g-batch20 — 独立复",
+   "type": "long",
+   "expect": [
+    "doc:2b94581686ab"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q453",
+   "q": "> 一句话结论：batch19 的三条建议全部落",
+   "type": "long",
+   "expect": [
+    "doc:4751b4dd3be2"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q454",
+   "q": "探针 `%TEMP%/verify_b20_ru",
+   "type": "long",
+   "expect": [
+    "doc:011f02d40547"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q455",
+   "q": "```text PURE_APPLIED 1 R",
+   "type": "long",
+   "expect": [
+    "doc:c8bfff88a416"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q456",
+   "q": "探针 `%TEMP%/verify_b20_le",
+   "type": "long",
+   "expect": [
+    "doc:176be4ee8307"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q457",
+   "q": "```python def _is_under(",
+   "type": "long",
+   "expect": [
+    "doc:13f41e36b5b4"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q458",
+   "q": "PLUGIN/Lysmor/data`（真实）",
+   "type": "long",
+   "expect": [
+    "doc:3535e775ac38"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q459",
+   "q": "- 后果：「目录不存在 **或** 在系统 te",
+   "type": "long",
+   "expect": [
+    "doc:f0032b8983e5"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q460",
+   "q": "- 探针（`%TEMP%`）：`verify_b",
+   "type": "long",
+   "expect": [
+    "doc:9071c3e4a3e0"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q461",
+   "q": "| # | 复核项 | 结论 | 关键证据 |",
+   "type": "long",
+   "expect": [
+    "doc:2c4e2a7e63ef"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q462",
+   "q": "1. **「9 服务里 8 个活」**：9/9",
+   "type": "long",
+   "expect": [
+    "doc:ec3ee9b60448"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q463",
+   "q": "- 插件源码：`dsh-plugin/lysmo",
+   "type": "long",
+   "expect": [
+    "doc:f89444410d31"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q464",
+   "q": "`ls -la ~/.dsh/profiles/",
+   "type": "long",
+   "expect": [
+    "doc:0cb7d10378b4"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q465",
+   "q": "/null -w '%{http_code}'`",
+   "type": "long",
+   "expect": [
+    "doc:6eb24db821b5"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q466",
+   "q": "time/llm_config.json` =",
+   "type": "long",
+   "expect": [
+    "doc:139ab97a4d2e"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q467",
+   "q": "``` # 端口/监听 netstat -ano",
+   "type": "long",
+   "expect": [
+    "doc:160637c710f5"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q468",
+   "q": "``` Sec-Fetch-Site: cros",
+   "type": "long",
+   "expect": [
+    "doc:9e5941f7f19f"
+   ],
+   "source": "docs/verify-g-batch22-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q469",
+   "q": "**标注不准（3 处，不承重）** 2. 「Ly",
+   "type": "long",
+   "expect": [
+    "doc:f0b2c6a754d8"
+   ],
+   "source": "docs/verify-g-batch22-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q470",
+   "q": "tf8 code/tools/check_fea",
+   "type": "long",
+   "expect": [
+    "doc:ce3b4b61413a"
+   ],
+   "source": "docs/verify-g-batch22-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q471",
+   "q": "| # | 项 | 判定 | 一句话依据 | |",
+   "type": "long",
+   "expect": [
+    "doc:dc9c0d71b73a"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q472",
+   "q": "& node --test tests/ bui",
+   "type": "long",
+   "expect": [
+    "doc:9cccd423c8d2"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q473",
+   "q": "$ grep -n 'if (!st.bound",
+   "type": "long",
+   "expect": [
+    "doc:b620f2867073"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q474",
+   "q": "覆盖缺口：插件测试只有 E-01 / E-03",
+   "type": "long",
+   "expect": [
+    "doc:fe43bbcff0f6"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q475",
+   "q": "ife_tick_closure -v ----",
+   "type": "long",
+   "expect": [
+    "doc:0733a52ed784"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q476",
+   "q": "beat 200s old -> {\"at\":",
+   "type": "long",
+   "expect": [
+    "doc:e48c27921e21"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q477",
+   "q": "限制（如实）：_life_health_chec",
+   "type": "long",
+   "expect": [
+    "doc:ea15fe1719f7"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q478",
+   "q": "方向全部合理：开心高愉悦高掌控、低落三项俱低、受",
+   "type": "long",
+   "expect": [
+    "doc:b244d542f44c"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q479",
+   "q": "happy_state | PAD：愉悦 +0.",
+   "type": "long",
+   "expect": [
+    "doc:d62af00cc584"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q480",
+   "q": "src/life.js:69-73 有 PAD",
+   "type": "long",
+   "expect": [
+    "doc:6d752798ab4e"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q481",
+   "q": "1270| f\"PAD：愉悦 {valence:",
+   "type": "long",
+   "expect": [
+    "doc:4544b109efe6"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q482",
+   "q": "所以 F-01「PAD 由内核派生、面板/语气读",
+   "type": "long",
+   "expect": [
+    "doc:60862d5525c3"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q483",
+   "q": "awake 8h from energy=0.2",
+   "type": "long",
+   "expect": [
+    "doc:d24b356ffc91"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q484",
+   "q": "链路完整：initiative_engine.c",
+   "type": "long",
+   "expect": [
+    "doc:039a210232ae"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q485",
+   "q": "原始输出对应：\\u559d\\u6c34 / No",
+   "type": "long",
+   "expect": [
+    "doc:599fff198396"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q486",
+   "q": "_consume_kernel_queue(92",
+   "type": "long",
+   "expect": [
+    "doc:3687b54a5ff1"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q487",
+   "q": "offset 4793 == 文件字节数 479",
+   "type": "long",
+   "expect": [
+    "doc:204e2425d04c"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q488",
+   "q": "chosen/allow/reason 三要素齐",
+   "type": "long",
+   "expect": [
+    "doc:12ad3c4668ba"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q489",
+   "q": "$ py -3 runtime/fish_run",
+   "type": "long",
+   "expect": [
+    "doc:e088044dd3aa"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q490",
+   "q": "$ … --find 今天（归档后） ids n",
+   "type": "long",
+   "expect": [
+    "doc:5087ccb8efd5"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q491",
+   "q": "$ ls -d undefined undefi",
+   "type": "long",
+   "expect": [
+    "doc:5677e385f084"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q492",
+   "q": "8791 /api/system-alert -",
+   "type": "long",
+   "expect": [
+    "doc:10d28e73fb85"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q493",
+   "q": "新版用户可见行为的模块（life_tick、me",
+   "type": "long",
+   "expect": [
+    "doc:ab53a20711fc"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q494",
+   "q": "standalone_webchat.py 16",
+   "type": "long",
+   "expect": [
+    "doc:009bf12ee202"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q495",
+   "q": "### 13.5 [LOW] runtime_e",
+   "type": "long",
+   "expect": [
+    "doc:ece15f4b5db4"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q496",
+   "q": "现有 61 条里只有 E-01/E-03 有专项",
+   "type": "long",
+   "expect": [
+    "doc:aa8fa9111616"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q497",
+   "q": "- 插件构建/测试：cd dsh-plugin/",
+   "type": "long",
+   "expect": [
+    "doc:30c1e612714b"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q498",
+   "q": "| 项 | 结论 | 关键证据 | |---|-",
+   "type": "long",
+   "expect": [
+    "doc:debe8f64b576"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q499",
+   "q": "_STATE_DIR = os.path.joi",
+   "type": "long",
+   "expect": [
+    "doc:143c9643d2e6"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q500",
+   "q": "### 1.3 源码确认：`runtime/fi",
+   "type": "long",
+   "expect": [
+    "doc:533cecd1062d"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q501",
+   "q": "3 .tmp-verify/verify_d07",
+   "type": "long",
+   "expect": [
+    "doc:d2ca973e400e"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q502",
+   "q": "### 2.1 源码确认：`runtime/fi",
+   "type": "long",
+   "expect": [
+    "doc:c52df96be5bd"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q503",
+   "q": "ntime/llm_config.json` 关",
+   "type": "long",
+   "expect": [
+    "doc:a8dd1326142d"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q504",
+   "q": "```python MODULES = [ (\"",
+   "type": "long",
+   "expect": [
+    "doc:a3095e86e0ac"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q505",
+   "q": "nds/hands_server.py` 123",
+   "type": "long",
+   "expect": [
+    "doc:60d49a91d0e2"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q506",
+   "q": "$ grep -rn \"services/con",
+   "type": "long",
+   "expect": [
+    "doc:5fd306217829"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q507",
+   "q": "基线： ``` curl -s http://1",
+   "type": "long",
+   "expect": [
+    "doc:ee644002d59a"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q508",
+   "q": "ndalone_llm_provider` ``",
+   "type": "long",
+   "expect": [
+    "doc:52a84555ddd7"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q509",
+   "q": "``` 测试前：08e7a751fa667b66",
+   "type": "long",
+   "expect": [
+    "doc:f733ef88645b"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q510",
+   "q": "``` KEYS=105 个（acetylcho",
+   "type": "long",
+   "expect": [
+    "doc:fcef047af8b5"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q511",
+   "q": "> 验证者：verify-batch5（独立蓝军",
+   "type": "long",
+   "expect": [
+    "doc:94c56e9c9f1c"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q512",
+   "q": "- `integrate()` 131-146",
+   "type": "long",
+   "expect": [
+    "doc:074096d12eef"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q513",
+   "q": "``` === F-04 end-to-end:",
+   "type": "long",
+   "expect": [
+    "doc:950cd83d2654"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q514",
+   "q": "``` 2026-12-16 09:17 imp",
+   "type": "long",
+   "expect": [
+    "doc:5cee498fd6c4"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q515",
+   "q": "ife_tick_closure -v Ran",
+   "type": "long",
+   "expect": [
+    "doc:16b8ae2f0778"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q516",
+   "q": "``` life_tick.py:42 HUNG",
+   "type": "long",
+   "expect": [
+    "doc:e7b76a6f6960"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q517",
+   "q": "``` initiative_engine.py",
+   "type": "long",
+   "expect": [
+    "doc:6d3956c2633b"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q518",
+   "q": "| 量 | 现役值 | 提示词线索阈值 | 到线",
+   "type": "long",
+   "expect": [
+    "doc:317f6d770b06"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q519",
+   "q": "a: last_update=179738388",
+   "type": "long",
+   "expect": [
+    "doc:005f77535d9b"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q520",
+   "q": "以现役 state 为起点、60s 步长、先 a",
+   "type": "long",
+   "expect": [
+    "doc:f252132ae9fd"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q521",
+   "q": "``` dominance = self._cl",
+   "type": "long",
+   "expect": [
+    "doc:3fed48e42be3"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q522",
+   "q": "``` dominance = _clamp(0",
+   "type": "long",
+   "expect": [
+    "doc:628a4bfdeaa4"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q523",
+   "q": "dalone_webchat.py:1789`",
+   "type": "long",
+   "expect": [
+    "doc:9634d511cc4d"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q524",
+   "q": "`?limit=0` 返回的是最新一条（`at=",
+   "type": "long",
+   "expect": [
+    "doc:56e618064bad"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q525",
+   "q": "``` _blog({\"at\": \"%.0f\"",
+   "type": "long",
+   "expect": [
+    "doc:c466326753d8"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q526",
+   "q": "``` $ cd /d/DSH-PLUGIN/L",
+   "type": "long",
+   "expect": [
+    "doc:95b5c538826d"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q527",
+   "q": "``` $ LYSMOR_DATA_DIR=<t",
+   "type": "long",
+   "expect": [
+    "doc:5a5319b699ae"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q528",
+   "q": "| 位置 | 调用 | 说明 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:adf7c93c345b"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q529",
+   "q": "**(a) `rest` 被记成 `water`",
+   "type": "long",
+   "expect": [
+    "doc:78e111a570f7"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q530",
+   "q": "``` 48h 模拟：rest@+1.23h →",
+   "type": "long",
+   "expect": [
+    "doc:c7bffc9d56f8"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q531",
+   "q": "→ 0 条的主因是「她还没真的饿/渴到阈值 +",
+   "type": "long",
+   "expect": [
+    "doc:2cdb9fb48fe9"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q532",
+   "q": "``` $ grep -o 8001 code/",
+   "type": "long",
+   "expect": [
+    "doc:1e3cdf55dbc8"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q533",
+   "q": "| 位置 | 内容 | | --- | ---",
+   "type": "long",
+   "expect": [
+    "doc:6e31f9da75d3"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q534",
+   "q": "``` $ cd dsh-plugin/lysm",
+   "type": "long",
+   "expect": [
+    "doc:9a24766ee8b6"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q535",
+   "q": "*' http://127.0.0.1:8791",
+   "type": "long",
+   "expect": [
+    "doc:6ab4b9d8abb0"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q536",
+   "q": "- 本报告只覆盖 2026-12-16 09:1",
+   "type": "long",
+   "expect": [
+    "doc:e8a6c9614c5e"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q537",
+   "q": "``` 70:START_AT = time.t",
+   "type": "long",
+   "expect": [
+    "doc:7f5e5c04223f"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q538",
+   "q": "- 决策只用 `USER_CONTACT`，注释",
+   "type": "long",
+   "expect": [
+    "doc:aa6f44840874"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q539",
+   "q": "``` LOCAL_NOW_H 09:47 A2",
+   "type": "long",
+   "expect": [
+    "doc:e9c205fde4a5"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q540",
+   "q": "锁 bug 的是： - `test_last_u",
+   "type": "long",
+   "expect": [
+    "doc:42b480374048"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q541",
+   "q": "``` life_tick.py:67 SELF",
+   "type": "long",
+   "expect": [
+    "doc:a1fef6ca1bc7"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q542",
+   "q": "test_selfcare_sleep -v`",
+   "type": "long",
+   "expect": [
+    "doc:ff13bbb92bd5"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q543",
+   "q": "``` GET /api/behavior?li",
+   "type": "long",
+   "expect": [
+    "doc:e83fdb13e955"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q544",
+   "q": "> 观察：`decide` 行只在「策略允许 +",
+   "type": "long",
+   "expect": [
+    "doc:0e58dea70e8b"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q545",
+   "q": "``` hub/server.py:696 #",
+   "type": "long",
+   "expect": [
+    "doc:0caa6a32b0ce"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q546",
+   "q": "``` code/tools/pico_depl",
+   "type": "long",
+   "expect": [
+    "doc:8fa05a62d4b4"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q547",
+   "q": "结论：**保留这两个接口是对的**（删一个可能存",
+   "type": "long",
+   "expect": [
+    "doc:46160036507a"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q548",
+   "q": "把 `standalone_llm.py` +",
+   "type": "long",
+   "expect": [
+    "doc:e333c00346c4"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q549",
+   "q": "``` src/index.js:41 expo",
+   "type": "long",
+   "expect": [
+    "doc:b39ccc9285b8"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q550",
+   "q": "变异负控（隔离副本 `.verify6/mutp",
+   "type": "long",
+   "expect": [
+    "doc:050086b519b7"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q551",
+   "q": "``` test_chat_context 4",
+   "type": "long",
+   "expect": [
+    "doc:feb35a04448d"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q552",
+   "q": "``` 复验开始：08e7a751fa667b6",
+   "type": "long",
+   "expect": [
+    "doc:cdd36e0d244b"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q553",
+   "q": "- 复验时间：2026-12-16 10:00–",
+   "type": "long",
+   "expect": [
+    "doc:a9eb4081d2be"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q554",
+   "q": "```json {\"status\":\"ignor",
+   "type": "long",
+   "expect": [
+    "doc:5457a5d46d97"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q555",
+   "q": "- `test_ten_minutes_is_n",
+   "type": "long",
+   "expect": [
+    "doc:04c690fa12e8"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q556",
+   "q": "- 发送时：`_outcome_mark_pen",
+   "type": "long",
+   "expect": [
+    "doc:e518aa81086b"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q557",
+   "q": "| 时刻 | hour_local | engi",
+   "type": "long",
+   "expect": [
+    "doc:760f58d8e8c4"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q558",
+   "q": "- `memory_recall.py` L21",
+   "type": "long",
+   "expect": [
+    "doc:df75bbf59508"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q559",
+   "q": "因子复核：0.995^2h=0.990025、0",
+   "type": "long",
+   "expect": [
+    "doc:bfa8b5c074ee"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q560",
+   "q": "`test_behavior_arbiter`、",
+   "type": "long",
+   "expect": [
+    "doc:057628cffa2a"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q561",
+   "q": "- 9 个服务端口 + 桌面 GUI：8002",
+   "type": "long",
+   "expect": [
+    "doc:cd8614e09763"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q562",
+   "q": "outcome_tracker -v` → Ra",
+   "type": "long",
+   "expect": [
+    "doc:253394166ec6"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q563",
+   "q": "/proactive_retreat.py`：状",
+   "type": "long",
+   "expect": [
+    "doc:a5d34af7b853"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q564",
+   "q": "隔离实测（temp `LYSMOR_DATA_D",
+   "type": "long",
+   "expect": [
+    "doc:455af4e238dc"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q565",
+   "q": "### 1.5 单测（VERIFIED） ```",
+   "type": "long",
+   "expect": [
+    "doc:5faa8963673a"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q566",
+   "q": "### 2.1 死函数删除（VERIFIED）",
+   "type": "long",
+   "expect": [
+    "doc:bb57fbb76967"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q567",
+   "q": "### 2.4 build_self 取样/ha",
+   "type": "long",
+   "expect": [
+    "doc:9dfec3536cdb"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q568",
+   "q": "### 3.2 proactive_outcom",
+   "type": "long",
+   "expect": [
+    "doc:289fdcb30a15"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q569",
+   "q": "### 4.1 Python 全量（VERIFI",
+   "type": "long",
+   "expect": [
+    "doc:b7125c047e63"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q570",
+   "q": "### 4.4 睡眠状态（VERIFIED：10",
+   "type": "long",
+   "expect": [
+    "doc:dfec43fc7320"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q571",
+   "q": "| 文件 | md5 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:f3eaae8e6251"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q572",
+   "q": "| # | 检查项 | 判定 | |---|--",
+   "type": "long",
+   "expect": [
+    "doc:b1076d9367d0"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q573",
+   "q": "`_question_quota_left`（`",
+   "type": "long",
+   "expect": [
+    "doc:39687ebd613b"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q574",
+   "q": "接线位置 `standalone_webchat",
+   "type": "long",
+   "expect": [
+    "doc:baaab824024a"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q575",
+   "q": "另有 fail-open：`anchor` 取不",
+   "type": "long",
+   "expect": [
+    "doc:2221dfd6bdf4"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q576",
+   "q": "- `:1191 st[\"sleep_start",
+   "type": "long",
+   "expect": [
+    "doc:4f05efb3f10e"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q577",
+   "q": "```text 10:36:35 真实入睡：sl",
+   "type": "long",
+   "expect": [
+    "doc:9c18bb891ca7"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q578",
+   "q": "chat_policy.decide` 开头：`",
+   "type": "long",
+   "expect": [
+    "doc:d2e59fd5e7fe"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q579",
+   "q": "遗留文档漂移（不影响行为，建议同步）：`init",
+   "type": "long",
+   "expect": [
+    "doc:3480e430a11a"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q580",
+   "q": "- 注释「静默 22:30–08:30：末条 ≤",
+   "type": "long",
+   "expect": [
+    "doc:6af141454c9a"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q581",
+   "q": "```text 28/28 退出码 0；合计 R",
+   "type": "long",
+   "expect": [
+    "doc:8eb3d7860ba9"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q582",
+   "q": "```text curl -sS -i -m 2",
+   "type": "long",
+   "expect": [
+    "doc:b74c95a37117"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q583",
+   "q": "`NameError` 未被 `do_GET`",
+   "type": "long",
+   "expect": [
+    "doc:7bd45953740a"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q584",
+   "q": "```text 醒来条件：_auto_sleep",
+   "type": "long",
+   "expect": [
+    "doc:0f7b26b33e4a"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q585",
+   "q": "```text .tmp-verify-batc",
+   "type": "long",
+   "expect": [
+    "doc:693c6c519b68"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q586",
+   "q": "- 调用点 `standalone_webcha",
+   "type": "long",
+   "expect": [
+    "doc:898aef79104f"
+   ],
+   "source": "docs/verify-g-batch9b-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q587",
+   "q": "1. **field-audit：VERIFIE",
+   "type": "long",
+   "expect": [
+    "doc:a89065963a6a"
+   ],
+   "source": "docs/verify-g-batch9b-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q588",
+   "q": "tandalone_webchat.py`：`_",
+   "type": "long",
+   "expect": [
+    "doc:1e65398bcea8"
+   ],
+   "source": "docs/verify-g-batch9c-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q589",
+   "q": "- 4a 现行数字已改：`docs/plan-g",
+   "type": "long",
+   "expect": [
+    "doc:c6ce36d73670"
+   ],
+   "source": "docs/verify-g-batch9c-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q590",
+   "q": "- 验证身份：蓝军 / 独立验证者（不采信实现者",
+   "type": "long",
+   "expect": [
+    "doc:419498cc6d26"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q591",
+   "q": "- **E-09**：问题与建议见 `L11`（",
+   "type": "long",
+   "expect": [
+    "doc:91eb97fa2daa"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q592",
+   "q": "- 临时宿主启动日志末行：`dsh web: h",
+   "type": "long",
+   "expect": [
+    "doc:dd55ac9380d5"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q593",
+   "q": "即：两处都不是历史遗留，是本轮改动引入；`src",
+   "type": "long",
+   "expect": [
+    "doc:66b63283d67a"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q594",
+   "q": "# V5 mutation B (delete",
+   "type": "long",
+   "expect": [
+    "doc:e05b743c0015"
+   ],
+   "source": "docs/verify-g-plugin2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q595",
+   "q": "# V8 build + full tests",
+   "type": "long",
+   "expect": [
+    "doc:b5c49d2c7839"
+   ],
+   "source": "docs/verify-g-plugin2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q596",
+   "q": "**「失败写 `cache.deliverErr",
+   "type": "long",
+   "expect": [
+    "doc:dc9b33c56852"
+   ],
+   "source": "docs/verify-g-plugin2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q597",
+   "q": "- 只写了本报告文件；临时变异副本与日志均在 `",
+   "type": "long",
+   "expect": [
+    "doc:bbff15fdfc76"
+   ],
+   "source": "docs/verify-g-plugin2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q598",
+   "q": "**B 结论**：现役 fish **没有「改了",
+   "type": "long",
+   "expect": [
+    "doc:b56032ec2291"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q599",
+   "q": "```bash # F-10（隔离根，复制真实",
+   "type": "long",
+   "expect": [
+    "doc:7c3b0b616905"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q600",
+   "q": "果 | | --- | --- | | 代码 m",
+   "type": "long",
+   "expect": [
+    "doc:9faae56bd0cc"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q601",
+   "q": "```bash # 主探针：D-02 冷却/边界",
+   "type": "long",
+   "expect": [
+    "doc:68e24024e492"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q602",
+   "q": "| 功能 | 端点 | 结果 | 证据 | |",
+   "type": "long",
+   "expect": [
+    "doc:3169fe74d3bb"
+   ],
+   "source": "docs/verify-web-all-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q603",
+   "q": "--- | --- | | Python |",
+   "type": "long",
+   "expect": [
+    "doc:20975b781fb9"
+   ],
+   "source": "docs/verify-web-all-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q604",
+   "q": "**范围**：只做分析与设计补全；不改业务实现、",
+   "type": "long",
+   "expect": [
+    "doc:5ebd1e0d07b3"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q605",
+   "q": "- **JSON**：life_state.js",
+   "type": "long",
+   "expect": [
+    "doc:22e6e315a624"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q606",
+   "q": "> ⚠️ **交付状态说明**：以下设计内容已完",
+   "type": "long",
+   "expect": [
+    "doc:2053287341d7"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q607",
+   "q": "1. **主动性闭环**：30s 影子决策 →",
+   "type": "long",
+   "expect": [
+    "doc:6598c6519654"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q608",
+   "q": "A1 只归档不物理删除（README:23）/",
+   "type": "long",
+   "expect": [
+    "doc:8da659afe4a9"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q609",
+   "q": "- initiative 30s 影子决策 =",
+   "type": "long",
+   "expect": [
+    "doc:102c4a338d74"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q610",
+   "q": "| 动作 | 对象 | 状态 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:cf4d533dc2d3"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q611",
+   "q": "| # | 对象 | 证据（文件:行号） | 结",
+   "type": "long",
+   "expect": [
+    "doc:688f04b228ce"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q612",
+   "q": "纯只读取证，零文件改动（本报告落盘除外）；冲突清",
+   "type": "long",
+   "expect": [
+    "doc:3521a3a5ee21"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q613",
+   "q": "```text chat / contact /",
+   "type": "long",
+   "expect": [
+    "doc:16eefdb9dd8c"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q614",
+   "q": "```text runtime/fish_run",
+   "type": "long",
+   "expect": [
+    "doc:24c79f6ffc97"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q615",
+   "q": "8006 大平层 8007 她的手 8010 便",
+   "type": "long",
+   "expect": [
+    "doc:c1481efd3d01"
+   ],
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q616",
+   "q": "0.9.1 把便携全栈整合进桌面壳：安装后启动",
+   "type": "long",
+   "expect": [
+    "doc:d7a737cbd086"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q617",
+   "q": "```text 个人数据/记忆/日记/人设 AP",
+   "type": "long",
+   "expect": [
+    "doc:70fe443fbf29"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q618",
+   "q": "8006 大平层 8007 她的手 8010 `",
+   "type": "long",
+   "expect": [
+    "doc:114a5cfa566e"
+   ],
+   "source": "docs/桌面门禁-0.9.2.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q619",
+   "q": "oken 保护的 `/api/quit`，等同托",
+   "type": "long",
+   "expect": [
+    "doc:312b5edaeeb2"
+   ],
+   "source": "docs/桌面门禁-0.9.4.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q620",
+   "q": "```text code/video/serve",
+   "type": "long",
+   "expect": [
+    "doc:652b2a8f4431"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q621",
+   "q": "```text code/houseviz/st",
+   "type": "long",
+   "expect": [
+    "doc:708d596b664c"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q622",
+   "q": "```text code/video/text_",
+   "type": "long",
+   "expect": [
+    "doc:f8ceb0b908c3"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q623",
+   "q": "```text 第一方测试：46 条通过 des",
+   "type": "long",
+   "expect": [
+    "doc:0264c59199e4"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q624",
+   "q": "- 清理脚本：`scripts/clean-bu",
+   "type": "long",
+   "expect": [
+    "doc:c2cdef3b8517"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q625",
+   "q": "Lysmor 把一套完整的「AI 伴侣」系统拆成",
+   "type": "long",
+   "expect": [
+    "doc:6ae9de8eef32"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q626",
+   "q": "### 通道与工具 - **可视化装机向导**：",
+   "type": "long",
+   "expect": [
+    "doc:6e2736c31c2e"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q627",
+   "q": "```text 1. 装环境 按 docs/mo",
+   "type": "long",
+   "expect": [
+    "doc:1f529291bc53"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q628",
+   "q": "| 素材 | 导入位置 | |---|---|",
+   "type": "long",
+   "expect": [
+    "doc:42c0826c4ea0"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q629",
+   "q": "背景本身是透明的，不需要绿幕。桌宠会把气泡台词、",
+   "type": "long",
+   "expect": [
+    "doc:883776ff9750"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q630",
+   "q": "```text ├─ README.md 本文件",
+   "type": "long",
+   "expect": [
+    "doc:95bdbfbe5dd7"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q631",
+   "q": "**Hub 卡片全是灰的？** 日常请用 `打开",
+   "type": "long",
+   "expect": [
+    "doc:5f445693333c"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q632",
+   "q": "本项目按 **GNU Affero Genera",
+   "type": "long",
+   "expect": [
+    "doc:f622e38cdc35"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q633",
+   "q": "- 本项目不附带任何角色记忆、人格设定、日记或形",
+   "type": "long",
+   "expect": [
+    "doc:52d3120b2fa5"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q634",
+   "q": "owershell cd desktop pyt",
+   "type": "long",
+   "expect": [
+    "doc:fcda88fed5fa"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q635",
+   "q": "- 修复 `Uninstall-Lysmor.p",
+   "type": "long",
+   "expect": [
+    "doc:0a43472b6bc4"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q636",
+   "q": "oken 保护的 `/api/quit`，用于程",
+   "type": "long",
+   "expect": [
+    "doc:e3f04a5496e1"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q637",
+   "q": "- 桌面壳启动时自动拉起 `app\\fullst",
+   "type": "long",
+   "expect": [
+    "doc:c7e72eeedd8a"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q638",
+   "q": "ntime/fish_runtime 同步行为层",
+   "type": "long",
+   "expect": [
+    "doc:e1ff754ab450"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q639",
+   "q": "- 清理开源包 0.6.1–0.8.3 旧安装包",
+   "type": "long",
+   "expect": [
+    "doc:b3e323d1dbb5"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q640",
+   "q": "- 增加鱼鱼消息桌面通知监听（普通回复 + pu",
+   "type": "long",
+   "expect": [
+    "doc:37880f3410f2"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q641",
+   "q": "- 修复 Windows 安装器 `Instal",
+   "type": "long",
+   "expect": [
+    "doc:8366fa92787e"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q642",
+   "q": "- 图标改为深海军蓝圆角应用底板 + 月牙海浪图",
+   "type": "long",
+   "expect": [
+    "doc:5f4206af919d"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q643",
+   "q": "- 修复：安装器把“已存在但为空的文件夹”误判为",
+   "type": "long",
+   "expect": [
+    "doc:73c39fe28540"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q644",
+   "q": "- 系统托盘：关闭窗口收进 Windows 通知",
+   "type": "long",
+   "expect": [
+    "doc:5b1ee43758e3"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q645",
+   "q": "- 桌面应用图标更新为官方星芒图标：exe、安装",
+   "type": "long",
+   "expect": [
+    "doc:1c4ee96d66b9"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q646",
+   "q": "- 修复：一键配置把 DeepSeek API",
+   "type": "long",
+   "expect": [
+    "doc:dae06b9a9cf7"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q647",
+   "q": "- 新增：桌宠 OBS 直播叠加——`code/",
+   "type": "long",
+   "expect": [
+    "doc:c9505165eeb0"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q648",
+   "q": "- 修复：全新下载后「生命面板」「记忆星图」「3",
+   "type": "long",
+   "expect": [
+    "doc:f81033eb5ec4"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q649",
+   "q": "- 同步：情绪真实化 Phase A–E（情绪由",
+   "type": "long",
+   "expect": [
+    "doc:5b760a9019b2"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q650",
+   "q": "- 精简：移除眼镜 / 手机中继 / 视觉眼睛",
+   "type": "long",
+   "expect": [
+    "doc:08aa56a15320"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q651",
+   "q": "- 修复：视频服务（`code/video/se",
+   "type": "long",
+   "expect": [
+    "doc:a41ea96553c6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q652",
+   "q": "- **许可证切换为 GNU AGPL-3.0*",
+   "type": "long",
+   "expect": [
+    "doc:2ab38af22407"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q653",
+   "q": "1. Fork 本仓库并创建分支：`git ch",
+   "type": "long",
+   "expect": [
+    "doc:ecc9afca295a"
+   ],
+   "source": "CONTRIBUTING.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q654",
+   "q": "| 类型 | 例子 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:4fed4977ca9c"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q655",
+   "q": "1. 立刻**作废并更换**所有泄露的密钥 /",
+   "type": "long",
+   "expect": [
+    "doc:4b8551ec6492"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q656",
+   "q": "本项目采用 [Contributor Coven",
+   "type": "long",
+   "expect": [
+    "doc:490b4a8b2387"
+   ],
+   "source": "CODE_OF_CONDUCT.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q657",
+   "q": "**不可接受的行为：** - 使用性化语言或图像",
+   "type": "long",
+   "expect": [
+    "doc:624979994664"
+   ],
+   "source": "CODE_OF_CONDUCT.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q658",
+   "q": "The five canonical triag",
+   "type": "long",
+   "expect": [
+    "doc:28cd70bdf031"
+   ],
+   "source": "AGENTS.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q659",
+   "q": "本文描",
+   "type": "short",
+   "expect": [
+    "doc:d725d90ab222"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q660",
+   "q": "定期把",
+   "type": "short",
+   "expect": [
+    "doc:c622a174375e"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q661",
+   "q": "判断它",
+   "type": "short",
+   "expect": [
+    "doc:43ac57517a80"
+   ],
+   "source": "docs/audit-a-interrupted-chains.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q662",
+   "q": "读最近",
+   "type": "short",
+   "expect": [
+    "doc:a7e7e8355082"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q663",
+   "q": "入口与",
+   "type": "short",
+   "expect": [
+    "doc:0f29b5ac8f89"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q664",
+   "q": "被同一",
+   "type": "short",
+   "expect": [
+    "doc:c4c2dbdd490b"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q665",
+   "q": "注释声",
+   "type": "short",
+   "expect": [
+    "doc:6c1b49005778"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q666",
+   "q": "紧随其",
+   "type": "short",
+   "expect": [
+    "doc:2be7c2242026"
+   ],
+   "source": "docs/audit-f-algorithm-intent-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q667",
+   "q": "败只写",
+   "type": "short",
+   "expect": [
+    "doc:7b2d1fec8c4f"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q668",
+   "q": "拆两档",
+   "type": "short",
+   "expect": [
+    "doc:567acf21f922"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q669",
+   "q": "验收测",
+   "type": "short",
+   "expect": [
+    "doc:192a944563f2"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q670",
+   "q": "删人格",
+   "type": "short",
+   "expect": [
+    "doc:4d9a601d5493"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q671",
+   "q": "读取规",
+   "type": "short",
+   "expect": [
+    "doc:6e3a2bb0032d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q672",
+   "q": "恢复语",
+   "type": "short",
+   "expect": [
+    "doc:d7796e65598d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q673",
+   "q": "表示仍",
+   "type": "short",
+   "expect": [
+    "doc:02fd368a4a43"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q674",
+   "q": "同一天",
+   "type": "short",
+   "expect": [
+    "doc:b62f16194923"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q675",
+   "q": "话创建",
+   "type": "short",
+   "expect": [
+    "doc:81ca28304f66"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q676",
+   "q": "状态输",
+   "type": "short",
+   "expect": [
+    "doc:b8b3445bf7f6"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q677",
+   "q": "录音整",
+   "type": "short",
+   "expect": [
+    "doc:1059c22f3ee3"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q678",
+   "q": "因为串",
+   "type": "short",
+   "expect": [
+    "doc:7831cbd90b8f"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q679",
+   "q": "败后果",
+   "type": "short",
+   "expect": [
+    "doc:3dfc907d5fe4"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q680",
+   "q": "消息结",
+   "type": "short",
+   "expect": [
+    "doc:abec928b91b5"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q681",
+   "q": "行期事",
+   "type": "short",
+   "expect": [
+    "doc:eb24eb904830"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q682",
+   "q": "集显下",
+   "type": "short",
+   "expect": [
+    "doc:1a4f2ffdba09"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q683",
+   "q": "载时做",
+   "type": "short",
+   "expect": [
+    "doc:ad61dbc1249c"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q684",
+   "q": "通话时",
+   "type": "short",
+   "expect": [
+    "doc:63de2fc87ef6"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q685",
+   "q": "网络暴",
+   "type": "short",
+   "expect": [
+    "doc:7956d44fe2ec"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q686",
+   "q": "本轮四",
+   "type": "short",
+   "expect": [
+    "doc:28f8915d2dd2"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q687",
+   "q": "几千条",
+   "type": "short",
+   "expect": [
+    "doc:effb6768d00d"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q688",
+   "q": "设计假",
+   "type": "short",
+   "expect": [
+    "doc:3e7f46e14937"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q689",
+   "q": "话未播",
+   "type": "short",
+   "expect": [
+    "doc:7c2ede45ad07"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q690",
+   "q": "可重复",
+   "type": "short",
+   "expect": [
+    "doc:c79f2a891eb8"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q691",
+   "q": "事实层",
+   "type": "short",
+   "expect": [
+    "doc:36737578dd09"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q692",
+   "q": "页签同",
+   "type": "short",
+   "expect": [
+    "doc:db8b9d83a6c8"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q693",
+   "q": "静音窗",
+   "type": "short",
+   "expect": [
+    "doc:f4e67b3b5af5"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q694",
+   "q": "条通话",
+   "type": "short",
+   "expect": [
+    "doc:012678adf468"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q695",
+   "q": "声明驱",
+   "type": "short",
+   "expect": [
+    "doc:79d032077b83"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q696",
+   "q": "记忆块",
+   "type": "short",
+   "expect": [
+    "doc:65df7d473df6"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q697",
+   "q": "本轮逐",
+   "type": "short",
+   "expect": [
+    "doc:99e839f3493a"
+   ],
+   "source": "docs/design-optimal-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q698",
+   "q": "格只读",
+   "type": "short",
+   "expect": [
+    "doc:a77e14ead5f8"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q699",
+   "q": "取默认",
+   "type": "short",
+   "expect": [
+    "doc:ac5b54b233a3"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q700",
+   "q": "停更两",
+   "type": "short",
+   "expect": [
+    "doc:b455fdd1ed35"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q701",
+   "q": "差量同",
+   "type": "short",
+   "expect": [
+    "doc:5653b45327e0"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q702",
+   "q": "支持分",
+   "type": "short",
+   "expect": [
+    "doc:540583069af2"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q703",
+   "q": "拒绝加",
+   "type": "short",
+   "expect": [
+    "doc:d40b96c84742"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q704",
+   "q": "类系统",
+   "type": "short",
+   "expect": [
+    "doc:bf51aab68ac5"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q705",
+   "q": "须由首",
+   "type": "short",
+   "expect": [
+    "doc:ba707cca2f92"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q706",
+   "q": "建议纳",
+   "type": "short",
+   "expect": [
+    "doc:52e765cfef32"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q707",
+   "q": "参与者",
+   "type": "short",
+   "expect": [
+    "doc:5b769282cde7"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q708",
+   "q": "顺带更",
+   "type": "short",
+   "expect": [
+    "doc:e4f5c77bc311"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q709",
+   "q": "核对结",
+   "type": "short",
+   "expect": [
+    "doc:e3d27251d450"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q710",
+   "q": "代码规",
+   "type": "short",
+   "expect": [
+    "doc:a5dc7eb27d1a"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q711",
+   "q": "帧协议",
+   "type": "short",
+   "expect": [
+    "doc:6e3a8701ecac"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q712",
+   "q": "失时降",
+   "type": "short",
+   "expect": [
+    "doc:ca2872b9579c"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q713",
+   "q": "作台第",
+   "type": "short",
+   "expect": [
+    "doc:5d81621d6ca2"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q714",
+   "q": "拆第二",
+   "type": "short",
+   "expect": [
+    "doc:f14b7a672283"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q715",
+   "q": "范式点",
+   "type": "short",
+   "expect": [
+    "doc:b91f33e683d1"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q716",
+   "q": "一版把",
+   "type": "short",
+   "expect": [
+    "doc:4769ab034f32"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q717",
+   "q": "拍脑袋",
+   "type": "short",
+   "expect": [
+    "doc:4eccd7edcc90"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q718",
+   "q": "补生理",
+   "type": "short",
+   "expect": [
+    "doc:0ab68e3027f3"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q719",
+   "q": "无写操",
+   "type": "short",
+   "expect": [
+    "doc:73d8b69297c3"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q720",
+   "q": "配置面",
+   "type": "short",
+   "expect": [
+    "doc:a574bc51f486"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q721",
+   "q": "全仓缺",
+   "type": "short",
+   "expect": [
+    "doc:72e2656d5838"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q722",
+   "q": "通知落",
+   "type": "short",
+   "expect": [
+    "doc:4742290115e3"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q723",
+   "q": "钉死当",
+   "type": "short",
+   "expect": [
+    "doc:0fb8a60a7b35"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q724",
+   "q": "页签渲",
+   "type": "short",
+   "expect": [
+    "doc:2898ca2c4b1e"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q725",
+   "q": "认哪些",
+   "type": "short",
+   "expect": [
+    "doc:261ab40c237e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q726",
+   "q": "切走再",
+   "type": "short",
+   "expect": [
+    "doc:32d635c7409a"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q727",
+   "q": "路由仍",
+   "type": "short",
+   "expect": [
+    "doc:65796d52c087"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q728",
+   "q": "据但未",
+   "type": "short",
+   "expect": [
+    "doc:09a5bd8f6cfa"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q729",
+   "q": "轮询环",
+   "type": "short",
+   "expect": [
+    "doc:18a7ca089b99"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q730",
+   "q": "词里大",
+   "type": "short",
+   "expect": [
+    "doc:2f969afd23f4"
+   ],
+   "source": "docs/f11-field-audit-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q731",
+   "q": "靠后台",
+   "type": "short",
+   "expect": [
+    "doc:1bfd8cad000d"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q732",
+   "q": "伤害源",
+   "type": "short",
+   "expect": [
+    "doc:9542dd5bc001"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q733",
+   "q": "动性状",
+   "type": "short",
+   "expect": [
+    "doc:bd179a9f024d"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q734",
+   "q": "插件单",
+   "type": "short",
+   "expect": [
+    "doc:7079690610f8"
+   ],
+   "source": "docs/fix-plan-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q735",
+   "q": "逐条按",
+   "type": "short",
+   "expect": [
+    "doc:3914dda7d0c2"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q736",
+   "q": "文件残",
+   "type": "short",
+   "expect": [
+    "doc:8b91c50d1086"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q737",
+   "q": "改后用",
+   "type": "short",
+   "expect": [
+    "doc:53ae142dc827"
+   ],
+   "source": "docs/impl-python-finish-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q738",
+   "q": "聊天跑",
+   "type": "short",
+   "expect": [
+    "doc:3ab4584e2f00"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q739",
+   "q": "本清单",
+   "type": "short",
+   "expect": [
+    "doc:b21d841e536d"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q740",
+   "q": "涉及算",
+   "type": "short",
+   "expect": [
+    "doc:8bbae30d71d5"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q741",
+   "q": "者只剩",
+   "type": "short",
+   "expect": [
+    "doc:ec2366537db0"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q742",
+   "q": "此刻心",
+   "type": "short",
+   "expect": [
+    "doc:35dfa3fcee0d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q743",
+   "q": "现役决",
+   "type": "short",
+   "expect": [
+    "doc:aae58fdd7bd6"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q744",
+   "q": "意图被",
+   "type": "short",
+   "expect": [
+    "doc:2a1b588a0fda"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q745",
+   "q": "由于目",
+   "type": "short",
+   "expect": [
+    "doc:c20d6a46457d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q746",
+   "q": "未到自",
+   "type": "short",
+   "expect": [
+    "doc:427ddc88b8b3"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q747",
+   "q": "增长项",
+   "type": "short",
+   "expect": [
+    "doc:d71af0abe230"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q748",
+   "q": "役主链",
+   "type": "short",
+   "expect": [
+    "doc:b25b356fa2b2"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q749",
+   "q": "条全用",
+   "type": "short",
+   "expect": [
+    "doc:2e1b80e55fbb"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q750",
+   "q": "第十七",
+   "type": "short",
+   "expect": [
+    "doc:bfd5fc45f185"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q751",
+   "q": "回复条",
+   "type": "short",
+   "expect": [
+    "doc:e0c0a10bafba"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q752",
+   "q": "增量键",
+   "type": "short",
+   "expect": [
+    "doc:cecf1854bc48"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q753",
+   "q": "从未建",
+   "type": "short",
+   "expect": [
+    "doc:82265117dd7d"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q754",
+   "q": "而日常",
+   "type": "short",
+   "expect": [
+    "doc:69d471a66bd7"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q755",
+   "q": "具体实",
+   "type": "short",
+   "expect": [
+    "doc:f2a0667c8d36"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q756",
+   "q": "再常量",
+   "type": "short",
+   "expect": [
+    "doc:4eeb1cec378a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q757",
+   "q": "爸爸一",
+   "type": "short",
+   "expect": [
+    "doc:35112bca9986"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q758",
+   "q": "上真跑",
+   "type": "short",
+   "expect": [
+    "doc:e586eae2962f"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q759",
+   "q": "可复跑",
+   "type": "short",
+   "expect": [
+    "doc:df122ec34c5a"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q760",
+   "q": "近似说",
+   "type": "short",
+   "expect": [
+    "doc:45a61652b525"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q761",
+   "q": "当年脚",
+   "type": "short",
+   "expect": [
+    "doc:0dd00a3dede0"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q762",
+   "q": "脚本搬",
+   "type": "short",
+   "expect": [
+    "doc:deaa5984bb86"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q763",
+   "q": "却让整",
+   "type": "short",
+   "expect": [
+    "doc:e5b3dd7a31ec"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q764",
+   "q": "原来只",
+   "type": "short",
+   "expect": [
+    "doc:815baf3bee66"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q765",
+   "q": "行仍带",
+   "type": "short",
+   "expect": [
+    "doc:8b0635067d44"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q766",
+   "q": "化为常",
+   "type": "short",
+   "expect": [
+    "doc:686fdbad56c7"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q767",
+   "q": "本轮目",
+   "type": "short",
+   "expect": [
+    "doc:2df113f1ea23"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q768",
+   "q": "修守卫",
+   "type": "short",
+   "expect": [
+    "doc:a82e31365628"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q769",
+   "q": "腺素回",
+   "type": "short",
+   "expect": [
+    "doc:2721c618cca2"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q770",
+   "q": "什么零",
+   "type": "short",
+   "expect": [
+    "doc:d17c27bc86be"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q771",
+   "q": "写进事",
+   "type": "short",
+   "expect": [
+    "doc:2e90ee55ee43"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q772",
+   "q": "录并绕",
+   "type": "short",
+   "expect": [
+    "doc:548d542138c7"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q773",
+   "q": "条通道",
+   "type": "short",
+   "expect": [
+    "doc:4e2b1a35551e"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q774",
+   "q": "用户纠",
+   "type": "short",
+   "expect": [
+    "doc:af11493de6f2"
+   ],
+   "source": "docs/plan-g-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q775",
+   "q": "六项基",
+   "type": "short",
+   "expect": [
+    "doc:ca8b8fc513a7"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q776",
+   "q": "对小满",
+   "type": "short",
+   "expect": [
+    "doc:ca7d37d739eb"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q777",
+   "q": "无所谓",
+   "type": "short",
+   "expect": [
+    "doc:4df5ac018470"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q778",
+   "q": "关系参",
+   "type": "short",
+   "expect": [
+    "doc:6d229d3ade33"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q779",
+   "q": "朋友一",
+   "type": "short",
+   "expect": [
+    "doc:111dcc88af93"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q780",
+   "q": "内容类",
+   "type": "short",
+   "expect": [
+    "doc:0d40c7430094"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q781",
+   "q": "违反时",
+   "type": "short",
+   "expect": [
+    "doc:8888a38106e9"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q782",
+   "q": "略偏中",
+   "type": "short",
+   "expect": [
+    "doc:a788b244380d"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q783",
+   "q": "次正向",
+   "type": "short",
+   "expect": [
+    "doc:98d3a7228393"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q784",
+   "q": "对负面",
+   "type": "short",
+   "expect": [
+    "doc:7107418c8676"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q785",
+   "q": "边风大",
+   "type": "short",
+   "expect": [
+    "doc:8f7490e8a0d1"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q786",
+   "q": "睡眠与",
+   "type": "short",
+   "expect": [
+    "doc:2c26f42b811c"
+   ],
+   "source": "docs/research-c-emotion-proactive.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q787",
+   "q": "产出结",
+   "type": "short",
+   "expect": [
+    "doc:e4de829b0d63"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q788",
+   "q": "扫描契",
+   "type": "short",
+   "expect": [
+    "doc:b2bf710d3233"
+   ],
+   "source": "docs/research-external-comparison-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q789",
+   "q": "两种方",
+   "type": "short",
+   "expect": [
+    "doc:57a80cf652dc"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q790",
+   "q": "前未接",
+   "type": "short",
+   "expect": [
+    "doc:bd2e96e265c1"
+   ],
+   "source": "docs/state-ownership.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q791",
+   "q": "左角色",
+   "type": "short",
+   "expect": [
+    "doc:7c3df62f3bd9"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q792",
+   "q": "读码比",
+   "type": "short",
+   "expect": [
+    "doc:353a2f4b499e"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q793",
+   "q": "字段被",
+   "type": "short",
+   "expect": [
+    "doc:b8f7d628f9e9"
+   ],
+   "source": "docs/verify-g-batch10-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q794",
+   "q": "占位路",
+   "type": "short",
+   "expect": [
+    "doc:597f20ed32a5"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q795",
+   "q": "同规则",
+   "type": "short",
+   "expect": [
+    "doc:e35f84e531d6"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q796",
+   "q": "因并发",
+   "type": "short",
+   "expect": [
+    "doc:2fc3b8ce4b79"
+   ],
+   "source": "docs/verify-g-batch11-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q797",
+   "q": "已被改",
+   "type": "short",
+   "expect": [
+    "doc:d0282031edd6"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q798",
+   "q": "负向快",
+   "type": "short",
+   "expect": [
+    "doc:6e8dd1d6545b"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q799",
+   "q": "份里同",
+   "type": "short",
+   "expect": [
+    "doc:2bf6be42a7b7"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q800",
+   "q": "拼出来",
+   "type": "short",
+   "expect": [
+    "doc:16a0e9b27652"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q801",
+   "q": "可解读",
+   "type": "short",
+   "expect": [
+    "doc:f665d1b003f8"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q802",
+   "q": "改成三",
+   "type": "short",
+   "expect": [
+    "doc:db31811eda3f"
+   ],
+   "source": "docs/verify-g-batch12-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q803",
+   "q": "干净对",
+   "type": "short",
+   "expect": [
+    "doc:0075ffe59f05"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q804",
+   "q": "写法复",
+   "type": "short",
+   "expect": [
+    "doc:767c3bff6adc"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q805",
+   "q": "现役首",
+   "type": "short",
+   "expect": [
+    "doc:dbee45f970b6"
+   ],
+   "source": "docs/verify-g-batch13-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q806",
+   "q": "说明文",
+   "type": "short",
+   "expect": [
+    "doc:0c86b8012d70"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q807",
+   "q": "首次读",
+   "type": "short",
+   "expect": [
+    "doc:03591796a8c5"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q808",
+   "q": "空时新",
+   "type": "short",
+   "expect": [
+    "doc:69ac99437be4"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q809",
+   "q": "测为绝",
+   "type": "short",
+   "expect": [
+    "doc:e039ee132c1f"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q810",
+   "q": "或补模",
+   "type": "short",
+   "expect": [
+    "doc:494af34b131c"
+   ],
+   "source": "docs/verify-g-batch14-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q811",
+   "q": "污染前",
+   "type": "short",
+   "expect": [
+    "doc:f5abe805a3cb"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q812",
+   "q": "逐项数",
+   "type": "short",
+   "expect": [
+    "doc:d738082682fc"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q813",
+   "q": "隔离写",
+   "type": "short",
+   "expect": [
+    "doc:3f85ab2b7405"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q814",
+   "q": "数据复",
+   "type": "short",
+   "expect": [
+    "doc:6af7a61a577a"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q815",
+   "q": "护栏逻",
+   "type": "short",
+   "expect": [
+    "doc:c173b03c19b7"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q816",
+   "q": "早于全",
+   "type": "short",
+   "expect": [
+    "doc:e904b235becc"
+   ],
+   "source": "docs/verify-g-batch15-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q817",
+   "q": "程已于",
+   "type": "short",
+   "expect": [
+    "doc:21b41c593b27"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q818",
+   "q": "并且泄",
+   "type": "short",
+   "expect": [
+    "doc:9cd489fb121b"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q819",
+   "q": "原仓库",
+   "type": "short",
+   "expect": [
+    "doc:03698960a7e5"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q820",
+   "q": "本身对",
+   "type": "short",
+   "expect": [
+    "doc:27cf22482dba"
+   ],
+   "source": "docs/verify-g-batch16-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q821",
+   "q": "待补项",
+   "type": "short",
+   "expect": [
+    "doc:075816aca227"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q822",
+   "q": "被盖成",
+   "type": "short",
+   "expect": [
+    "doc:1cfcc82697b1"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q823",
+   "q": "自身残",
+   "type": "short",
+   "expect": [
+    "doc:a9b0377bcada"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q824",
+   "q": "醒来阈",
+   "type": "short",
+   "expect": [
+    "doc:4c460ad414a8"
+   ],
+   "source": "docs/verify-g-batch17-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q825",
+   "q": "针与日",
+   "type": "short",
+   "expect": [
+    "doc:6fec06e4adcc"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q826",
+   "q": "读码确",
+   "type": "short",
+   "expect": [
+    "doc:b41c062da638"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q827",
+   "q": "最近两",
+   "type": "short",
+   "expect": [
+    "doc:c38f2ce64a76"
+   ],
+   "source": "docs/verify-g-batch18-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q828",
+   "q": "响面定",
+   "type": "short",
+   "expect": [
+    "doc:4673ba4d7100"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q829",
+   "q": "属现役",
+   "type": "short",
+   "expect": [
+    "doc:acf66030a8b5"
+   ],
+   "source": "docs/verify-g-batch19-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q830",
+   "q": "一一对",
+   "type": "short",
+   "expect": [
+    "doc:41f1181b6888"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q831",
+   "q": "离根实",
+   "type": "short",
+   "expect": [
+    "doc:94df4946e2c3"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q832",
+   "q": "吞掉非",
+   "type": "short",
+   "expect": [
+    "doc:569828ab6b95"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q833",
+   "q": "冻结时",
+   "type": "short",
+   "expect": [
+    "doc:c5cf6ab64554"
+   ],
+   "source": "docs/verify-g-batch2-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q834",
+   "q": "新位置",
+   "type": "short",
+   "expect": [
+    "doc:7f4569fba31e"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q835",
+   "q": "本里只",
+   "type": "short",
+   "expect": [
+    "doc:c8bfff88a416"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q836",
+   "q": "被前缀",
+   "type": "short",
+   "expect": [
+    "doc:49aaf6241e3b"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q837",
+   "q": "小写口",
+   "type": "short",
+   "expect": [
+    "doc:ec54c9609cec"
+   ],
+   "source": "docs/verify-g-batch20-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q838",
+   "q": "服务里",
+   "type": "short",
+   "expect": [
+    "doc:ec3ee9b60448"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q839",
+   "q": "部相同",
+   "type": "short",
+   "expect": [
+    "doc:ad61ef34b41d"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q840",
+   "q": "端点清",
+   "type": "short",
+   "expect": [
+    "doc:0e3422e48687"
+   ],
+   "source": "docs/verify-g-batch21-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q841",
+   "q": "只读工",
+   "type": "short",
+   "expect": [
+    "doc:f0b2c6a754d8"
+   ],
+   "source": "docs/verify-g-batch22-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q842",
+   "q": "早退条",
+   "type": "short",
+   "expect": [
+    "doc:8d5e139bc0a4"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q843",
+   "q": "告知用",
+   "type": "short",
+   "expect": [
+    "doc:27631e113124"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q844",
+   "q": "衰减后",
+   "type": "short",
+   "expect": [
+    "doc:4c6670400dbd"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q845",
+   "q": "全文没",
+   "type": "short",
+   "expect": [
+    "doc:a0aa27c4ab9b"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q846",
+   "q": "裁剪到",
+   "type": "short",
+   "expect": [
+    "doc:d24b356ffc91"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q847",
+   "q": "换算本",
+   "type": "short",
+   "expect": [
+    "doc:5e061f8e40d0"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q848",
+   "q": "归档后",
+   "type": "short",
+   "expect": [
+    "doc:5087ccb8efd5"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q849",
+   "q": "现役从",
+   "type": "short",
+   "expect": [
+    "doc:c0256053e5b0"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q850",
+   "q": "顶部文",
+   "type": "short",
+   "expect": [
+    "doc:7404a8afbf2d"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q851",
+   "q": "负控副",
+   "type": "short",
+   "expect": [
+    "doc:30c1e612714b"
+   ],
+   "source": "docs/verify-g-batch3-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q852",
+   "q": "定义于",
+   "type": "short",
+   "expect": [
+    "doc:a07092cf00ad"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q853",
+   "q": "录内容",
+   "type": "short",
+   "expect": [
+    "doc:0d5d30dc5e53"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q854",
+   "q": "以前指",
+   "type": "short",
+   "expect": [
+    "doc:a3095e86e0ac"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q855",
+   "q": "关键实",
+   "type": "short",
+   "expect": [
+    "doc:31398b8653ce"
+   ],
+   "source": "docs/verify-g-batch4-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q856",
+   "q": "下结论",
+   "type": "short",
+   "expect": [
+    "doc:94c56e9c9f1c"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q857",
+   "q": "显著大",
+   "type": "short",
+   "expect": [
+    "doc:2533566f60f4"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q858",
+   "q": "正向事",
+   "type": "short",
+   "expect": [
+    "doc:91e11ddeef42"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q859",
+   "q": "现役值",
+   "type": "short",
+   "expect": [
+    "doc:317f6d770b06"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q860",
+   "q": "量纲内",
+   "type": "short",
+   "expect": [
+    "doc:546a093576eb"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q861",
+   "q": "忆写出",
+   "type": "short",
+   "expect": [
+    "doc:a2211baa8821"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q862",
+   "q": "唯一翻",
+   "type": "short",
+   "expect": [
+    "doc:711b038aadc9"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q863",
+   "q": "端点从",
+   "type": "short",
+   "expect": [
+    "doc:1e3cdf55dbc8"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q864",
+   "q": "全部测",
+   "type": "short",
+   "expect": [
+    "doc:4a623fc9c926"
+   ],
+   "source": "docs/verify-g-batch5-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q865",
+   "q": "后回读",
+   "type": "short",
+   "expect": [
+    "doc:e0fe99e4fb2e"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q866",
+   "q": "逐行比",
+   "type": "short",
+   "expect": [
+    "doc:ce7ddd3052ed"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q867",
+   "q": "否连上",
+   "type": "short",
+   "expect": [
+    "doc:8fa05a62d4b4"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q868",
+   "q": "负控污",
+   "type": "short",
+   "expect": [
+    "doc:0f0500b304c8"
+   ],
+   "source": "docs/verify-g-batch6-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q869",
+   "q": "针只写",
+   "type": "short",
+   "expect": [
+    "doc:a9eb4081d2be"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q870",
+   "q": "现役链",
+   "type": "short",
+   "expect": [
+    "doc:a921d12f0d4c"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q871",
+   "q": "静默判",
+   "type": "short",
+   "expect": [
+    "doc:6690e2bc9f93"
+   ],
+   "source": "docs/verify-g-batch7-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q872",
+   "q": "改情绪",
+   "type": "short",
+   "expect": [
+    "doc:2518429bbb90"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q873",
+   "q": "合成库",
+   "type": "short",
+   "expect": [
+    "doc:9dfec3536cdb"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q874",
+   "q": "配置哈",
+   "type": "short",
+   "expect": [
+    "doc:0d2baf5ba983"
+   ],
+   "source": "docs/verify-g-batch8-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q875",
+   "q": "修代码",
+   "type": "short",
+   "expect": [
+    "doc:e989385a9dcc"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q876",
+   "q": "持原值",
+   "type": "short",
+   "expect": [
+    "doc:76d208271250"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q877",
+   "q": "两者已",
+   "type": "short",
+   "expect": [
+    "doc:ebc073322073"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q878",
+   "q": "单数输",
+   "type": "short",
+   "expect": [
+    "doc:8eb3d7860ba9"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q879",
+   "q": "轮最典",
+   "type": "short",
+   "expect": [
+    "doc:63cb9edb07a8"
+   ],
+   "source": "docs/verify-g-batch9-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q880",
+   "q": "字段首",
+   "type": "short",
+   "expect": [
+    "doc:df9723f3e05a"
+   ],
+   "source": "docs/verify-g-batch9b-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q881",
+   "q": "循环取",
+   "type": "short",
+   "expect": [
+    "doc:1e65398bcea8"
+   ],
+   "source": "docs/verify-g-batch9c-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q882",
+   "q": "块内声",
+   "type": "short",
+   "expect": [
+    "doc:079aae729390"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q883",
+   "q": "新增调",
+   "type": "short",
+   "expect": [
+    "doc:a7263a3cd3d6"
+   ],
+   "source": "docs/verify-g-plugin-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q884",
+   "q": "只读边",
+   "type": "short",
+   "expect": [
+    "doc:cac8800437a8"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q885",
+   "q": "已返工",
+   "type": "short",
+   "expect": [
+    "doc:9925dcbc2725"
+   ],
+   "source": "docs/verify-g-python-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q886",
+   "q": "实体数",
+   "type": "short",
+   "expect": [
+    "doc:3169fe74d3bb"
+   ],
+   "source": "docs/verify-web-all-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q887",
+   "q": "聚合代",
+   "type": "short",
+   "expect": [
+    "doc:d3a79d74c079"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q888",
+   "q": "核心实",
+   "type": "short",
+   "expect": [
+    "doc:d0e82eb46b85"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q889",
+   "q": "实现未",
+   "type": "short",
+   "expect": [
+    "doc:102c4a338d74"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q890",
+   "q": "源包无",
+   "type": "short",
+   "expect": [
+    "doc:356acedbb4c2"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q891",
+   "q": "高成本",
+   "type": "short",
+   "expect": [
+    "doc:7c9b38a4de4b"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q892",
+   "q": "把便携",
+   "type": "short",
+   "expect": [
+    "doc:d7a737cbd086"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q893",
+   "q": "条通过",
+   "type": "short",
+   "expect": [
+    "doc:0264c59199e4"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q894",
+   "q": "忆与人",
+   "type": "short",
+   "expect": [
+    "doc:6256d718af1a"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q895",
+   "q": "直接导",
+   "type": "short",
+   "expect": [
+    "doc:0a7e16951c0b"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q896",
+   "q": "许可协",
+   "type": "short",
+   "expect": [
+    "doc:95bdbfbe5dd7"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q897",
+   "q": "以自由",
+   "type": "short",
+   "expect": [
+    "doc:9ce598dcc28b"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q898",
+   "q": "通话重",
+   "type": "short",
+   "expect": [
+    "doc:aebfc8c2f934"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q899",
+   "q": "面壳启",
+   "type": "short",
+   "expect": [
+    "doc:c7e72eeedd8a"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q900",
+   "q": "修复壳",
+   "type": "short",
+   "expect": [
+    "doc:a6f3d3d71101"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q901",
+   "q": "用户选",
+   "type": "short",
+   "expect": [
+    "doc:1458139221b4"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q902",
+   "q": "系统托",
+   "type": "short",
+   "expect": [
+    "doc:5b1ee43758e3"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q903",
+   "q": "创建该",
+   "type": "short",
+   "expect": [
+    "doc:84e12a2faa3a"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q904",
+   "q": "原来拉",
+   "type": "short",
+   "expect": [
+    "doc:77d1e7f881a6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q905",
+   "q": "时启动",
+   "type": "short",
+   "expect": [
+    "doc:a41ea96553c6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q906",
+   "q": "端与工",
+   "type": "short",
+   "expect": [
+    "doc:5c274a911bff"
+   ],
+   "source": "CONTRIBUTING.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q907",
+   "q": "门禁只",
+   "type": "short",
+   "expect": [
+    "doc:1a5d57ecbe49"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q908",
+   "q": "from lifekernel import initiative",
+   "type": "english",
+   "expect": [
+    "doc:c0ae3b5cf7ee"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q909",
+   "q": "runtime code grep",
+   "type": "english",
+   "expect": [
+    "doc:9097d5de9fba"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q910",
+   "q": "echo NONE grep",
+   "type": "english",
+   "expect": [
+    "doc:58e4b6172045"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q911",
+   "q": "code runtime configure",
+   "type": "english",
+   "expect": [
+    "doc:0f29b5ac8f89"
+   ],
+   "source": "docs/audit-d-python-chains-2026-12-15.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q912",
+   "q": "UPDATE documents SET metadata",
+   "type": "english",
+   "expect": [
+    "doc:da7cfae7d187"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q913",
+   "q": "ADD COLUMN tier TEXT GENERATED ALWAYS",
+   "type": "english",
+   "expect": [
+    "doc:94efd714835a"
+   ],
+   "source": "docs/design-final-architecture-2026-12-16.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q914",
+   "q": "that the next run reviews them",
+   "type": "english",
+   "expect": [
+    "doc:c337097097ce"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q915",
+   "q": "leave every existing row untouched",
+   "type": "english",
+   "expect": [
+    "doc:b553daef9927"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q916",
+   "q": "create virtual table",
+   "type": "english",
+   "expect": [
+    "doc:7e8be66cf447"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q917",
+   "q": "each memory has one parent",
+   "type": "english",
+   "expect": [
+    "doc:8ce799cfd2a9"
+   ],
+   "source": "docs/design-v3-research-driven-2026-12-17.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q918",
+   "q": "add standalone webchat",
+   "type": "english",
+   "expect": [
+    "doc:4e38cd5da51d"
+   ],
+   "source": "docs/dsh-native-conversation-redesign.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q919",
+   "q": "and the shipped guide type goes",
+   "type": "english",
+   "expect": [
+    "doc:76b37a81ef8e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q920",
+   "q": "tab type registers here under its",
+   "type": "english",
+   "expect": [
+    "doc:b5ea5c0a8a62"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q921",
+   "q": "duplicate guide entry",
+   "type": "english",
+   "expect": [
+    "doc:cb6df4f4e64e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q922",
+   "q": "tab component props",
+   "type": "english",
+   "expect": [
+    "doc:c637a305907e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q923",
+   "q": "你在吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q924",
+   "q": "我喊你你在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q925",
+   "q": "现在在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q926",
+   "q": "我叫你你答应吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q927",
+   "q": "我发在吗她回什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q928",
+   "q": "你怎么突然问我这个",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q929",
+   "q": "她问我是不是想她了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q930",
+   "q": "她回我在呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q931",
+   "q": "我问她在不在她怎么答",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q932",
+   "q": "我今天很累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q933",
+   "q": "累了一天了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q934",
+   "q": "我今天没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q935",
+   "q": "今天状态很差有点累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q936",
+   "q": "我今天很疲惫",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q937",
+   "q": "有点累今天",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q938",
+   "q": "晚饭吃什么好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q939",
+   "q": "晚上吃点什么好呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q940",
+   "q": "今晚吃啥好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q941",
+   "q": "不知道晚饭吃啥",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q942",
+   "q": "晚饭吃点啥呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q943",
+   "q": "她说累了就把身子丢沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q944",
+   "q": "她让我先躺沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q945",
+   "q": "她说想吃热的还是随便扒两口",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q946",
+   "q": "她想吃热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q947",
+   "q": "她听我说了两遍累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q948",
+   "q": "她说我没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q949",
+   "q": "她让我别纠结吃什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q950",
+   "q": "她说不想动就窝着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q951",
+   "q": "她说来她那儿给我弄点热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q952",
+   "q": "我今天面试怎么样了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q953",
+   "q": "面试没通过",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q954",
+   "q": "面试挂了心里难受",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q955",
+   "q": "我面试失败了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q956",
+   "q": "我今天面试没通过怎么办",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q957",
+   "q": "她说不是你的问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q958",
+   "q": "她说这次就是不合适",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q959",
+   "q": "她说想说话她就听着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q960",
+   "q": "她安慰我说难受是应该的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q961",
+   "q": "她说不是你问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q962",
+   "q": "刚才是不是卡住了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q963",
+   "q": "你是不是卡了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q964",
+   "q": "刚才卡了一下",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q965",
+   "q": "怎么刚才没反应",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q966",
+   "q": "刚才是不是有点迟钝",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q967",
+   "q": "她说愣了一下不是卡",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q968",
+   "q": "她说看到我说难受不知道说什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q969",
+   "q": "她刚才愣住不是卡住",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q970",
+   "q": "她说现在缓过来了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q971",
+   "q": "用一句话说说心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q972",
+   "q": "你现在心情怎么样",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q973",
+   "q": "说说你现在什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q974",
+   "q": "你现在的心情说说",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q975",
+   "q": "她说我难受的时候她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q976",
+   "q": "你难受的时候她什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q977",
+   "q": "她说一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q978",
+   "q": "她说她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  }
+ ]
+}

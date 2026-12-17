@@ -33,14 +33,25 @@ import time
 import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE = os.path.join(ROOT, "lifekernel", "state", "life_state.json")
-CHAT_DB = os.path.join(ROOT, "lifekernel", "state", "standalone_chat.db")
-TRAITS = os.path.join(ROOT, "state", "persona", "traits.json")
-RELATION = os.path.join(ROOT, "state", "relationship.json")
-DECISION_LOG = os.path.join(ROOT, "logs", "initiative_decisions.jsonl")
+# 数据根与代码根分离（同 standalone_webchat.DATA_ROOT 约定）：状态、库、人格、日志都在 data/
+_DATA = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+         or os.environ.get("FISH_ROOT") or ROOT)
+STATE = os.path.join(_DATA, "lifekernel", "state", "life_state.json")
+CHAT_DB = os.path.join(_DATA, "lifekernel", "state", "standalone_chat.db")
+TRAITS = os.path.join(_DATA, "state", "persona", "traits.json")
+RELATION = os.path.join(_DATA, "state", "relationship.json")
+DECISION_LOG = os.path.join(_DATA, "logs", "initiative_decisions.jsonl")
 
 sys.path.insert(0, ROOT)
 from lifekernel import contracts  # noqa: E402
+
+# F-07：静默窗只能有一个事实源。以前 engine 用 23–8、policy 用 22.5–8.5，
+# 同一刻两个门会给出相反判词（engine 说 eligible、policy 说 quiet_hours），排障时无法判定谁对。
+# 现在统一取 initiative_chat_policy 的常量（research-c §2.2/§3.3 的口径）。
+try:
+    from lifekernel.initiative_chat_policy import QUIET_START as _QS, QUIET_END as _QE
+except Exception:  # noqa: BLE001
+    _QS, _QE = 22.5, 8.5
 
 BEHAVIOR_FOR_INTENT = {
     "continue_topic": "speak_short",
@@ -51,17 +62,57 @@ BEHAVIOR_FOR_INTENT = {
 }
 
 # 校准参数
-ACTION_THRESHOLD = 0.60
+ACTION_THRESHOLD = 0.62
 CONTINUE_TENSION_THRESHOLD = 0.20
-CONNECTION_THRESHOLD = 0.48
+CONNECTION_THRESHOLD = 0.55
 WATER_THRESHOLD = 0.65
 FOOD_THRESHOLD = 0.70
-REST_ENERGY_THRESHOLD = 0.30
+# 2026-12-16：自动「歇一会儿」已停用（置 0 = 永不触发）。原因：rest 与入睡用的是同一个
+# 阈值（0.30），而 _auto_sleep 在决策之前跑 —— 睡眠总是先赢；若把 rest 阈值调高到能触发，
+# 它会不断把精力抬回 0.42 以上，导致她**永远不睡**（蓝军 48h 仿真实测 0 次入睡）。
+# 保留 SELF_CARE["rest"] 这条手动/实验路径，但不再自动触发：恢复靠睡觉。
+REST_ENERGY_THRESHOLD = 0.0
+
+
+_WARNED_PATHS = set()
+
+
+_WARN_THROTTLE = {}
+
+
+def _warn_throttled(tag, exc, window=600.0):
+    # D-17: 同一 tag 在 window 秒内只记一次，避免静默也避免刷屏。
+    now = time.time()
+    last = _WARN_THROTTLE.get(tag, 0.0)
+    if now - last < window:
+        return
+    _WARN_THROTTLE[tag] = now
+    try:
+        LOG.warning('[' + str(tag) + '] 降级但未中断: %s', str(exc)[:200])
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _load_json(path):
-    with open(path, encoding="utf-8-sig") as f:
-        return json.load(f)
+    """读取 JSON 状态文件。
+
+    缺文件或内容损坏时降级为空 dict，由调用方按「数据不可用」处理
+    （主动性策略会据空记录按 state_uncomputable 静默拒绝），避免每 30 秒一轮
+    抛异常刷日志。同一路径只告警一次。
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        if path not in _WARNED_PATHS:
+            _WARNED_PATHS.add(path)
+            LOG.warning("状态文件不存在，按不可用处理：%s", path)
+        return {}
+    except (json.JSONDecodeError, ValueError) as exc:
+        if path not in _WARNED_PATHS:
+            _WARNED_PATHS.add(path)
+            LOG.warning("状态文件解析失败，按不可用处理：%s（%s）", path, exc)
+        return {}
 
 
 def _num(value, default=0.0):
@@ -103,7 +154,14 @@ def recent_messages(limit=16, db_path=None):
 
 
 def derive_open_loop(messages, now):
-    """从最近消息派生未完成话题；只返回结构，不含原文。"""
+    """从最近消息派生未完成话题；只返回结构，不含原文。
+
+    F-23（2026-12-16）明确边界：这是**窄规则**，不是话题模型——
+    只有「最后一条是她的消息、且以问句结尾」才算未完成话题；普通没说完的话题不进这里。
+    张力曲线：前 30 分钟按 (age/1800)×importance 线性上升（她刚问过、正惦记），
+    之后转成**很慢**的持续增长（每 2 小时 +0.15×importance，上限 1.0）——
+    人的未完成事不会 30 分钟后就「彻底不想了」，但也不该指数级放大（research-c §3.3.5 不追）。
+    """
     if not messages:
         return None
     last = messages[-1]
@@ -119,7 +177,12 @@ def derive_open_loop(messages, now):
         return None
     age = max(0.0, float(now) - float(start or now))
     importance = 0.55 if kind == "her_question" else 0.70
-    tension = _clamp((age / 1800.0) * importance, 0.0, 1.0)
+    # 曲线：前 30 分钟快速升到 importance（她刚问过、正惦记）；
+    # 之后以很慢的斜率继续爬到 1.0（约 10 小时）——人的未完成事不会 30 分钟就想通了，
+    # 也不会几分钟就顶格（旧公式 54 分钟就到 1.0，等于一直「很挂念」）。
+    fast = min(1.0, age / 1800.0) * importance
+    slow = max(0.0, age - 1800.0) / 36000.0 * (1.0 - importance)
+    tension = _clamp(fast + slow, 0.0, 1.0)
     return {
         "kind": kind,
         "age_sec": round(age, 1),
@@ -133,6 +196,14 @@ def build_input(state=None, messages=None, traits=None, relationship=None,
     if state is None:
         path = state_path or os.environ.get("LYSMOR_INITIATIVE_STATE_PATH") or STATE
         state = _load_json(path)
+    # A#1：读时积分，让「状态过期」不再是拒绝主动的理由（状态本就该随墙钟演化）。
+    try:
+        import life_tick as _lt
+        if isinstance(state, dict) and state:
+            state = _lt.integrate(state)
+    except Exception as exc:  # noqa: BLE001
+        # D-17: 以前是裸 pass —— 积分失败时主动性会用过期状态判断，日志里一个字都没有。
+        _warn_throttled('integrate', exc)
     traits = traits if traits is not None else _load_json(TRAITS)
     relationship = relationship if relationship is not None else _load_json(RELATION)
     messages = messages if messages is not None else recent_messages(
@@ -227,7 +298,7 @@ def _new_intent(*, kind, urgency, reasons, now, ttl_sec=300.0, priority=40):
     }
 
 
-def evaluate(inp, now=None, quiet_start=23, quiet_end=8):
+def evaluate(inp, now=None, quiet_start=_QS, quiet_end=_QE):
     if now is None:
         try:
             now = float(os.environ.get("LYSMOR_INITIATIVE_NOW") or "")
@@ -290,8 +361,9 @@ def evaluate(inp, now=None, quiet_start=23, quiet_end=8):
         contracts.validate_intention(it)
 
     top_urgency = max((x["urgency"] for x in intents), default=0.0)
-    hour = time.localtime(now).tm_hour
-    qs, qe = int(quiet_start), int(quiet_end)
+    lt = time.localtime(now)
+    hour = lt.tm_hour + lt.tm_min / 60.0  # F-07：保留小数，22.5 不能被截成 22
+    qs, qe = float(quiet_start), float(quiet_end)
     if qs <= qe:
         quiet = qs <= hour < qe
     else:

@@ -1,0 +1,33 @@
+{
+  "model": {
+    "mode": "dsh",
+    "provider": "scm",
+    "model": "scm-flash",
+    "maxTokens": 384,
+    "temperature": 0.9,
+    "topP": 0.95,
+    "timeoutMs": 180000,
+    "custom": {
+      "baseUrl": "",
+      "apiKey": "",
+      "model": ""
+    }
+  },
+  "bridge": {
+    "port": 8791,
+    "token": "",
+    "fishRuntimeDir": "D:/DSH-PLUGIN/Lysmor/runtime/fish_runtime",
+    "autoApply": true
+  },
+  "panels": {
+    "life": 8005,
+    "brain": 8006,
+    "house": 8007,
+    "gallery": 8002,
+    "hub": 8009
+  },
+  "proactive": {
+    "pollMs": 6000,
+    "notify": true
+  }
+}

@@ -7,8 +7,11 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import sys
+
+LOG_RD = logging.getLogger(__name__)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -26,7 +29,9 @@ ACTION_TO_INTENTS = {
 ACTIVITY_REQUIRES_POTENTIAL = True
 NEED_INTENTS = frozenset({"seek_food", "seek_water", "rest"})
 
-PAUSE_FILE = os.path.join(ROOT, "state", "persona", "INITIATIVE_PAUSE")
+_DATA = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+         or os.environ.get("FISH_ROOT") or ROOT)
+PAUSE_FILE = os.path.join(_DATA, "state", "persona", "INITIATIVE_PAUSE")
 
 
 def _pause_file():
@@ -38,10 +43,24 @@ def paused():
 
 
 
+_WARNED_UNAVAILABLE = []
+
+
 def read_decision(now=None, state_path=None, chat_db=None):
-    """只读计算一次当前意图，供适配层使用。"""
-    inp = ie.build_input(state_path=state_path, chat_db=chat_db)
-    return ie.evaluate(inp, now=now)
+    """只读计算一次当前意图，供适配层使用。
+
+    记录不可用（缺 life_state、内容为空等）时返回 None 而不是抛异常：
+    上层 initiative_chat_policy.decide 对空记录按 state_uncomputable 静默拒绝，
+    与「数据缺就不用主动打扰」的既定契约一致。首次告警，之后静默。
+    """
+    try:
+        inp = ie.build_input(state_path=state_path, chat_db=chat_db)
+        return ie.evaluate(inp, now=now)
+    except (RuntimeError, OSError, ValueError) as exc:
+        if not _WARNED_UNAVAILABLE:
+            _WARNED_UNAVAILABLE.append(str(exc))
+            LOG_RD.warning("主动性决策记录不可用，按 state_uncomputable 处理：%s", exc)
+        return None
 
 
 def allowed_actions(record):
@@ -94,9 +113,10 @@ def gate(action, record, mode):
     action = str(action or "")
     if action not in ACTION_TO_INTENTS and action != "activity":
         return True, "not_gated"
-    age = (record or {}).get("state_age_sec")
-    if age is not None and float(age) > 300.0:
-        return False, "stale_state"
+    # F-15（2026-12-16）：这里以前用「状态文件 300 秒没被写 → stale_state」整段封禁。
+    # 但状态是**读时积分**的（life_tick.integrate，A#1），文件年龄只说明「后台没 tick」，
+    # 不说明状态不可信 —— 这正是 research-c §0 指出的「把后台有没有推进当成状态是否可信」。
+    # 决策侧（chat_policy）的 MAX_STATE_AGE 已经是 0（不做年龄拒绝），这里与之统一。
     if not record or not record.get("potential_action"):
         return False, "no_potential_action"
     return action in allowed_actions(record), "initiative_allowed" if action in allowed_actions(record) else "initiative_blocked"

@@ -12,7 +12,11 @@ Why: 2026-11-05 早上 DSH 打不开，双击桌面「修复打不开.cmd」也�
 import os
 import sys
 
-ROOT = r"data"
+# A#?（2026-12-16）：原来 ROOT = r"data"、EXTRA 是占位路径（C:\你的用户\Desktop）——
+# 结果**一个脚本都扫不到**却打印「全部合格」（空洞放行，假绿）。
+# 现在按 __file__ 推仓库根（code/tools -> 上两级），占位路径直接跳过。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = REPO
 EXTRA = [
     r"C:\你的用户\Desktop",
     r"C:\你的用户\Desktop\TA哦\TA驱动器",
@@ -87,6 +91,8 @@ def main():
             pass
     targets = []
     for base in [ROOT] + EXTRA:
+        if "你的用户" in base:
+            continue          # 占位路径，不是真的；以前它不存在所以只是被 os.path.isdir 跳过
         if os.path.isdir(base):
             targets.extend(walk(base))
     seen, uniq = set(), []
@@ -100,12 +106,17 @@ def main():
         if check_file(p, fix=fix):
             ok += 1
     print("检查了 %d 个脚本，没问题 %d 个。" % (len(uniq), ok))
+    if not uniq:
+        print("检查无效：一个脚本都没扫到（根目录 %s）——不是「合格」。" % ROOT)
+        return 2
     if problems:
         print("\n有问题的：")
         for kind, path, why in problems:
             print("  [%s] %s\n        %s" % (kind, path, why))
         return 1
-    print("全部合格 ✅（.cmd=CRLF+ASCII，.ps1=BOM 或纯 ASCII）")
+    # 2026-12-16：这里原来打印 emoji（✅）——父进程用 GBK 解码时 UnicodeDecodeError，
+    # stdout 直接变 None（CI/其它脚本捕获时会误判「没有输出」）。改用纯 ASCII。
+    print("ALL OK (.cmd=CRLF+ASCII, .ps1=BOM or pure ASCII)")
     return 0
 
 

@@ -28,14 +28,36 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from standalone_prompt import build_prompt  # noqa: E402
 
 
+def _loopback(base: str) -> bool:
+    """本机回环 http 端点（DSH 插件代理）。不出机器，无需 TLS。"""
+    try:
+        parsed = urllib.parse.urlparse(base)
+    except Exception:  # noqa: BLE001
+        return False
+    return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def _usable(cfg: dict) -> bool:
-    """出厂 llm_config.json 是占位符（example.invalid + 空 key），当作不可用。"""
+    """出厂 llm_config.json 是占位符（example.invalid + 空 key），当作不可用。
+
+    2026-12-14：允许 loopback http —— DSH 插件在 127.0.0.1:<dsh端口>/__lysmor-companion/llm/v1
+    开 OpenAI 兼容代理，把鱼脑接到 DSH 已注册的模型（用户不再单独填 api_key）。
+
+    D-16（2026-12-16）：外部 https 端点必须**显式同意**才可用——
+    以前任何 https + 有 key 都算可用，于是「有人改了这个文件」或「回落读到了别的 config.json」
+    就会把她的对话静默发到外部 API。现在要求 provider_sources[i].allow_external is True；
+    没有这个字段一律当不可用（上层会明确报错，聊天失败可见，而不是偷偷出网）。
+    """
     for src in (cfg.get("provider_sources") or []):
         if not isinstance(src, dict):
             continue
         base = str(src.get("api_base") or "")
         keys = [str(k).strip() for k in (src.get("key") or []) if str(k).strip()]
-        if base.startswith("https://") and "example.invalid" not in base and keys:
+        if not keys or "example.invalid" in base:
+            continue
+        if _loopback(base):
+            return True
+        if base.startswith("https://") and src.get("allow_external") is True:
             return True
     return False
 
@@ -75,6 +97,10 @@ def _derive_from_plain(path: str):
     key = str(llm.get("api_key") or "").strip()
     model = str(llm.get("model") or "").strip() or "deepseek-chat"
     if not base.startswith("https://") or "example.invalid" in base or not key:
+        return None
+    # D-16：从 config.json 回落到外部端点同样需要显式同意（llm.allow_external: true）——
+    # 否则「文件里恰好有个 api_key」就会让她的对话走外网，用户根本没同意过。
+    if llm.get("allow_external") is not True:
         return None
     return {
         "default_provider": "lysmor-config",
@@ -134,8 +160,8 @@ def resolve(cfg: dict, provider_id: str) -> dict:
         raise KeyError("provider_source not found: " + source_id)
     base = str(source.get("api_base") or "")
     parsed = urllib.parse.urlparse(base)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError("api_base 不是合法 https: " + base)
+    if not parsed.netloc or not (parsed.scheme == "https" or _loopback(base)):
+        raise ValueError("api_base 不是合法 https（或本机 http 回环）: " + base)
     keys = source.get("key") or []
     key_present = isinstance(keys, list) and any(str(x).strip() for x in keys)
     return {

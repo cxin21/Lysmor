@@ -11,6 +11,12 @@ import uuid
 LOG = logging.getLogger(__name__)
 
 
+# F-16（2026-12-16）：判定「她是被忽略还是爸爸在忙」的观察窗。
+# 原为 600s（10 分钟就判 ignored）——十分钟没回很可能只是没看手机，
+# 按 research-c §3.4 的 6 小时统计窗口对齐。
+REPLY_WINDOW = 6 * 3600.0
+
+
 class OutcomeTracker:
     """Small deep module behind mark/on_user/expire.
 
@@ -113,7 +119,7 @@ class OutcomeTracker:
         if not self.enabled():
             return
         self._save({"id": uuid.uuid4().hex[:12], "sent_at": float(now),
-                    "intent": str(intent or ""), "expires_at": float(now) + 600.0})
+                    "intent": str(intent or ""), "expires_at": float(now) + REPLY_WINDOW})
 
     def on_user(self, now: float) -> None:
         if not self.enabled():
@@ -126,12 +132,14 @@ class OutcomeTracker:
                 return
             import proactive_outcome as _po
             res = _po.classify(pending, now=float(now),
-                               user_replied_at=float(now), reply_window=600.0)
+                               user_replied_at=float(now), reply_window=REPLY_WINDOW)
             self._log({"at": "%.0f" % float(now), "action": "resolved",
                        "result": res,
                        "suggested_feedback": _po.feedback(res["status"])})
             self._write_apply_event(res.get("status"), pending, now)
             self.clear()
+            self.last_result = res          # 供调用方（退让阶梯）使用
+            return res
         finally:
             self._lock.release()
 
@@ -145,13 +153,15 @@ class OutcomeTracker:
             if not pending:
                 return
             sent = float(pending.get("sent_at") or 0.0)
-            if sent and float(now) - sent > 600.0:
+            if sent and float(now) - sent > REPLY_WINDOW:
                 import proactive_outcome as _po
-                res = _po.classify(pending, now=float(now), reply_window=600.0)
+                res = _po.classify(pending, now=float(now), reply_window=REPLY_WINDOW)
                 self._log({"at": "%.0f" % float(now), "action": "expired",
                            "result": res,
                            "suggested_feedback": _po.feedback(res["status"])})
                 self._write_apply_event(res.get("status"), pending, now)
                 self.clear()
+                self.last_result = res      # 供调用方（退让阶梯）使用
+                return res
         finally:
             self._lock.release()

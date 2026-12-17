@@ -83,6 +83,13 @@ def candidate_weights(
             weights[kind] = weight
 
     # 静默始终是候选；社交需求低、疲劳高、被忽略时更占优。
+    #
+    # F-17（2026-12-16）：下面这些常数（0.42 / 0.34 / 0.16 / 0.08、上面的 0.55 / 1.80、
+    # 重复 0.65、被忽略 0.18/0.25 地板、温度 0.55）**没有外部研究依据**，属实现自由度。
+    # 它们不是「拍脑袋后不许动」的魔法数：标定口径 = 用 /api/behavior 的 probabilities
+    # 与她真实回复率交叉看（主动发出后 6 小时内有没有回，见 outcome_tracker.REPLY_WINDOW），
+    # 若长期 silent 概率过高而回复率其实不错，就把 0.34 那一项调小。
+    # 单候选时由 choose() 短路（不假装随机）。
     silent = (
         0.42
         + 0.34 * (1.0 - social)
@@ -116,6 +123,22 @@ def choose(
                              ignored_count=ignored_count,
                              outcome_chat_multiplier=outcome_chat_multiplier,
                              outcome_silent_multiplier=outcome_silent_multiplier)
+    if len(base) <= 1:
+        # F-17：只有一个候选时（例如引擎这次没给任何 chat 意图、只剩静默），
+        # 再抽 Gumbel 也只会选它——那不是「带随机性的仲裁」，是伪装。直接短路。
+        only = next(iter(base), SILENT)
+        return {
+            "selected": only,
+            "base_weights": {only: round(float(base.get(only, 0.0)), 4)},
+            "scores": {only: round(float(base.get(only, 0.0)), 4)},
+            "probabilities": {only: 1.0},
+            "seed": seed,
+            "temperature": float(temperature),
+            "last_action": str(last_action or ""),
+            "ignored_count": max(0, int(ignored_count or 0)),
+            "chat_eligible": [k for k in base if k in CHAT_ACTIONS],
+            "single_candidate": True,
+        }
     rng = random.Random(seed)
     scores = {k: base[k] + temperature * _gumbel(rng) for k in base}
     selected = max(scores, key=scores.get)

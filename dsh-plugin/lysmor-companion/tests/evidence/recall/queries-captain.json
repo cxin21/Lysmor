@@ -1,0 +1,1052 @@
+{
+ "count": 102,
+ "queries": [
+  {
+   "id": "c1",
+   "q": "我：在吗",
+   "type": "verbatim",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "literal"
+  },
+  {
+   "id": "c2",
+   "q": "你在吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "c3",
+   "q": "我喊你你在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "c4",
+   "q": "现在在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "c5",
+   "q": "我叫你你答应吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "c6",
+   "q": "我发在吗她回什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "c7",
+   "q": "在吗",
+   "type": "short",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "literal"
+  },
+  {
+   "id": "c8",
+   "q": "她：在呢",
+   "type": "verbatim",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "literal"
+  },
+  {
+   "id": "c9",
+   "q": "怎么突然问这个",
+   "type": "fragment",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "literal"
+  },
+  {
+   "id": "c10",
+   "q": "你怎么突然问我这个",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "c11",
+   "q": "她问我是不是想她了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "c12",
+   "q": "她回我在呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "c13",
+   "q": "我问她在不在她怎么答",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "c14",
+   "q": "想我啦",
+   "type": "short",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "literal"
+  },
+  {
+   "id": "c15",
+   "q": "在呢",
+   "type": "short",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "literal"
+  },
+  {
+   "id": "c16",
+   "q": "我：今天有点累",
+   "type": "verbatim",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "literal"
+  },
+  {
+   "id": "c17",
+   "q": "今天有点累",
+   "type": "fragment",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "literal"
+  },
+  {
+   "id": "c18",
+   "q": "我今天很累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c19",
+   "q": "累了一天了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c20",
+   "q": "我今天没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c21",
+   "q": "今天状态很差有点累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c22",
+   "q": "我今天很疲惫",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c23",
+   "q": "有点累今天",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "c24",
+   "q": "有点累",
+   "type": "short",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "literal"
+  },
+  {
+   "id": "c25",
+   "q": "今天累",
+   "type": "short",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "literal"
+  },
+  {
+   "id": "c26",
+   "q": "我：晚饭吃点什么好呢",
+   "type": "verbatim",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "literal"
+  },
+  {
+   "id": "c27",
+   "q": "吃点什么好呢",
+   "type": "fragment",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "literal"
+  },
+  {
+   "id": "c28",
+   "q": "晚饭吃什么好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "c29",
+   "q": "晚上吃点什么好呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "c30",
+   "q": "今晚吃啥好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "c31",
+   "q": "不知道晚饭吃啥",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "c32",
+   "q": "晚饭吃点啥呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "c33",
+   "q": "晚饭",
+   "type": "short",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "literal"
+  },
+  {
+   "id": "c34",
+   "q": "吃什么",
+   "type": "short",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "literal"
+  },
+  {
+   "id": "c35",
+   "q": "她：在的在的",
+   "type": "verbatim",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "literal"
+  },
+  {
+   "id": "c36",
+   "q": "累了就先把身子往沙发上一丢",
+   "type": "fragment",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "literal"
+  },
+  {
+   "id": "c37",
+   "q": "她说累了就把身子丢沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "c38",
+   "q": "她让我先躺沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "c39",
+   "q": "她说想吃热的还是随便扒两口",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "c40",
+   "q": "她想吃热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "c41",
+   "q": "沙发",
+   "type": "short",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "literal"
+  },
+  {
+   "id": "c42",
+   "q": "扒两口",
+   "type": "short",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "literal"
+  },
+  {
+   "id": "c43",
+   "q": "听你说了两遍累",
+   "type": "verbatim",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "literal"
+  },
+  {
+   "id": "c44",
+   "q": "是真的没什么力气了吧",
+   "type": "fragment",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "literal"
+  },
+  {
+   "id": "c45",
+   "q": "她听我说了两遍累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "c46",
+   "q": "她说我没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "c47",
+   "q": "她让我别纠结吃什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "c48",
+   "q": "她说不想动就窝着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "c49",
+   "q": "她说来她那儿给我弄点热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "c50",
+   "q": "力气",
+   "type": "short",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "literal"
+  },
+  {
+   "id": "c51",
+   "q": "弄点热的",
+   "type": "short",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "literal"
+  },
+  {
+   "id": "c52",
+   "q": "我：我今天面试没过，有点难受",
+   "type": "verbatim",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "literal"
+  },
+  {
+   "id": "c53",
+   "q": "面试没过，有点难受",
+   "type": "fragment",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "literal"
+  },
+  {
+   "id": "c54",
+   "q": "我今天面试怎么样了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "c55",
+   "q": "面试没通过",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "c56",
+   "q": "面试挂了心里难受",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "c57",
+   "q": "我面试失败了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "c58",
+   "q": "我今天面试没通过怎么办",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "c59",
+   "q": "面试",
+   "type": "short",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "literal"
+  },
+  {
+   "id": "c60",
+   "q": "难受",
+   "type": "short",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "literal"
+  },
+  {
+   "id": "c61",
+   "q": "难受是应该的",
+   "type": "verbatim",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "literal"
+  },
+  {
+   "id": "c62",
+   "q": "别急着消化",
+   "type": "fragment",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "literal"
+  },
+  {
+   "id": "c63",
+   "q": "她说不是你的问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "c64",
+   "q": "她说这次就是不合适",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "c65",
+   "q": "她说想说话她就听着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "c66",
+   "q": "她安慰我说难受是应该的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "c67",
+   "q": "她说不是你问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "c68",
+   "q": "不合适",
+   "type": "short",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "literal"
+  },
+  {
+   "id": "c69",
+   "q": "消化",
+   "type": "short",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "literal"
+  },
+  {
+   "id": "c70",
+   "q": "我：刚才是不是有点卡住了",
+   "type": "verbatim",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "literal"
+  },
+  {
+   "id": "c71",
+   "q": "有点卡住了",
+   "type": "fragment",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "literal"
+  },
+  {
+   "id": "c72",
+   "q": "刚才是不是卡住了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "c73",
+   "q": "你是不是卡了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "c74",
+   "q": "刚才卡了一下",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "c75",
+   "q": "怎么刚才没反应",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "c76",
+   "q": "刚才是不是有点迟钝",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "c77",
+   "q": "卡住",
+   "type": "short",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "literal"
+  },
+  {
+   "id": "c78",
+   "q": "刚才",
+   "type": "short",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "literal"
+  },
+  {
+   "id": "c79",
+   "q": "刚才愣了一下",
+   "type": "verbatim",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "literal"
+  },
+  {
+   "id": "c80",
+   "q": "现在缓过来了",
+   "type": "fragment",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "literal"
+  },
+  {
+   "id": "c81",
+   "q": "她说愣了一下不是卡",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "c82",
+   "q": "她说看到我说难受不知道说什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "c83",
+   "q": "她刚才愣住不是卡住",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "c84",
+   "q": "她说现在缓过来了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "c85",
+   "q": "愣了一下",
+   "type": "short",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "literal"
+  },
+  {
+   "id": "c86",
+   "q": "缓过来",
+   "type": "short",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "literal"
+  },
+  {
+   "id": "c87",
+   "q": "我：用一句话说说你现在的心情",
+   "type": "verbatim",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "literal"
+  },
+  {
+   "id": "c88",
+   "q": "说说你现在的心情",
+   "type": "fragment",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "literal"
+  },
+  {
+   "id": "c89",
+   "q": "用一句话说说心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "c90",
+   "q": "你现在心情怎么样",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "c91",
+   "q": "说说你现在什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "c92",
+   "q": "你现在的心情说说",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "c93",
+   "q": "心情",
+   "type": "short",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "literal"
+  },
+  {
+   "id": "c94",
+   "q": "一句话",
+   "type": "short",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "literal"
+  },
+  {
+   "id": "c95",
+   "q": "你难受的时候，我一点想笑的心思都没有",
+   "type": "verbatim",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "literal"
+  },
+  {
+   "id": "c96",
+   "q": "一点想笑的心思都没有",
+   "type": "fragment",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "literal"
+  },
+  {
+   "id": "c97",
+   "q": "她说我难受的时候她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "c98",
+   "q": "你难受的时候她什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "c99",
+   "q": "她说一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "c100",
+   "q": "她说她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "c101",
+   "q": "心思",
+   "type": "short",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "literal"
+  },
+  {
+   "id": "c102",
+   "q": "想笑",
+   "type": "short",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "literal"
+  }
+ ]
+}

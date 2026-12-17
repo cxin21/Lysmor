@@ -39,9 +39,7 @@
 | **角色形象素材**（Live2D .moc3 + 贴图 / 立绘） | 形象属于角色本人，开源包不附带任何形象 | 使用者自备；配置向导「🎨 素材导入」一键导入到 `code/video/static/live2d/` |
 | 表情包素材 | 同理 | 自备；向导「🎨 素材导入」导入到 `code/assets/stickers/` |
 | 视频通话背景 | 同理 | 自备；向导「🎨 素材导入」导入到 `code/video/static/backgrounds/` |
-| 桌宠形象 | 同理 | 自备；向导「🎨 素材导入」导入到 `code/app/petweb/whale/` |
 | 大平层户型 | 户型属于部署者自己的家 | 把 `code/houseviz/plan.json.example` 复制成 `plan.json` 再改成自己的布局（不建会起不来） |
-| Electron 运行时（可选） | 只有想把聊天页包成独立桌面 App 才需要 | electronjs.org；壳源码在 `code/app/` |
 | Android 平台工具 adb（可选） | 眼镜部署用 | Android SDK Platform-Tools |
 
 ## 三个提醒

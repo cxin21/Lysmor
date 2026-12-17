@@ -29,7 +29,8 @@ def classify(
     now: float,
     user_replied_at: float | None = None,
     interrupted_at: float | None = None,
-    reply_window: float = 600.0,
+    # F-16：观察窗与 outcome_tracker.REPLY_WINDOW 对齐（原 600s —— 十分钟没回就判忽略太急）。
+    reply_window: float = 6 * 3600.0,
 ) -> dict:
     """分类一条待处理主动消息。
 
@@ -41,7 +42,7 @@ def classify(
     if sent_at <= 0:
         raise ValueError("pending.sent_at required")
     now = float(now)
-    window = max(1.0, _num(reply_window, 600.0))
+    window = max(1.0, _num(reply_window, 6 * 3600.0))
 
     status = PENDING
     if interrupted_at is not None and _num(interrupted_at) >= sent_at:
@@ -77,10 +78,13 @@ def feedback(status: str) -> dict:
             "next_chat_multiplier": 1.15,
             "next_silent_multiplier": 0.95,
         },
+        # F-16（2026-12-16，research-c §3.3.5 硬点）：没被回不是「被伤害」。
+        # 以前这里写 sadness +0.04 / cortisol +0.03 / loneliness +0.02 ——
+        # 把「被忽略」变成她的委屈来源，正是研究禁止的内疚诱导燃料（而且现役
+        # LYSMOR_OUTCOME_APPLY=1 会把这条真的写进她的状态）。
+        # 正确语义：**退让**不是惩罚——她理解成「爸爸在忙」，行为上更安静、
+        # 下次更少主动；情绪上不扣分（所以下面只有行为乘子，没有情绪增量）。
         IGNORED: {
-            "sadness": 0.04,
-            "cortisol": 0.03,
-            "loneliness": 0.02,
             "next_chat_multiplier": 0.75,
             "next_silent_multiplier": 1.20,
         },

@@ -1,0 +1,137 @@
+{
+  "personaCoverage": {
+    "identity_anchor.txt": {
+      "inBrainSystemPrompt": true,
+      "bytes": 96
+    },
+    "identity.txt": {
+      "inBrainSystemPrompt": false,
+      "reason": "chat_context.load_identity_anchor 先读 identity_anchor.txt 命中即返回，identity.txt 不会被鱼脑读取；插件侧人格卡读它",
+      "bytes": 312
+    },
+    "traits.json": {
+      "inBrainSystemPrompt": false,
+      "reason": "鱼脑提示词的 trait_warmth/sensitivity/resilience 只读 life_state.json；life_state 三个值=[0.78, 0.86, 0.58]，traits.json 温柔度=None —— 未同步，性格句恒走中性档",
+      "lifeStateTraits": [
+        0.78,
+        0.86,
+        0.58
+      ],
+      "traitsFileWarmth": null
+    },
+    "beliefs.jsonl": {
+      "inBrainSystemPrompt": false,
+      "reason": "全仓无任何 .py 读取 beliefs.jsonl（grep 证据见报告）；插件人格卡只渲染「长期信念：N 条」计数",
+      "count": 6
+    },
+    "persona_origin_events.jsonl": {
+      "inBrainSystemPrompt": false,
+      "reason": "起源事件是溯源记录，不参与任何提示词装配"
+    },
+    "memoryInjectionSurface": "user 消息末尾【你记得的一些事】段（不是 system）"
+  },
+  "generatedAt": "2026-12-15 09:08:38",
+  "env": {
+    "FISH_ROOT": "D:\\DSH-PLUGIN\\Lysmor\\runtime\\fish_runtime",
+    "LYSMOR_DATA_DIR": "D:\\DSH-PLUGIN\\Lysmor\\data"
+  },
+  "sources": {
+    "anchor": "D:\\DSH-PLUGIN\\Lysmor\\data\\state\\persona\\identity_anchor.txt",
+    "life": "D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json",
+    "house": "D:\\DSH-PLUGIN\\Lysmor\\data\\state\\house-state.json",
+    "memoryDb": "D:\\DSH-PLUGIN\\Lysmor\\data\\livingmemory\\livingmemory.db",
+    "memoryRows": 15
+  },
+  "rounds": {
+    "reply": 100,
+    "stream": 30
+  },
+  "totals": {
+    "assertions": 2210,
+    "hits": 2210,
+    "missRate": 0.0
+  },
+  "tiers": {
+    "reply": {
+      "assertions": 1700,
+      "hits": 1700,
+      "missRate": 0.0
+    },
+    "stream": {
+      "assertions": 510,
+      "hits": 510,
+      "missRate": 0.0
+    }
+  },
+  "fields": {
+    "identity_anchor_full": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "address_override": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "house_block_expected": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "house_room_name": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "axis_dopamine": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "axis_oxytocin": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "axis_cortisol": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "axis_serotonin": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "axis_noradrenaline": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "body_hunger": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "body_thirst": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "trait_warmth": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "body_line": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "memory_block_header": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "memory_hit_target": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "output_format": {
+      "assertions": 130,
+      "hits": 130
+    },
+    "provider_reached": {
+      "assertions": 130,
+      "hits": 130
+    }
+  },
+  "failures": []
+}

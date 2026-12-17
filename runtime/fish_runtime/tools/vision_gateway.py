@@ -12,17 +12,26 @@ from __future__ import annotations
 import base64
 import json
 import os
+import sys
 import threading
 import time
 
 import requests
 
-BASE_URL = os.environ.get("FISH_VISION_BASE_URL", "https://api.deepseek.com").rstrip("/")
-MODEL = os.environ.get("FISH_VISION_MODEL", "deepseek-flash")
-KEY_PATH = os.environ.get(
-    "FISH_VISION_KEY_FILE",
-    r"data\state\vision_deepseek.key",
-)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+import dsh_llm  # noqa: E402  唯一的模型入口：一律走 DSH，绝不回退外部供应商
+
+
+def _dsh() -> tuple:
+    """每次现取 (base, key, model)：宿主重启会换端口，插件自愈会更新端点配置。"""
+    return dsh_llm.base(), dsh_llm.key(), dsh_llm.model(os.environ.get("FISH_VISION_MODEL") or "")
+
+
+def _model() -> str:
+    try:
+        return _dsh()[2]
+    except Exception:  # noqa: BLE001
+        return ""
 TIMEOUT = float(os.environ.get("FISH_VISION_TIMEOUT", "8"))
 MAX_TOKENS = int(os.environ.get("FISH_VISION_MAX_TOKENS", "768"))
 RETRIES = 1
@@ -69,14 +78,39 @@ def _record(result: dict) -> dict:
 
 
 def _api_key() -> str:
-    env = os.environ.get("FISH_VISION_KEY") or os.environ.get("DEEPSEEK_API_KEY")
-    if env:
-        return env.strip()
+    """视觉也不再持有外部供应商密钥：key 就是 DSH 代理的静态 key。"""
     try:
-        with open(KEY_PATH, encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
+        return dsh_llm.key()
+    except Exception:  # noqa: BLE001
         return ""
+
+
+_CAP = {"at": 0.0, "ok": False, "why": ""}
+
+
+def _multimodal_ready() -> tuple:
+    """DSH 代理能不能把图片真的送到模型。
+
+    为什么需要：宿主重启前加载的旧版插件会把 image 块过滤掉，模型只看到文字，
+    于是回一句「我看不到图片」——调用方拿到 200 会误以为看图成功。旧版插件的
+    /health 没有 multimodal 字段，据此判定，失败要说实话而不是伪造观测。
+    """
+    now = time.time()
+    if now - _CAP["at"] < 30:
+        return _CAP["ok"], _CAP["why"]
+    ok, why = False, "capability_unknown"
+    try:
+        base, key = dsh_llm.endpoint()
+        import urllib.request
+        req = urllib.request.Request(base + "/health", headers={"Authorization": "Bearer " + key})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        ok = bool(data.get("multimodal"))
+        why = "" if ok else "宿主插件版本过旧：重启 DSH 后视觉才会生效"
+    except Exception as exc:  # noqa: BLE001
+        why = "capability_probe_failed: " + str(exc)[:120]
+    _CAP.update({"at": now, "ok": ok, "why": why})
+    return ok, why
 
 
 def _mime(image: bytes) -> str:
@@ -130,7 +164,7 @@ def _prompt(goal: str, context: dict) -> str:
 
 def _post(payload: dict, key: str, timeout: float):
     return requests.post(
-        BASE_URL + "/chat/completions",
+        _dsh()[0] + "/chat/completions",
         headers={
             "Authorization": "Bearer " + key,
             "Content-Type": "application/json",
@@ -150,16 +184,20 @@ def observe(
     """One multimodal call. Returns a plain dict; never raises for API errors."""
     started = time.time()
     if not image:
-        return _record({"ok": False, "provider": "deepseek", "model": MODEL,
+        return _record({"ok": False, "provider": "dsh-host", "model": _model(),
                         "error": "empty_image", "latency_ms": 0})
     key = _api_key()
     if not key:
-        return _record({"ok": False, "provider": "deepseek", "model": MODEL,
+        return _record({"ok": False, "provider": "dsh-host", "model": _model(),
                         "error": "missing_api_key", "latency_ms": 0})
+    ready, why = _multimodal_ready()
+    if not ready:
+        return _record({"ok": False, "provider": "dsh-host", "model": _model(),
+                        "error": "multimodal_unavailable", "detail": why, "latency_ms": 0})
 
     # One in-flight request per process. Callers should skip, not queue.
     if not _LOCK.acquire(blocking=False):
-        return _record({"ok": False, "provider": "deepseek", "model": MODEL,
+        return _record({"ok": False, "provider": "dsh-host", "model": _model(),
                         "error": "busy", "latency_ms": 0})
     try:
         prompt = _prompt(goal, context or {})
@@ -170,7 +208,7 @@ def observe(
         last_error = None
         for attempt in range(attempts):
             payload = {
-                "model": MODEL,
+                "model": _model(),
                 "messages": [{
                     "role": "user",
                     "content": [
@@ -227,8 +265,8 @@ def observe(
                 pass
             return _record({
                 "ok": True,
-                "provider": "deepseek",
-                "model": MODEL,
+                "provider": "dsh-host",
+                "model": _model(),
                 "source": source,
                 "goal": goal,
                 "text": content,
@@ -240,8 +278,8 @@ def observe(
             })
         return _record({
             "ok": False,
-            "provider": "deepseek",
-            "model": MODEL,
+            "provider": "dsh-host",
+            "model": _model(),
             "source": source,
             "goal": goal,
             "error": last_error or "unknown",
@@ -254,9 +292,9 @@ def observe(
 def health() -> dict:
     return {
         "ok": bool(_api_key()),
-        "provider": "deepseek",
-        "model": MODEL,
-        "base_url": BASE_URL,
+        "provider": "dsh-host",
+        "model": _model(),
+        "base_url": _dsh()[0],
         "key_configured": bool(_api_key()),
         "local_fallback": False,
     }
@@ -268,14 +306,14 @@ def text_chat(prompt: str, max_tokens: int = 512, timeout: float = 20.0) -> dict
     if not key:
         return {"ok": False, "backend": "cloud", "error": "missing_api_key"}
     payload = {
-        "model": MODEL,
+        "model": _model(),
         "messages": [{"role": "user", "content": str(prompt or "")}],
         "max_tokens": max(512, int(max_tokens)),
         "temperature": 0.2,
     }
     try:
         resp = requests.post(
-            BASE_URL + "/chat/completions",
+            _dsh()[0] + "/chat/completions",
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             json=payload,
             timeout=timeout,

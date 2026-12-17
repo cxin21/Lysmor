@@ -31,7 +31,7 @@ exit /b 0
 
 :nopython
 echo.
-echo [!] Python 3.12 was not found on PATH.
+echo [!] Python 3.11+ was not found on PATH.
 echo     Install it from https://www.python.org/downloads/
 echo     Tick "Add python.exe to PATH" during setup, then double-click this file again.
 echo.

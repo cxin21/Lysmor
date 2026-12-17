@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Lysmor Desktop local server + native desktop window.
 
 Run:
@@ -768,7 +768,8 @@ def _hub_healthy(port: int = 8009, timeout: float = 2.0) -> bool:
 def _fullstack_healthy() -> bool:
     """True only when Hub + all 7 function services answer."""
     import urllib.request
-    checks = ((8001, "/api/health"), (8002, "/"), (8003, "/"), (8005, "/"),
+    # 聊天现役是鱼脑 8791（8001 桩栈已退役）；与 tools/fullstack_health.py、hub.SERVICES 同口径。
+    checks = ((8791, "/api/health"), (8002, "/"), (8003, "/"), (8005, "/"),
               (8006, "/"), (8007, "/"), (8010, "/health"))
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for port, path in checks:
@@ -962,7 +963,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 
 
 

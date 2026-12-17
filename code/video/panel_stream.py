@@ -204,8 +204,21 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
+
+def _mk_server(host, port, handler_cls):
+    """Windows 上 SO_REUSEADDR 允许抢占已监听端口（后启动者接管流量，表现为「静默劫持」）。
+    本项目所有服务都在本机单实例运行，所以在 Windows 关闭地址复用；POSIX 保留默认（TIME_WAIT 友好）。"""
+    import os as _os
+    from http.server import ThreadingHTTPServer as _T
+
+    class _Srv(_T):
+        allow_reuse_address = (_os.name != "nt")
+
+    return _Srv((host, port), handler_cls)
+
+
 if __name__ == "__main__":
     threading.Thread(target=_loop, daemon=True).start()
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv = _mk_server("0.0.0.0", PORT, Handler)
     print("[panel] http://127.0.0.1:%d/panel.mjpg" % PORT, flush=True)
     srv.serve_forever()

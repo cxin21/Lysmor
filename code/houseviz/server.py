@@ -30,28 +30,41 @@ from urllib.parse import urlparse, unquote
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import gate  # noqa: E402  共用访问口令
 from static_safety import StaticPathError, safe_file  # noqa: E402
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
 PLAN_PATH = os.environ.get("HOUSE_PLAN") or os.path.join(ROOT, "plan.json")
-STATE_PATH = os.environ.get("HOUSE_STATE") or os.path.join(ROOT, "house-state.json")
-EVENTS_OUT = os.environ.get("HOUSE_EVENTS") or os.path.join(ROOT, "mood_events.jsonl")
 MOVE_IN = os.environ.get("HOUSE_MOVE") or os.path.join(ROOT, "move_requests.jsonl")
 DATA_DIR = os.environ.get("LYSMOR_DATA_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+EVENTS_OUT = os.environ.get("HOUSE_EVENTS") or os.path.join(DATA_DIR, "state", "mood_events.jsonl")
 BG_DIR = os.path.join(DATA_DIR, "video", "static", "bg")
 ART_DIR = os.path.join(DATA_DIR, "art", "gallery")
 
+# 房间状态属于数据，不写代码目录：与 mood_prompt_core 读的必须是同一份。
+STATE_PATH = os.environ.get("HOUSE_STATE") or os.path.join(DATA_DIR, "state", "house-state.json")
+os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+
 MOOD = os.environ.get("HOUSE_MOOD") or os.path.join(DATA_DIR, "state", "mood_state.json")
+LIFE_STATE = os.path.join(DATA_DIR, "lifekernel", "state", "life_state.json")
 PROACTIVE = os.environ.get("HOUSE_PROACTIVE") or os.path.join(DATA_DIR, "state", "proactive_state.json")
 
 PORT = int(os.environ.get("HOUSE_PORT") or 8007)
 TICK = 2.0
+
+
+def _logline(msg):
+    """带时标的统一日志出口（A#23）。"""
+    try:
+        print("[house] %s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg), flush=True)
+    except Exception:  # noqa: BLE001
+        pass
 WALK = 0.62          # 常速 m/s
 HURRY = 1.15         # 急着上厕所
 TIRED = 0.46         # 困/夜里
 
-PLAN = json.load(open(PLAN_PATH, encoding="utf-8"))
+PLAN = read_json(PLAN_PATH)
 
 
 # ---------------------------------------------------------------- 小工具
@@ -189,14 +202,34 @@ def nearest_node(point):
 
 # 每个房间自己的节点：找最近点只能在本房间的节点里找，
 # 否则会从阳台一路"穿墙"到厕所门口（2026-10-31 体检抓到过）
-ROOM_NODES = {
-    "dad_room": ["user"],
-    "kitchen": ["kitchen"],
-    "living": ["lw", "lc", "le", "se", "sw", "dining", "entry"],
-    "her_room": ["hdoor", "hd", "hr"],
-    "toilet": ["td", "ti"],
-    "balcony": ["balcony"],
-}
+def _derive_room_nodes():
+    """按平面图把导航节点归属到各逻辑房间。
+
+    以前这里是手写的节点名清单（dining / hdoor / hd / hr / td / ti / user…），
+    但 plan.json 的 nav.nodes 只有 dad/lw/lc/le/se/sw —— 名字对不上，
+    每 2 秒的 tick 都抛 KeyError: 'dining'，房间模拟、走动、状态落盘全停。
+    现在改为从 plan 的 spots 反推：节点离哪个房间的落脚点最近就归哪个房间。
+    """
+    anchors = {}
+    for rid, spots in (PLAN.get("spots") or {}).items():
+        pts = [tuple(p) for p in spots.values()
+               if isinstance(p, (list, tuple)) and len(p) == 2]
+        if pts:
+            anchors[rid] = pts
+    if not anchors or not NODES:
+        return {}
+    out = {}
+    for nid, pos in NODES.items():
+        rid = min(anchors, key=lambda r: min(dist(pos, p) for p in anchors[r]))
+        out.setdefault(rid, []).append(nid)
+    # 每个房间至少要有一个可用节点：房间没有节点时取全图最近的那个
+    for rid, pts in anchors.items():
+        if not out.get(rid):
+            out[rid] = [min(NODES, key=lambda n: min(dist(NODES[n], p) for p in pts))]
+    return out
+
+
+ROOM_NODES = _derive_room_nodes()
 
 
 def room_at(point):
@@ -421,6 +454,10 @@ class House:
     # ---------- 信号
     def _read_signals(self, now):
         mood = load_json(MOOD, {})
+        if not isinstance(mood, dict) or not mood:
+            mood = load_json(LIFE_STATE, {})
+        if not isinstance(mood, dict):
+            mood = {}
         proactive = load_json(PROACTIVE, {})
         unanswered = 0
         last_sent = 0.0
@@ -447,7 +484,7 @@ class House:
         # 饿了且冰箱里有你存的吃的；渴得不行时去饮水机（水永远是满的）
         # 人格自主（§176）：你给了她吃饭权后，冰箱的"自动吃"让位给她的决定
         try:
-            _gate = json.load(open(os.path.join(DATA_DIR, "state", "persona", "observer_gate.json"), encoding="utf-8"))
+            _gate = read_json(os.path.join(DATA_DIR, "state", "persona", "observer_gate.json"))
             _auto_eat_off = bool((_gate.get("rights") or {}).get("body_eat"))
         except Exception:
             _auto_eat_off = False
@@ -727,7 +764,7 @@ class House:
                 if not self.water_fired and now - self.water_since > 15:
                     # 生理自主（§177）：喝水权交给她的决定后，自动去倒水的反射让位
                     try:
-                        _g = json.load(open(os.path.join(DATA_DIR, "state", "persona", "observer_gate.json"), encoding="utf-8"))
+                        _g = read_json(os.path.join(DATA_DIR, "state", "persona", "observer_gate.json"))
                         _auto_water_off = bool((_g.get("rights") or {}).get("body_water"))
                     except Exception:
                         _auto_water_off = False
@@ -822,11 +859,20 @@ HOUSE = House()
 
 
 def _loop():
+    # A#23：日志必须带时标。以前 967 条 "tick failed" 没有时间戳，事后无法界定
+    # 「从什么时候开始坏、坏了多久」，只能按行序猜。同时把连续失败聚合成一条，
+    # 既不刷屏、也不会让故障淹没在噪音里。
+    _fails = {"n": 0}
     while True:
         try:
             HOUSE.tick()
+            if _fails["n"]:
+                _logline("tick 恢复（此前连续失败 %d 次）" % _fails["n"])
+                _fails["n"] = 0
         except Exception as exc:  # noqa: BLE001 守护不能死
-            print("[house] tick failed: %s" % exc, flush=True)
+            _fails["n"] += 1
+            if _fails['n'] == 1 or _fails['n'] % 60 == 0:
+                _logline("tick failed ×%d: %s: %s" % (_fails["n"], type(exc).__name__, exc))
         time.sleep(TICK)
 
 
@@ -1018,11 +1064,23 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     threading.Thread(target=_loop, daemon=True).start()
     time.sleep(0.3)
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print("[house] 大平层服务 http://127.0.0.1:%d/" % PORT, flush=True)
+    srv = _mk_server("0.0.0.0", PORT, Handler)
+    _logline("大平层服务 http://127.0.0.1:%d/" % PORT)
     srv.serve_forever()
+
+
+
+def _mk_server(host, port, handler_cls):
+    """Windows 上 SO_REUSEADDR 允许抢占已监听端口（后启动者接管流量，表现为「静默劫持」）。
+    本项目所有服务都在本机单实例运行，所以在 Windows 关闭地址复用；POSIX 保留默认（TIME_WAIT 友好）。"""
+    import os as _os
+    from http.server import ThreadingHTTPServer as _T
+
+    class _Srv(_T):
+        allow_reuse_address = (_os.name != "nt")
+
+    return _Srv((host, port), handler_cls)
 
 
 if __name__ == "__main__":
     main()
-

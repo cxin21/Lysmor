@@ -10,6 +10,7 @@
 import json
 import os
 import time
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 NAILS = r"data\state\persona\nails.json"
 QUOTE_TTL = 72 * 3600.0      # 原话保留 72 小时
@@ -26,7 +27,7 @@ LONG_PROMISE = ("下周", "月底", "周末", "下个月", "放假", "回来")
 
 def _load():
     try:
-        return json.load(open(NAILS, encoding="utf-8"))
+        return read_json(NAILS)
     except Exception:  # noqa: BLE001
         return {"names": [], "promises": [], "quotes": []}
 

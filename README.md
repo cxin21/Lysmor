@@ -77,29 +77,25 @@ Lysmor 把一套完整的「AI 伴侣」系统拆成可复用的模块：长期�
 
 ## 素材导入
 
-Live2D 模型、表情包、视频通话背景、桌宠形象都需使用者自备（本项目不附带任何角色形象素材）。打开 **`一键配置.cmd`** → 页面里的 **「🎨 素材导入」** 可直接导入：
+Live2D 模型、表情包、视频通话背景都需使用者自备（本项目不附带任何角色形象素材）。打开 **`一键配置.cmd`** → 页面里的 **「🎨 素材导入」** 可直接导入：
 
 | 素材 | 导入位置 |
 |---|---|
 | Live2D 模型（.moc3 + .model3.json + 贴图文件夹） | `code/video/static/live2d/` |
 | 表情包 | `code/assets/stickers/` |
 | 视频通话背景（图片 / 视频） | `code/video/static/backgrounds/` |
-| 桌宠形象 | `code/app/petweb/whale/` |
 
 素材只保存在本地数据目录，不会上传到任何地方。
 
 ---
 
-## 桌面入口（可选）
+## DSH 插件
 
-`code/app/launch_with_check.py` 提供一个带体检的桌面入口：
+形态层只有一个落点：`dsh-plugin/lysmor-companion`（DSH 插件）。
 
-```bash
-python code/app/launch_with_check.py
-```
-
-启动前先检查各依赖服务（可视化窗口列出每个服务的在线状态），缺失的自动拉起，
-全部就绪后自动打开总入口；有服务未就绪时可以选择「重新检查」或「打开入口」。
+- 对话发生在 DSH 会话里，会话就是 DSH 的会话；
+- 形象是插件自带的 Live2D（`assets/live2d/`），由 LLM 通过 `lysmor_live2d` 工具控动作；
+- 旧的桌宠页面 / Electron 壳 / OBS 叠加已整体移除，不再维护。
 
 ---
 
@@ -138,6 +134,12 @@ python code\app\obs_overlay.py --port 9455
 | [登入清单](docs/login-checklist.md) | 需要准备的账号与密钥 |
 | [架构总览](docs/architecture.md) | 模块关系与数据流 |
 | [界面设计](docs/ui-design.md) | 各页面的设计说明 |
+| [外部调研与设计 v3](docs/design-v3-research-driven-2026-12-17.md) | 25 个 GitHub 项目对照、17 条设计增量、迭代与对抗性审查记录（2026-12-17） |
+| [外部调研清单](docs/research/ext-2026-12-17/00-index.md) | 四视角 25 个项目的索引、核实级别与未核实边界 |
+| [实时语音/视频延迟调研](docs/research/2026-12-17-realtime-latency.md) | 通话与工具轮「为什么等很久」的链路归因、26 个 GitHub 项目对照、按优先级落到模块的改动建议（2026-12-17） |
+| [通话中插话与双线设计](docs/research/2026-12-17-interjection.md) | 通话中随时插话：现状「排队/作废」两端、DSH steer 语义、16 个仓库 17 条外部机制、两线一闸与三级可见性、按 P0/P1/P2 的改动清单（2026-12-17） |
+| [插话调研子文件](docs/research/2026-12-17-interjection/) | 四路调研原文（steer 三态 / 通道与进度 / 双线异步 / 路由判定）与对抗性审查记录 |
+| [v4 系统重构方案](docs/research/2026-12-17-system-refactor.md) | 全系统重构：实测基线（407 turn / 15,126 工具调用）、100× 指标口径、分层架构与模块表、接口与状态机、竞态回退、分期迁移与 39 条验收（2026-12-17） |
 
 ---
 
@@ -200,7 +202,7 @@ Hub 里的卡片需要对应服务在跑；`services\` 下是可独立运行的�
 - 修改后的版本必须同样以 AGPL-3.0 开源；
 - 如果把它作为网络服务提供给他人使用，也必须提供对应源码。
 
-第三方组件（模型、Python、Ollama、ffmpeg 等）不属于本项目，各自遵循其官方授权；内置的桌宠表现层代码来自 AGPL 项目，详见 [NOTICE-pet.md](code/app/petweb/NOTICE-pet.md)。
+第三方组件（模型、Python、Ollama、ffmpeg、Live2D 模型与运行时等）不属于本项目，各自遵循其官方授权；Live2D 模型与运行时的来源与许可见 [assets/live2d/NOTICE.md](dsh-plugin/lysmor-companion/assets/live2d/NOTICE.md)。
 
 ---
 

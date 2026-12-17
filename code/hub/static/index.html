@@ -952,7 +952,7 @@ body.has-module .toast{bottom:auto;top:70px}
             <div class="frame-offline" id="chatOffline" hidden>
               <div class="fo-core">
                 <span class="fo-title">聊天服务没有启动</span>
-                <p class="fo-text">网页聊天默认在 8001 端口。请先用「打开入口.cmd / scripts\start-all」启动完整服务，再回来重试。</p>
+                <p class="fo-text">网页聊天默认在 8791 端口。请先用「打开入口.cmd / scripts\start-all」启动完整服务，再回来重试。</p>
                 <button class="fo-btn" id="chatRetry" type="button">重新检测</button>
               </div>
             </div>
@@ -1185,7 +1185,7 @@ var APPS = [
 {t:'生命状态',   d:'身体与节律',     p:8005,  path:'/'},
 {t:'脑内',       d:'她在想什么',     p:8006,  path:'/'},
 {t:'简笔画',     d:'她画的小画',     p:8002,  path:'/'},
-{t:'网页聊天',   d:'打字慢慢聊',     p:8001,  path:'/'},
+{t:'网页聊天',   d:'打字慢慢聊',     p:8791,  path:'/'},
 {t:'她的日记',   d:'写给你的话',     p:8003,  path:'/her-notes', tok:VIDEO_TOK},
 {t:'陪玩',       d:'陪她打发时间',   p:8003,  path:'/playalong', tok:VIDEO_TOK},
 {t:'视频通话',   d:'面对面的时刻',   p:8003,  path:'/', tok:VIDEO_TOK},
@@ -1204,7 +1204,7 @@ var SVC = [
 {port:8004,  zh:'视频 HTTPS',    en:'Video HTTPS'},
 {port:8005,  zh:'生命状态',      en:'Vitals'},
 {port:8007,  zh:'大平层',        en:'The Flat'},
-{port:8001,  zh:'网页聊天',      en:'Web Chat'},
+{port:8791,  zh:'网页聊天',      en:'Web Chat'},
 {port:8002,  zh:'简笔画画廊',    en:'Sketch Gallery'},
 {port:8009,  zh:'Hub',           en:'Hub'},
 {port:8010,  zh:'她的手',        en:'Her Hands'},
@@ -1369,7 +1369,7 @@ function appUrl(a){
 }
 function appMeta(a){ return ':' + a.p + (a.path && a.path !== '/' ? a.path : '/'); }
 function baseCallUrl(){ return 'http://' + host + ':8003/?t=' + encodeURIComponent(VIDEO_TOK); }
-function chatUrl(){ return 'http://' + host + ':8001/'; }
+function chatUrl(){ return 'http://' + host + ':8791/'; }
 
 /* ---------------- 动效等级 / 语言 ---------------- */
 var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1933,7 +1933,7 @@ function ensureChatFrame(force){
         + 'background:rgba(255,255,255,.02);text-align:center}.t{font:600 18px/1.4 Georgia,serif;color:#f0dcb0}'
         + 'p{color:rgba(233,226,214,.68);margin:10px 0 0}code{color:#e9c88a}</style></head><body><main><div class="box">'
         + '<div class="t">聊天服务没有启动</div>'
-        + '<p>网页聊天默认在 <code>8001</code> 端口。请先用「打开入口.cmd / scripts\\start-all」启动完整服务，再点右上角刷新。</p>'
+        + '<p>网页聊天默认在 <code>8791</code> 端口。请先用「打开入口.cmd / scripts\\start-all」启动完整服务，再点右上角刷新。</p>'
         + '</div></main></body></html>';
     })
     .then(function(){ chatProbeBusy = false; });

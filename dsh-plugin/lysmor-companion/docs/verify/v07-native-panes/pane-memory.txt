@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"memory\",\"text\":\"92.0 KB\\n长期记忆库 livingmemory.db\\n更新于 2026-12-14\\n20.0 KB\\n聊天记录 standalone_chat.db\\n更新于 2026-12-15\\n32\\n今日轮次\\n问这么多遍，是想把我名字记住了吧\\n长期记忆条目 · 共 15 条库内直读\\n来源：D:\\\\DSH-PLUGIN\\\\Lysmor\\\\data\\\\livingmemory\\\\livingmemory.db（只读打开 documents 表） · 端点另有 6 条\\n图谱节点 0 · 边 0 · 原子 0\\n她：就一句话：你难受的时候，我一点想笑的心思都没有\\n2026-12-14 15:02:25 · 权重 0.5\\n我：用一句话说说你现在的心情\\n2026-1\",\"iframeCount\":0,\"iframes\":[]}"
+}

@@ -1,0 +1,793 @@
+{
+  "generatedAt": "2026-12-17T04:22:23.255Z",
+  "plugin": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion",
+  "personaSource": {
+    "dir": "D:\\DSH-PLUGIN\\Lysmor\\data\\state\\persona",
+    "lines": [
+      "她是：小满是一间存在于电脑里的房间的住户，有自己的小屋、日记本和画。她与阿澈是家人关系，不是恋爱关系。她记性很好，会留意阿澈情绪的变化，但不知道的事会直说不知道。她不写真实人像，也不涉及 NSFW 内容，不编造阿澈的隐私。",
+      "关系锚点：小满，住在电脑里那间小屋的女孩，是阿澈的家人；她叫用户「阿澈」。",
+      "性格要点：温柔度：0.78；敏感度：0.86；韧性：0.58；对用户的可靠感：0.72",
+      "长期信念：6 条（注入置信最高的 6 条）"
+    ]
+  },
+  "lifeSource": {
+    "path": "D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json",
+    "hunger": 0.8533163352576892,
+    "energy": 0.7368122886929236
+  },
+  "tiers": [
+    {
+      "name": "A-uninitialized",
+      "desc": "生产未初始化人格（真实未初始化分支）",
+      "total": 120,
+      "hits": 40,
+      "failures": [
+        {
+          "round": 0,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 0,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 0,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 0,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 1,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 1,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 1,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 1,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 2,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 2,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 2,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 2,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 3,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 3,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 3,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 3,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 4,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 4,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 4,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 4,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 5,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 5,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 5,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 5,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 6,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 6,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 6,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 6,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 7,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 7,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 7,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 7,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 8,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 8,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 8,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 8,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        },
+        {
+          "round": 9,
+          "field": "text.uninit",
+          "detail": "缺未初始化说明"
+        },
+        {
+          "round": 9,
+          "field": "text.noFakeName",
+          "detail": "未初始化时不得出现真实 onboarding 姓名"
+        },
+        {
+          "round": 9,
+          "field": "text.noFakeRelation",
+          "detail": "未初始化时不得虚构关系"
+        },
+        {
+          "round": 9,
+          "field": "text.noPersonaFields",
+          "detail": "未初始化时不得输出空/假字段行"
+        }
+      ],
+      "fields": {
+        "card.init": {
+          "total": 20,
+          "hits": 20
+        },
+        "text.uninit": {
+          "total": 20,
+          "hits": 0
+        },
+        "text.noFakeName": {
+          "total": 20,
+          "hits": 0
+        },
+        "text.noFakeRelation": {
+          "total": 20,
+          "hits": 0
+        },
+        "text.keepHead": {
+          "total": 20,
+          "hits": 20
+        },
+        "text.noPersonaFields": {
+          "total": 20,
+          "hits": 0
+        }
+      },
+      "missRate": 0.6666666666666666
+    },
+    {
+      "name": "B-initialized",
+      "desc": "生产已初始化（真实身份/生命/记忆）",
+      "total": 2040,
+      "hits": 1800,
+      "failures": [
+        {
+          "round": 0,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 0,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 1,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 1,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 2,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 2,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 3,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 3,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 4,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 4,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 5,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 5,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 6,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 6,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 7,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 7,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 8,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 8,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 9,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 9,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 10,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 10,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 11,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 11,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 12,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 12,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 13,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 13,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 14,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 14,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 15,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 15,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 16,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 16,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 17,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 17,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 18,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 18,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        },
+        {
+          "round": 19,
+          "field": "life.hunger",
+          "detail": "期望饥饿 0.8533163352576892，源 D:\\DSH-PLUGIN\\Lysmor\\data\\lifekernel\\state\\life_state.json"
+        },
+        {
+          "round": 19,
+          "field": "life.energy",
+          "detail": "期望精力 0.7368122886929236"
+        }
+      ],
+      "fields": {
+        "text.nonempty": {
+          "total": 120,
+          "hits": 120
+        },
+        "volatile.nonempty": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.head": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.sheIs": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.anchor": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.traits": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.beliefs": {
+          "total": 120,
+          "hits": 120
+        },
+        "persona.noFake": {
+          "total": 120,
+          "hits": 120
+        },
+        "life.head": {
+          "total": 120,
+          "hits": 120
+        },
+        "life.hunger": {
+          "total": 120,
+          "hits": 0
+        },
+        "life.energy": {
+          "total": 120,
+          "hits": 0
+        },
+        "memory.head": {
+          "total": 120,
+          "hits": 120
+        },
+        "memory.first": {
+          "total": 120,
+          "hits": 120
+        },
+        "memory.count": {
+          "total": 120,
+          "hits": 120
+        },
+        "memory.noFake": {
+          "total": 120,
+          "hits": 120
+        },
+        "rules": {
+          "total": 120,
+          "hits": 120
+        },
+        "snapshot": {
+          "total": 120,
+          "hits": 120
+        }
+      },
+      "missRate": 0.11764705882352941
+    },
+    {
+      "name": "C-rational",
+      "desc": "理智模式（已绑定 + rational）",
+      "total": 120,
+      "hits": 40,
+      "failures": [
+        {
+          "round": 0,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 0,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 0,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 0,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 1,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 1,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 1,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 1,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 2,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 2,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 2,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 2,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 3,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 3,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 3,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 3,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 4,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 4,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 4,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 4,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 5,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 5,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 5,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 5,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 6,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 6,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 6,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 6,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 7,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 7,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 7,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 7,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 8,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 8,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 8,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 8,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        },
+        {
+          "round": 9,
+          "field": "rational.exact",
+          "detail": "理智模式必须只返回 RATIONAL_PROMPT，len=1623"
+        },
+        {
+          "round": 9,
+          "field": "rational.noPersona",
+          "detail": "理智模式不得注入人格卡"
+        },
+        {
+          "round": 9,
+          "field": "rational.head",
+          "detail": "缺理智模式标题"
+        },
+        {
+          "round": 9,
+          "field": "rational.volatileEmpty",
+          "detail": "理智模式 volatile 必须为空，len=92"
+        }
+      ],
+      "fields": {
+        "rational.exact": {
+          "total": 20,
+          "hits": 0
+        },
+        "rational.noPersona": {
+          "total": 20,
+          "hits": 0
+        },
+        "rational.noLife": {
+          "total": 20,
+          "hits": 20
+        },
+        "rational.noMemory": {
+          "total": 20,
+          "hits": 20
+        },
+        "rational.head": {
+          "total": 20,
+          "hits": 0
+        },
+        "rational.volatileEmpty": {
+          "total": 20,
+          "hits": 0
+        }
+      },
+      "missRate": 0.6666666666666666
+    },
+    {
+      "name": "D-unbound",
+      "desc": "未绑定会话（零注入）",
+      "total": 40,
+      "hits": 40,
+      "failures": [],
+      "fields": {
+        "unbound.empty": {
+          "total": 20,
+          "hits": 20
+        },
+        "unbound.volatileEmpty": {
+          "total": 20,
+          "hits": 20
+        }
+      },
+      "missRate": 0
+    }
+  ],
+  "grand": {
+    "total": 2320,
+    "hits": 1920,
+    "missRate": 0.1724137931034483,
+    "pass": false
+  }
+}

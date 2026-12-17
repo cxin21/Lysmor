@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import hashlib
 
 from kernel_event_queue import append_event
 from memory_recall import HybridMemoryProvider
@@ -32,8 +33,40 @@ def recall_memories(memdb_path: str, text: str, limit: int = 3) -> list[str]:
         return []
     provider = HybridMemoryProvider(memdb_path)
     try:
-        return [str(r.text or "").strip() for r in provider.recall(text, limit=limit)
-                if str(r.text or "").strip()]
+        out = []
+        seen = set()
+        for r in provider.recall(text, limit=limit):
+            txt = str(r.text or "").strip()
+            if not txt:
+                continue
+            h = hashlib.sha256(txt.encode("utf-8")).hexdigest()
+            if h in seen:
+                continue
+            seen.add(h)
+            out.append(txt)
+        return out
+    finally:
+        provider.close()
+
+
+def recall_memories_scored(memdb_path: str, text: str,
+                            limit: int = 3) -> list[tuple[str, float]]:
+    """与 recall_memories 同一实现，但把分数一并返回，供上层判断"召回到的是不是噪声"。"""
+    if not os.path.exists(memdb_path):
+        return []
+    provider = HybridMemoryProvider(memdb_path)
+    try:
+        out = []
+        seen = set()
+        for r in provider.recall(text, limit=limit):
+            txt = str(r.text or "").strip()
+            if txt:
+                h = hashlib.sha256(txt.encode("utf-8")).hexdigest()
+                if h in seen:
+                    continue
+                seen.add(h)
+                out.append((txt, float(getattr(r, "score", 0.0) or 0.0)))
+        return out
     finally:
         provider.close()
 

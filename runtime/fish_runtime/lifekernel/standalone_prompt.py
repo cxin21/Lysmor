@@ -20,7 +20,9 @@ import random
 import sys
 
 ROOT = os.environ.get("FISH_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_STATE = os.path.join(ROOT, "lifekernel", "state", "life_state.json")
+_DATA = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+         or os.environ.get("FISH_ROOT") or ROOT)
+DEFAULT_STATE = os.path.join(_DATA, "lifekernel", "state", "life_state.json")
 CORE = os.path.join(ROOT, "lifekernel", "mood_prompt_core.py")
 
 
@@ -46,6 +48,14 @@ def build_prompt(state_path: str) -> str:
     obj.state_path = state_path
     obj.conf = {}
     st = obj._load()
+    # A#1：状态必须随真实时间演化，而不是冻结在最后一次落盘。
+    # 读时积分（纯函数、不写盘）：隔了 28 小时再见她，语气就该和刚分开五分钟不同。
+    try:
+        import life_tick as _lt
+        if isinstance(st, dict) and st:
+            st = _lt.integrate(st)
+    except Exception:  # noqa: BLE001
+        pass  # 积分失败退回落盘基线，不阻断对话
     v, e, c, i, l, _ = obj._derived(st)
     target = obj._pick_target(v, e, c, i, l, st)
     return obj._prompt(st, target)

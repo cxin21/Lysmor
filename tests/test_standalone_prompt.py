@@ -106,8 +106,17 @@ class MoodPromptTests(unittest.TestCase):
         self.assertEqual(before, after)
 
     def test_missing_state_raises(self):
-        with self.assertRaises(FileNotFoundError):
-            standalone_prompt.build_prompt(os.path.join(self.tmp.name, "missing.json"))
+        """契约已变（2026-12-13）：首次运行还没有 canonical state 时按出厂默认值生成提示词。
+
+        旧契约是抛 FileNotFoundError，那会让 /api/send 在首启每条消息都断连；
+        新契约故意「不抛、退回默认」——所以这里断言的是「能生成且非空」，不是异常。
+        """
+        prompt = standalone_prompt.build_prompt(os.path.join(self.tmp.name, "missing.json"))
+        self.assertIsInstance(prompt, str)
+        # 不能只断言「非空串」：那样返回任意垃圾也算过。要有出厂默认提示词的真实结构：
+        # 长度与已知段标题都在（蓝军 2026-12-16 指出原断言偏弱）。
+        self.assertGreaterEqual(len(prompt.strip()), 300, "默认提示词太短，不像完整 prompt")
+        self.assertIn('【你现在的神经状态', prompt, '缺少出厂默认提示词的第一段')
 
     def test_invalid_json_raises(self):
         with open(self.path, "w", encoding="utf-8") as f:

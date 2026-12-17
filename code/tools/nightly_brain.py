@@ -5,6 +5,15 @@ r"""夜间记忆脑：建链接 → 更新自我表 → 写一段睡眠总结（
 """
 from __future__ import annotations
 
+def _fnum(value, default):
+    """数值取值：只有 None 才用默认（0.0 是合法值，不能用 `or` 盖掉）。"""
+    if value is None:
+        return float(default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
 import json
 import os
 import sys
@@ -27,6 +36,7 @@ def _recent_memories(hours: int = 24, limit: int = 8):
     rows = con.execute(
         "select text, metadata, created_at from documents "
         "where datetime(created_at) > datetime('now', ?) "
+        "and (json_valid(metadata) = 0 or coalesce(json_extract(metadata, '$.status'), 'active') = 'active') "
         "order by id desc limit ?",
         ("-%d hours" % hours, limit * 4),
     ).fetchall()
@@ -39,7 +49,7 @@ def _recent_memories(hours: int = 24, limit: int = 8):
             md = {}
         if str(md.get("source") or "") == "sleep":
             continue          # 别拿"睡前回想"再喂给下一次睡前回想
-        imp = float(md.get("importance", 0.5) or 0.5)
+        imp = _fnum(md.get("importance"), 0.5)   # importance 可为 0.0（不重要），不能用 or
         if imp >= 0.45:
             out.append((imp, text or ""))
         if len(out) >= limit:
@@ -98,7 +108,7 @@ def _queue_memory(text: str, importance: float, source: str) -> None:
 
 def main():
     print("== brain nightly ==")
-    brain.build_links()
+    # 2026-12-16 F-20: build_links/PPR removed (no local embedding service, links db never built, and expand_for_recall had 0 consumers). Rebuild the chain only after wiring a vector service.
     brain.build_self()
     # 开机补跑时可能是白天：只重建链接/自我表，不写"睡前回想"
     import datetime

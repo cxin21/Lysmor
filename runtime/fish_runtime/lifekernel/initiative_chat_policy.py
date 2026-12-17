@@ -8,17 +8,25 @@ from __future__ import annotations
 
 import time
 
-QUIET_START = 23
-QUIET_END = 8
-MIN_PROACTIVE_GAP = 1800.0
-MAX_PER_DAY = 4
-MIN_USER_ACTIVE_GAP = 300.0
-MAX_STATE_AGE = 300.0
+# 参数依据见 docs/research-c-emotion-proactive.md §3：
+#  - 每日 1 条：YouGov 2021 仅 6% 接受推广 >1/天；Pi 的 Daily Moment 每天 1 条。
+#  - 最小间隔 4h：InterruptMe 显示孤立通知好感是「前 2h 已有 8 条」后那条的 2 倍以上。
+#  - 刚说话后 30min 不主动：连续打扰代价最高。
+#  - 静默 22:30–08:30：末条 ≤22:30、首条 ≥08:30。
+QUIET_START = 22.5
+QUIET_END = 8.5
+MIN_PROACTIVE_GAP = 14400.0
+MAX_PER_DAY = 1
+MIN_USER_ACTIVE_GAP = 1800.0
+# A#1：状态由 life_tick.integrate() 在读取时按墙钟积分，不再用「文件年龄」拒绝主动。
+# 保留常量只为兼容旧调用（默认不启用年龄拒绝）。
+MAX_STATE_AGE = 0.0
 CHAT_INTENTS = {"continue_topic", "seek_connection"}
 
 
 def _quiet(now, start=QUIET_START, end=QUIET_END):
-    hour = time.localtime(float(now)).tm_hour
+    lt = time.localtime(float(now))
+    hour = lt.tm_hour + lt.tm_min / 60.0
     if start <= end:
         return start <= hour < end
     return hour >= start or hour < end
@@ -35,13 +43,17 @@ def decide(record, *, now, last_proactive_at=0.0, last_user_at=0.0,
     """
     now = float(now)
     age = (record or {}).get("state_age_sec")
-    if age is not None:
+    if age is not None and float(max_state_age or 0) > 0:
         try:
             if float(age) > float(max_state_age):
                 return {"allow": False, "reason": "state_stale", "intent": None}
         except (TypeError, ValueError):
             return {"allow": False, "reason": "state_age_invalid", "intent": None}
-    if not record or record.get("drives", {}).get("asleep"):
+    # F-12（2026-12-16）：以前 record 为空也报 asleep——日志会把「读不到状态」当成
+    # 「她睡着了」，排障时查错方向（research-c §3.3.2 要求不可算独立命名）。
+    if not record:
+        return {"allow": False, "reason": "state_uncomputable", "intent": None}
+    if (record.get("drives") or {}).get("asleep"):
         return {"allow": False, "reason": "asleep", "intent": None}
     if _quiet(now, quiet_start, quiet_end):
         return {"allow": False, "reason": "quiet_hours", "intent": None}

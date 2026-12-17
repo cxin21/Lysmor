@@ -3,7 +3,7 @@
  */
 export async function resolveToken(ctx) {
   try {
-    const credentials = ctx.credentials
+    const credentials = (typeof ctx.get === 'function' ? ctx.get('credentials') : null) || ctx.credentials
     if (credentials?.readRecord) {
       const rec = await credentials.readRecord('plugin/lysmor-companion/FISH_API_TOKEN')
       if (rec?.key) return rec.key

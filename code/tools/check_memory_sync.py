@@ -12,14 +12,22 @@
   5) 待写队列有没有积压/丢件
 """
 import json
+import os
 import sqlite3
 import sys
 from collections import defaultdict
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 sys.stdout.reconfigure(encoding="utf-8")
-DB = r"data\livingmemory\livingmemory.db"
-PEND = r"data\video\pending_memories.json"
-STAT = r"data\video\memory_sync_status.json"
+
+# D-22（2026-12-16）：本工具原来写死 data\tools\recall.py 与 data\video\server.py——
+# 这两个文件早就搬到了 code/ 下（recall.py / video/server.py），于是「检查归档过滤」这两项
+# 永远报红，等于体检自己坏了。现在按 __file__ 推仓库根，路径随代码走，任意目录调用都对。
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DATA = os.environ.get("LYSMOR_DATA_DIR") or os.path.join(ROOT, "data")
+DB = os.path.join(DATA, "livingmemory", "livingmemory.db")
+PEND = os.path.join(DATA, "video", "pending_memories.json")
+STAT = os.path.join(DATA, "video", "memory_sync_status.json")
 ACTIVE = ("(json_valid(metadata) = 0 "
           " OR coalesce(json_extract(metadata, '$.status'), 'active') = 'active')")
 fails = 0
@@ -32,7 +40,7 @@ def check(name, ok, extra=""):
     print("  %s %-44s %s" % ("✅" if ok else "❌", name, extra))
 
 
-con = sqlite3.connect("file:" + DB + "?mode=ro", uri=True)
+con = sqlite3.connect("file:" + DB.replace("\\", "/") + "?mode=ro", uri=True)
 total = con.execute("select count(*) from documents").fetchone()[0]
 active = con.execute("select count(*) from documents where " + ACTIVE).fetchone()[0]
 rows = con.execute("SELECT id, text, metadata FROM documents ORDER BY id DESC").fetchall()
@@ -45,8 +53,8 @@ print("\n=== 1b) 两条读路只认 active ===")
 # 就会出现"旧通道 那头想不起、视频/空间/主动消息却翻出来说"的错位。
 # 2026-11-05：video/server.py 一直有，tools/recall.py 漏了，已补上（灾后复活 §44）。
 READERS = (
-    ("空间/主动消息 recall.py 过滤归档", r"data\tools\recall.py"),
-    ("视频/陪玩 server.py 过滤归档", r"data\video\server.py"),
+    ("空间/主动消息 recall.py 过滤归档", os.path.join(ROOT, "code", "tools", "recall.py")),
+    ("视频/陪玩 server.py 过滤归档", os.path.join(ROOT, "code", "video", "server.py")),
 )
 for name, path in READERS:
     try:
@@ -62,11 +70,52 @@ agg = defaultdict(list)
 for (i, t, meta) in rows:
     d = json.loads(meta or "{}")
     agg[d.get("source") or "(无来源-旧通道反思)"].append((i, d.get("importance"), t))
+# 通道口径与现实对齐（D-22 补，2026-12-16）：
+#   旧桌面版有 food/water/sleep/toilet/taste 五个身体事件通道；内核版只保留
+#   food/water/sleep（toilet/taste 没有对应机制，不再当作故障排查），
+#   companion 由 standalone_chat / dsh_turn 承担，video_call 由 video_dialog 承担。
+CHANNEL_ALIASES = {
+    "companion": ("companion", "standalone_chat", "dsh_turn"),
+    "video_call": ("video_call", "video_dialog"),
+}
+RETIRED_CHANNELS = {"toilet": "内核版没有这个机制（旧桌面版专用）",
+                    "taste": "内核版没有这个机制（旧桌面版专用）"}
+# 2026-12-16：food/water 通道为 0 时，读者分不清「还没到阈值」还是「链断了」。
+# 这里把当前驱力值与意图门槛一起打出来（只读 life_state；读不到就明说）。
+_DRIVE_OF = {"food": ("hunger", "seek_food"), "water": ("thirst", "seek_water"),
+            "sleep": ("energy", "rest")}
+
+
+def _drive_hint(src):
+    spec = _DRIVE_OF.get(src)
+    if not spec:
+        return ""
+    key, intent = spec
+    try:
+        import os as _os
+        root = _os.environ.get("LYSMOR_DATA_DIR") or _os.path.join(
+            _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "data")
+        with open(_os.path.join(root, "lifekernel", "state", "life_state.json"), encoding="utf-8-sig") as f:
+            st = json.load(f)
+        v = st.get(key)
+        if v is None:
+            return "（读不到 %s）" % key
+        return "  ｜ 当前 %s=%.3f（触发意图 %s 需过门槛）" % (key, float(v), intent)
+    except Exception:   # noqa: BLE001
+        return "（读不到 life_state，无法判断是否到阈值）"
+
+
 for src in ("food", "water", "sleep", "toilet", "taste", "video_call", "companion"):
-    items = agg.get(src) or []
+    if src in RETIRED_CHANNELS:
+        print("  ⏭  %-12s %s" % (src, RETIRED_CHANNELS[src]))
+        continue
+    names = CHANNEL_ALIASES.get(src, (src,))
+    items = []
+    for nm in names:
+        items.extend(agg.get(nm) or [])
     last = max(items) if items else (0, 0, "")
     check("通道 %-10s" % src, bool(items),
-          "%d 条，最新 #%s「%s」" % (len(items), last[0], (last[2] or "")[:14]))
+          "%d 条，最新 #%s「%s」" % (len(items), last[0], (last[2] or "")[:14]) + _drive_hint(src))
 
 print("\n=== 3) 权重没被改写 ===")
 # 区间取"记忆节律允许的真实范围"，不是建卡那一刻的快照：
@@ -87,15 +136,20 @@ for src, (lo, hi) in EXPECT.items():
           str([round(v, 2) for v in vals]))
 
 print("\n=== 4) 写队列 ===")
-try:
-    pend = json.load(open(PEND, encoding="utf-8"))
-    stt = json.load(open(STAT, encoding="utf-8"))
-    check("队列不积压", len(pend) == 0, "%d 条" % len(pend))
-    check("没有丢件/失败", int(stt.get("dropped", 0)) == 0 and int(stt.get("failed", 0)) == 0,
-          "dropped=%s failed=%s" % (stt.get("dropped"), stt.get("failed")))
-    check("没有卡住的残留", int(stt.get("queue_after", 0)) == 0)
-except Exception as exc:
-    check("队列文件可读", False, str(exc)[:40])
+# 队列文件在「还没有任何待写记忆」时本来就不存在——那是零积压，不是故障。
+# 以前直接 json.load 抛 FileNotFoundError 就判 ❌，体检永远红一项，真正的积压反而被噪声盖住。
+if not os.path.exists(PEND) and not os.path.exists(STAT):
+    check("队列文件可读", True, "尚未产生队列文件（零积压）")
+else:
+    try:
+        pend = read_json(PEND) if os.path.exists(PEND) else []
+        stt = read_json(STAT) if os.path.exists(STAT) else {}
+        check("队列不积压", len(pend) == 0, "%d 条" % len(pend))
+        check("没有丢件/失败", int(stt.get("dropped", 0)) == 0 and int(stt.get("failed", 0)) == 0,
+              "dropped=%s failed=%s" % (stt.get("dropped"), stt.get("failed")))
+        check("没有卡住的残留", int(stt.get("queue_after", 0)) == 0)
+    except Exception as exc:
+        check("队列文件可读", False, str(exc)[:40])
 
 print("\n=== 5) 元数据完整 ===")
 bad = 0

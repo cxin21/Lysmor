@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"gallery\",\"text\":\"画作 · 共 0 张真实计数\\n扫描目录：D:\\\\DSH-PLUGIN\\\\Lysmor\\\\data\\\\art\\\\gallery（data/art/gallery）\\n目录存在，当前 0 张画作（画作由鱼脑生图写入；本页是真实目录扫描计数）\\n画廊服务：http://127.0.0.1:8002/\",\"iframeCount\":0,\"iframes\":[]}"
+}

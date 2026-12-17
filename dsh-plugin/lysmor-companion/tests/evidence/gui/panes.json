@@ -1,0 +1,121 @@
+{
+  "at": "2026-12-14T23:58:21.128Z",
+  "session": "icfv",
+  "url": "http://127.0.0.1:55180/",
+  "sideTabs": [
+    "对话=true",
+    "轨迹=false",
+    "概览=false",
+    "生命=false",
+    "记忆=false",
+    "大平层=false",
+    "画廊=false",
+    "配置=true"
+  ],
+  "tabCount": 6,
+  "passed": 6,
+  "results": [
+    {
+      "pane": "overview",
+      "label": "概览",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 474,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n◍\n运行正常\n栈在线，主动性心跳活着 · 主动心跳正常 · 阈值 90 秒\n桥 standalone · 轮询 07:58\n0\n今日对话轮次\n2026-12-15\n0\n主动消息\n暂无\n未绑定\n本会话\n绝对理智模式：关\n7\n房间\n她在 living · 晒太阳\n0\n画作\ngallery\n15\n记忆条目\n库 92.0 KB · db\n她此刻\nhunger\n0.35\nhunger_stress\n0.00\nhunger_effect · cortisol\n0.00\nhunger_effect",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\01-overview.png"
+    },
+    {
+      "pane": "life",
+      "label": "生命",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 690,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n数据来源实时端点\nhttp://127.0.0.1:8005/api/state · 拉取于 07:58\n状态数值（0~1 归一）\nhunger\n0.35\nhunger_stress\n0.00\nhunger_effect · cortisol\n0.00\nhunger_effect · serotonin\n0.00\nhunger_effect · noradrenaline\n0.00\nhunger_effect · dopamine\n0.00\ndopamine\n0.50\noxytoci",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\02-life.png"
+    },
+    {
+      "pane": "memory",
+      "label": "记忆",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 1352,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n92.0 KB\n长期记忆库 livingmemory.db\n更新于 2026-12-14\n12.0 KB\n聊天记录 standalone_chat.db\n更新于 2026-12-14\n0\n今日轮次\n暂无\n长期记忆条目 · 共 15 条库内直读\n来源：D:\\DSH-PLUGIN\\Lysmor\\data\\livingmemory\\livingmemory.db（只读打开 documents 表） · 端点另有 6 条\n图谱节点 0 · 边 0 · 原子 0\n她：就一句话：你难受的时候，我",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\03-memory.png"
+    },
+    {
+      "pane": "house",
+      "label": "大平层",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 555,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n当前大平层状态端点取数\n来源：http://127.0.0.1:8007/api/house · 场景时钟 07:58（morning）\n她在\tTA · living\n正在\t晒太阳\n位置\tx 6.4 · y 1.2\n心情\temotion 平静 · level · valence 0 · energy 0.5\n平面布局 · 12 × 8 米实时状态 07:58\n客厅\n厨房\n卧室\n书房\n卫生间\n阳台\n玄关\n7\n房间\n2 个区域 · 12 件家具\n实时\n当前房间状态\n来自 127.0.0.",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\04-house.png"
+    },
+    {
+      "pane": "gallery",
+      "label": "画廊",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 216,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n画作 · 共 0 张真实计数\n扫描目录：D:\\DSH-PLUGIN\\Lysmor\\data\\art\\gallery（data/art/gallery）\n目录存在，当前 0 张画作（画作由鱼脑生图写入；本页是真实目录扫描计数）\n画廊服务：http://127.0.0.1:8002/",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\05-gallery.png"
+    },
+    {
+      "pane": "config",
+      "label": "配置",
+      "clicked": true,
+      "selected": "true",
+      "rect": {
+        "x": 681,
+        "y": 38,
+        "w": 475,
+        "h": 721
+      },
+      "textLen": 1953,
+      "head": "Lysmor 工作台\n桥 standalone · D:\\DSH-PLUGIN\\Lysmor\\data\n运行正常\n概览\n生命\n记忆\n大平层\n画廊\n配置\n配置存放\n配置文件：C:\\Users\\Administrator\\.dsh\\lysmor-companion\\config.json\nDSH 已注册 4 个 provider，共 1 个模型\n模型（引用 DSH）\n\n她的回复由 DSH 里已注册的模型生成：插件在本机开一个 OpenAI 兼容代理，鱼脑把请求发给代理，代理转给 DSH 的 llm 服务。因此不需要再填 DeepSeek api_key，也不会另产生一份凭据。\n\nDSH Provider\n— 选择 DSH provide",
+      "missing": [],
+      "pass": true,
+      "png": "D:\\DSH-PLUGIN\\Lysmor\\dsh-plugin\\lysmor-companion\\tests\\evidence\\gui\\06-config.png"
+    }
+  ]
+}

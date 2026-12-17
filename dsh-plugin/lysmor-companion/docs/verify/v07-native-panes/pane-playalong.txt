@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"playalong\",\"text\":\"陪玩台词（kind=idle）真实台词\\n♪\\n我看着你忙呢\\n台词由鱼脑人格生成（8003 转发），非预置模板\\n换一句\\n台词类型：idle\\n台词类型：wake\\n台词类型：poke\\n真实互动（经 8003）\\n戳一戳\\n戳一戳（预演）\\n转写冲刷\\n说\\n她的心情（8003 /api/mood）真数据\\n0.1\\nhunger\\n饱饱的\\nhunger_text\\n0\\nhunger_stress\\n{\\\"cortisol\\\":0,\\\"serotonin\\\":0,\\\"noradrenaline\\\":0,\\\"dopamine\\\":0}\\nhunger_effect\\n0.44\\ndopamine\\n0.62\\noxytocin\\n0.22\\ncortisol\\n0.6\\nserotonin\\n0.3\",\"iframeCount\":0,\"iframes\":[]}"
+}

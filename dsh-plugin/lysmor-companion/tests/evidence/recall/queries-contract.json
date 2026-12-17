@@ -1,0 +1,2202 @@
+{
+ "count": 218,
+ "queries": [
+  {
+   "id": "q1",
+   "q": "> 本文描述的是一个**通用 AI 伴侣框架**",
+   "type": "long",
+   "expect": [
+    "doc:d725d90ab222"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q2",
+   "q": "> 安全建议：对外的页面全部挂\"口令门禁\"（`?",
+   "type": "long",
+   "expect": [
+    "doc:5178a4844d17"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q3",
+   "q": "| 通道 | 说明 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:4d4de7c3b35f"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q4",
+   "q": "| 模块 | 代码位置 | |---|---|",
+   "type": "long",
+   "expect": [
+    "doc:2c372b8c49df"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q5",
+   "q": "| 端口 | 进程 | 启动时间 | 插件路由",
+   "type": "long",
+   "expect": [
+    "doc:bb5d08f21df7"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q6",
+   "q": "### 2.1 概览 Overview（clie",
+   "type": "long",
+   "expect": [
+    "doc:73d8b69297c3"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q7",
+   "q": "### 2.4 大平层 House（client",
+   "type": "long",
+   "expect": [
+    "doc:0dae51e5c768"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q8",
+   "q": "### 3.2 客户端面 `src/client",
+   "type": "long",
+   "expect": [
+    "doc:abb1f2f4efc7"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q9",
+   "q": "> 分级：**P0** = 阻塞「真数据可用」验",
+   "type": "long",
+   "expect": [
+    "doc:83cb0d40b669"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q10",
+   "q": "**G-03｜3/5 面板服务未启动（8006",
+   "type": "long",
+   "expect": [
+    "doc:515d1b42b753"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q11",
+   "q": "**G-06｜生命数值渲染规则会丢字段，且无历史",
+   "type": "long",
+   "expect": [
+    "doc:518e39c8f248"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q12",
+   "q": "**G-09｜大平层画的是仓库示例布局，且无任何",
+   "type": "long",
+   "expect": [
+    "doc:250f410ee89d"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q13",
+   "q": "**G-12｜主动消息恒空，且没有 DSH 通知",
+   "type": "long",
+   "expect": [
+    "doc:4742290115e3"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q14",
+   "q": "**G-15｜出画（`/api/draw`）未暴",
+   "type": "long",
+   "expect": [
+    "doc:8da106398095"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q15",
+   "q": "**G-18｜轮询间隔写死，配置项形同虚设**",
+   "type": "long",
+   "expect": [
+    "doc:7f8351712027"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q16",
+   "q": "**G-21｜链路故障无降级/无重连入口** -",
+   "type": "long",
+   "expect": [
+    "doc:35a537b491f6"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q17",
+   "q": "**G-24｜token/口令链路不完整** -",
+   "type": "long",
+   "expect": [
+    "doc:d5a4ec80df36"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q18",
+   "q": "| 能力 | 证据 | |---|---| |",
+   "type": "long",
+   "expect": [
+    "doc:15d7874b4974"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q19",
+   "q": "# 2) 插件路由（50060 应全 200；5",
+   "type": "long",
+   "expect": [
+    "doc:9445b4b33883"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q20",
+   "q": "# 5) 面板服务 curl -s -o /de",
+   "type": "long",
+   "expect": [
+    "doc:3e108035747d"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q21",
+   "q": "| 项 | 实测值 | 证据 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:352c60ee3598"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q22",
+   "q": "**左侧边栏的旧注册方式不可用于右侧**：现有实",
+   "type": "long",
+   "expect": [
+    "doc:aec1bdcf0579"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q23",
+   "q": "| 字段 | 类型 | 必填 | 语义 | 行号",
+   "type": "long",
+   "expect": [
+    "doc:003673e8d48a"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q24",
+   "q": "```ts // src/client/cont",
+   "type": "long",
+   "expect": [
+    "doc:8f9c809b5175"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q25",
+   "q": "tab 未提交时 `useTabInfo()`",
+   "type": "long",
+   "expect": [
+    "doc:b1b950c6534c"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q26",
+   "q": "**打开方式选项**（README:99-101",
+   "type": "long",
+   "expect": [
+    "doc:0f2ad7666fa1"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q27",
+   "q": "function lysmorTabDefini",
+   "type": "long",
+   "expect": [
+    "doc:32d635c7409a"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q28",
+   "q": "// 3) 两阶段注册（必须在 apply 里、",
+   "type": "long",
+   "expect": [
+    "doc:b0a5e1fc58f5"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q29",
+   "q": "1. `ctx.inject(['slots',",
+   "type": "long",
+   "expect": [
+    "doc:62efe8825394"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q30",
+   "q": "1. **能用端点就不读文件**：服务在跑时读",
+   "type": "long",
+   "expect": [
+    "doc:8e65db73bbb7"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q31",
+   "q": "→ **静态上跨端口 iframe（50060",
+   "type": "long",
+   "expect": [
+    "doc:e5e167be3769"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q32",
+   "q": "1. **状态条**：三态圆点 + 数据源（端点",
+   "type": "long",
+   "expect": [
+    "doc:7340bff35d9b"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q33",
+   "q": "5. 复制骨架到 6 个 tab；概览从 `ma",
+   "type": "long",
+   "expect": [
+    "doc:4b07f06dd77a"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q34",
+   "q": "**插件侧** - `dsh-plugin/ly",
+   "type": "long",
+   "expect": [
+    "doc:18a7ca089b99"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q35",
+   "q": "本项目**不含任何账号或密钥**。部署时由**你",
+   "type": "long",
+   "expect": [
+    "doc:7cb3a19eee3b"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q36",
+   "q": "1. 先配 **DeepSeek API Key",
+   "type": "long",
+   "expect": [
+    "doc:3ab4584e2f00"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q37",
+   "q": "| 接口 | 用途 | 获取方式 | 授权/计费",
+   "type": "long",
+   "expect": [
+    "doc:f31f3d17a998"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q38",
+   "q": "| 东西 | 说明 | 怎么准备 | |---|",
+   "type": "long",
+   "expect": [
+    "doc:2927dc3af7ac"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q39",
+   "q": "```text GET /api/she 由 H",
+   "type": "long",
+   "expect": [
+    "doc:c93a53ac3a32"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q40",
+   "q": "```json { \"emotion_level",
+   "type": "long",
+   "expect": [
+    "doc:096289f4af7a"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q41",
+   "q": "1. 在自己的状态聚合层生成上表字段； 2. 把",
+   "type": "long",
+   "expect": [
+    "doc:5971323ddb38"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q42",
+   "q": "`open_entry.py` 会按 `conf",
+   "type": "long",
+   "expect": [
+    "doc:825d15883c77"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q43",
+   "q": "照 `docs/login-checklist.",
+   "type": "long",
+   "expect": [
+    "doc:7ed5e1b9af67"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q44",
+   "q": "1. **只写身份，不写性格**：她叫什么、你和",
+   "type": "long",
+   "expect": [
+    "doc:4d2187950280"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q45",
+   "q": "- ✅ 各页面能开（浏览器 `http://12",
+   "type": "long",
+   "expect": [
+    "doc:23891ad5992b"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q46",
+   "q": "| 数据/文件 | 唯一 owner | 其他模",
+   "type": "long",
+   "expect": [
+    "doc:bd2e96e265c1"
+   ],
+   "source": "docs/state-ownership.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q47",
+   "q": "当前开源 runtime **没有**正式写 `",
+   "type": "long",
+   "expect": [
+    "doc:58d824ac065f"
+   ],
+   "source": "docs/state-ownership.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q48",
+   "q": "### 1. 聊天页 - 布局：顶部状态条（在线",
+   "type": "long",
+   "expect": [
+    "doc:fdd129c91fab"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q49",
+   "q": "### 4. 记忆星图 - 布局：全屏星图——点",
+   "type": "long",
+   "expect": [
+    "doc:0d237bd41962"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q50",
+   "q": "### 8. 控制台 / 整合页 - 布局：一页",
+   "type": "long",
+   "expect": [
+    "doc:0bc28b1a72c4"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q51",
+   "q": "**范围**：只做分析与设计补全；不改业务实现、",
+   "type": "long",
+   "expect": [
+    "doc:5ebd1e0d07b3"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q52",
+   "q": "- **JSON**：life_state.js",
+   "type": "long",
+   "expect": [
+    "doc:22e6e315a624"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q53",
+   "q": "> ⚠️ **交付状态说明**：以下设计内容已完",
+   "type": "long",
+   "expect": [
+    "doc:2053287341d7"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q54",
+   "q": "1. **主动性闭环**：30s 影子决策 →",
+   "type": "long",
+   "expect": [
+    "doc:6598c6519654"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q55",
+   "q": "A1 只归档不物理删除（README:23）/",
+   "type": "long",
+   "expect": [
+    "doc:8da659afe4a9"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q56",
+   "q": "- initiative 30s 影子决策 =",
+   "type": "long",
+   "expect": [
+    "doc:102c4a338d74"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q57",
+   "q": "| 动作 | 对象 | 状态 | | --- |",
+   "type": "long",
+   "expect": [
+    "doc:cf4d533dc2d3"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q58",
+   "q": "| # | 对象 | 证据（文件:行号） | 结",
+   "type": "long",
+   "expect": [
+    "doc:688f04b228ce"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q59",
+   "q": "纯只读取证，零文件改动（本报告落盘除外）；冲突清",
+   "type": "long",
+   "expect": [
+    "doc:3521a3a5ee21"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q60",
+   "q": "```text chat / contact /",
+   "type": "long",
+   "expect": [
+    "doc:16eefdb9dd8c"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q61",
+   "q": "```text runtime/fish_run",
+   "type": "long",
+   "expect": [
+    "doc:24c79f6ffc97"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q62",
+   "q": "8006 大平层 8007 她的手 8010 便",
+   "type": "long",
+   "expect": [
+    "doc:c1481efd3d01"
+   ],
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q63",
+   "q": "0.9.1 把便携全栈整合进桌面壳：安装后启动",
+   "type": "long",
+   "expect": [
+    "doc:d7a737cbd086"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q64",
+   "q": "```text 个人数据/记忆/日记/人设 AP",
+   "type": "long",
+   "expect": [
+    "doc:70fe443fbf29"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q65",
+   "q": "8006 大平层 8007 她的手 8010 `",
+   "type": "long",
+   "expect": [
+    "doc:114a5cfa566e"
+   ],
+   "source": "docs/桌面门禁-0.9.2.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q66",
+   "q": "oken 保护的 `/api/quit`，等同托",
+   "type": "long",
+   "expect": [
+    "doc:312b5edaeeb2"
+   ],
+   "source": "docs/桌面门禁-0.9.4.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q67",
+   "q": "```text code/video/serve",
+   "type": "long",
+   "expect": [
+    "doc:652b2a8f4431"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q68",
+   "q": "```text code/houseviz/st",
+   "type": "long",
+   "expect": [
+    "doc:708d596b664c"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q69",
+   "q": "```text code/video/text_",
+   "type": "long",
+   "expect": [
+    "doc:f8ceb0b908c3"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q70",
+   "q": "```text 第一方测试：46 条通过 des",
+   "type": "long",
+   "expect": [
+    "doc:0264c59199e4"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q71",
+   "q": "- 清理脚本：`scripts/clean-bu",
+   "type": "long",
+   "expect": [
+    "doc:c2cdef3b8517"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q72",
+   "q": "Lysmor 把一套完整的「AI 伴侣」系统拆成",
+   "type": "long",
+   "expect": [
+    "doc:6ae9de8eef32"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q73",
+   "q": "### 通道与工具 - **可视化装机向导**：",
+   "type": "long",
+   "expect": [
+    "doc:6e2736c31c2e"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q74",
+   "q": "```text 1. 装环境 按 docs/mo",
+   "type": "long",
+   "expect": [
+    "doc:1f529291bc53"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q75",
+   "q": "| 素材 | 导入位置 | |---|---|",
+   "type": "long",
+   "expect": [
+    "doc:e43f515f1c1b"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q76",
+   "q": "背景本身是透明的，不需要绿幕。桌宠会把气泡台词、",
+   "type": "long",
+   "expect": [
+    "doc:883776ff9750"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q77",
+   "q": "```text ├─ README.md 本文件",
+   "type": "long",
+   "expect": [
+    "doc:95bdbfbe5dd7"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q78",
+   "q": "**Hub 卡片全是灰的？** 日常请用 `打开",
+   "type": "long",
+   "expect": [
+    "doc:5f445693333c"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q79",
+   "q": "本项目按 **GNU Affero Genera",
+   "type": "long",
+   "expect": [
+    "doc:f622e38cdc35"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q80",
+   "q": "- 本项目不附带任何角色记忆、人格设定、日记或形",
+   "type": "long",
+   "expect": [
+    "doc:52d3120b2fa5"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q81",
+   "q": "owershell cd desktop pyt",
+   "type": "long",
+   "expect": [
+    "doc:fcda88fed5fa"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q82",
+   "q": "- 修复记忆召回 FTS5 负 BM25 分数反",
+   "type": "long",
+   "expect": [
+    "doc:117913e1cdc6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q83",
+   "q": "- 修复全功能栈部分服务掉线时的重试：先停旧栈，",
+   "type": "long",
+   "expect": [
+    "doc:792622ab1e24"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q84",
+   "q": "- 新增“便携全功能运行包”：Python 3.",
+   "type": "long",
+   "expect": [
+    "doc:aa7b75556308"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q85",
+   "q": "ntime/fish_runtime 同步当前",
+   "type": "long",
+   "expect": [
+    "doc:3b4011f528e6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q86",
+   "q": "- 修复壳内视频页摄像头/麦克风被 WebVie",
+   "type": "long",
+   "expect": [
+    "doc:a6f3d3d71101"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q87",
+   "q": "- 移除旧聊天后端 / 旧 IM 通道依赖，聊天",
+   "type": "long",
+   "expect": [
+    "doc:9b805fae9532"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q88",
+   "q": "- 新增 Lysmor 开机动画：启动时播放官方",
+   "type": "long",
+   "expect": [
+    "doc:e5287babf017"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q89",
+   "q": "- 应用图标替换为用户提供的透明月牙海浪标准图：",
+   "type": "long",
+   "expect": [
+    "doc:dcb1e838012e"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q90",
+   "q": "- 便携布局：安装目录内有 `portable.",
+   "type": "long",
+   "expect": [
+    "doc:062f5ebf8667"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q91",
+   "q": "- 桌面应用生命周期补齐：单实例运行，第二次启动",
+   "type": "long",
+   "expect": [
+    "doc:73c14a72db84"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q92",
+   "q": "- 新增 `desktop/` 桌面壳（实验性）",
+   "type": "long",
+   "expect": [
+    "doc:39f716888e8c"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q93",
+   "q": "- 修复：向导里填**新的数据目录**时，`ap",
+   "type": "long",
+   "expect": [
+    "doc:84e12a2faa3a"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q94",
+   "q": "- 改进：`docs/` 下五个中文文件名改成",
+   "type": "long",
+   "expect": [
+    "doc:9e03551070ed"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q95",
+   "q": "- 新增：`preflight.py` 装机自检",
+   "type": "long",
+   "expect": [
+    "doc:d9c6f90c1994"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q96",
+   "q": "- 新增「学习式检索 Phase 0」shado",
+   "type": "long",
+   "expect": [
+    "doc:9f348b3864d9"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q97",
+   "q": "- 修复：夜间反思脚本在「future self",
+   "type": "long",
+   "expect": [
+    "doc:9fd350600f28"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q98",
+   "q": "- 新增桌面入口 `code/app/launc",
+   "type": "long",
+   "expect": [
+    "doc:c7f19bfbc969"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q99",
+   "q": "- **完整参考实现**：聊天、视频通话、生命面",
+   "type": "long",
+   "expect": [
+    "doc:ba3218b68100"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q100",
+   "q": "- 服务端与工具尽量只用 Python 标准库（",
+   "type": "long",
+   "expect": [
+    "doc:5c274a911bff"
+   ],
+   "source": "CONTRIBUTING.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q101",
+   "q": "```powershell Get-ChildI",
+   "type": "long",
+   "expect": [
+    "doc:cbe32b2037cf"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q102",
+   "q": "- `.gitignore` 已预置屏蔽：数据库",
+   "type": "long",
+   "expect": [
+    "doc:96487e658a3e"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q103",
+   "q": "为了营造开放、友好、包容的社区环境，我们承诺：无",
+   "type": "long",
+   "expect": [
+    "doc:f44f28547ec4"
+   ],
+   "source": "CODE_OF_CONDUCT.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q104",
+   "q": "本行为准则改编自 [Contributor Co",
+   "type": "long",
+   "expect": [
+    "doc:8b3bab324483"
+   ],
+   "source": "CODE_OF_CONDUCT.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q105",
+   "q": "single-context layout: o",
+   "type": "long",
+   "expect": [
+    "doc:643bb8473fc7"
+   ],
+   "source": "AGENTS.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q106",
+   "q": "本文描",
+   "type": "short",
+   "expect": [
+    "doc:d725d90ab222"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q107",
+   "q": "定期把",
+   "type": "short",
+   "expect": [
+    "doc:c622a174375e"
+   ],
+   "source": "docs/architecture.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q108",
+   "q": "页签定",
+   "type": "short",
+   "expect": [
+    "doc:d519b8f0c43d"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q109",
+   "q": "户端面",
+   "type": "short",
+   "expect": [
+    "doc:abb1f2f4efc7"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q110",
+   "q": "生命页",
+   "type": "short",
+   "expect": [
+    "doc:51ec48b6b816"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q111",
+   "q": "画廊无",
+   "type": "short",
+   "expect": [
+    "doc:adf31f826865"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q112",
+   "q": "轮询间",
+   "type": "short",
+   "expect": [
+    "doc:7f8351712027"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q113",
+   "q": "错误上",
+   "type": "short",
+   "expect": [
+    "doc:22cc8806896a"
+   ],
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q114",
+   "q": "左侧边",
+   "type": "short",
+   "expect": [
+    "doc:aec1bdcf0579"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q115",
+   "q": "话内唯",
+   "type": "short",
+   "expect": [
+    "doc:c637a305907e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q116",
+   "q": "类型声",
+   "type": "short",
+   "expect": [
+    "doc:d4e17f82cb59"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q117",
+   "q": "延迟注",
+   "type": "short",
+   "expect": [
+    "doc:62efe8825394"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q118",
+   "q": "且没超",
+   "type": "short",
+   "expect": [
+    "doc:1c9807ec8eb8"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q119",
+   "q": "宿主契",
+   "type": "short",
+   "expect": [
+    "doc:f45beb6b6b92"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q120",
+   "q": "聊天跑",
+   "type": "short",
+   "expect": [
+    "doc:3ab4584e2f00"
+   ],
+   "source": "docs/login-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q121",
+   "q": "本清单",
+   "type": "short",
+   "expect": [
+    "doc:b21d841e536d"
+   ],
+   "source": "docs/model-requirements.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q122",
+   "q": "六项基",
+   "type": "short",
+   "expect": [
+    "doc:ca8b8fc513a7"
+   ],
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q123",
+   "q": "永远别",
+   "type": "short",
+   "expect": [
+    "doc:7ed5e1b9af67"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q124",
+   "q": "对外只",
+   "type": "short",
+   "expect": [
+    "doc:93243fabd590"
+   ],
+   "source": "docs/setup-checklist.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q125",
+   "q": "一页一",
+   "type": "short",
+   "expect": [
+    "doc:25ef96dea632"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q126",
+   "q": "整合页",
+   "type": "short",
+   "expect": [
+    "doc:0bc28b1a72c4"
+   ],
+   "source": "docs/ui-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q127",
+   "q": "类界面",
+   "type": "short",
+   "expect": [
+    "doc:c9ff99aa531e"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q128",
+   "q": "忆库三",
+   "type": "short",
+   "expect": [
+    "doc:2453a70b0d04"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q129",
+   "q": "创建团",
+   "type": "short",
+   "expect": [
+    "doc:cf4d533dc2d3"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q130",
+   "q": "自己下",
+   "type": "short",
+   "expect": [
+    "doc:250cd0d849f7"
+   ],
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q131",
+   "q": "视频需",
+   "type": "short",
+   "expect": [
+    "doc:70fe443fbf29"
+   ],
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q132",
+   "q": "重试路",
+   "type": "short",
+   "expect": [
+    "doc:2eee036f274f"
+   ],
+   "source": "docs/桌面门禁-0.9.4.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q133",
+   "q": "处写死",
+   "type": "short",
+   "expect": [
+    "doc:67c638c51e3b"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q134",
+   "q": "清理脚",
+   "type": "short",
+   "expect": [
+    "doc:c2cdef3b8517"
+   ],
+   "source": "docs/清污交接-20261210.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q135",
+   "q": "按画面",
+   "type": "short",
+   "expect": [
+    "doc:13098ef501b7"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q136",
+   "q": "日常请",
+   "type": "short",
+   "expect": [
+    "doc:5f445693333c"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q137",
+   "q": "带图标",
+   "type": "short",
+   "expect": [
+    "doc:c3b90ec125c4"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q138",
+   "q": "用于程",
+   "type": "short",
+   "expect": [
+    "doc:e3f04a5496e1"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q139",
+   "q": "同步当",
+   "type": "short",
+   "expect": [
+    "doc:3b4011f528e6"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q140",
+   "q": "内置只",
+   "type": "short",
+   "expect": [
+    "doc:3cfa5788ec3b"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q141",
+   "q": "但为空",
+   "type": "short",
+   "expect": [
+    "doc:73c39fe28540"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q142",
+   "q": "装器与",
+   "type": "short",
+   "expect": [
+    "doc:39f716888e8c"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q143",
+   "q": "下载失",
+   "type": "short",
+   "expect": [
+    "doc:3b01db17a0e8"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q144",
+   "q": "移除眼",
+   "type": "short",
+   "expect": [
+    "doc:08aa56a15320"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q145",
+   "q": "忆与召",
+   "type": "short",
+   "expect": [
+    "doc:ba3218b68100"
+   ],
+   "source": "CHANGELOG.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q146",
+   "q": "任何一",
+   "type": "short",
+   "expect": [
+    "doc:5547813b2685"
+   ],
+   "source": "SECURITY.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q147",
+   "q": "可接受",
+   "type": "short",
+   "expect": [
+    "doc:624979994664"
+   ],
+   "source": "CODE_OF_CONDUCT.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q148",
+   "q": "and the shipped guide type goes",
+   "type": "english",
+   "expect": [
+    "doc:76b37a81ef8e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q149",
+   "q": "tab type registers here under its",
+   "type": "english",
+   "expect": [
+    "doc:b5ea5c0a8a62"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q150",
+   "q": "duplicate guide entry",
+   "type": "english",
+   "expect": [
+    "doc:cb6df4f4e64e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q151",
+   "q": "tab component props",
+   "type": "english",
+   "expect": [
+    "doc:c637a305907e"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q152",
+   "q": "openTab var LYSMOR",
+   "type": "english",
+   "expect": [
+    "doc:d4e17f82cb59"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q153",
+   "q": "return function LysmorTabBody",
+   "type": "english",
+   "expect": [
+    "doc:80d71e52728b"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q154",
+   "q": "right tabs failed",
+   "type": "english",
+   "expect": [
+    "doc:6f2c2fb9c484"
+   ],
+   "source": "docs/dsh-plugin-integration-design.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q155",
+   "q": "Working copy must retain canonical state",
+   "type": "english",
+   "expect": [
+    "doc:c8b765ed109d"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q156",
+   "q": "private data handling",
+   "type": "english",
+   "expect": [
+    "doc:688f04b228ce"
+   ],
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q157",
+   "q": "was not found",
+   "type": "english",
+   "expect": [
+    "doc:22a7237fb77a"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q158",
+   "q": "GNU Affero General Public License",
+   "type": "english",
+   "expect": [
+    "doc:f622e38cdc35"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q159",
+   "q": "txt python app",
+   "type": "english",
+   "expect": [
+    "doc:fcda88fed5fa"
+   ],
+   "source": "README.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q160",
+   "q": "git push origin feature",
+   "type": "english",
+   "expect": [
+    "doc:ecc9afca295a"
+   ],
+   "source": "CONTRIBUTING.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q161",
+   "q": "Issues for this repo are tracked",
+   "type": "english",
+   "expect": [
+    "doc:631fe163dd41"
+   ],
+   "source": "AGENTS.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q162",
+   "q": "The five canonical triage-role labels are",
+   "type": "english",
+   "expect": [
+    "doc:28cd70bdf031"
+   ],
+   "source": "AGENTS.md",
+   "rule": "literal"
+  },
+  {
+   "id": "q163",
+   "q": "你在吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q164",
+   "q": "我喊你你在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q165",
+   "q": "现在在不在",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q166",
+   "q": "我叫你你答应吗",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q167",
+   "q": "我发在吗她回什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-9-24330587",
+    "chat-14-24330587"
+   ],
+   "source": "chat-ainma",
+   "rule": "expect"
+  },
+  {
+   "id": "q168",
+   "q": "你怎么突然问我这个",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q169",
+   "q": "她问我是不是想她了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q170",
+   "q": "她回我在呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q171",
+   "q": "我问她在不在她怎么答",
+   "type": "paraphrase",
+   "expect": [
+    "chat-10-16469268"
+   ],
+   "source": "chat-zaine",
+   "rule": "expect"
+  },
+  {
+   "id": "q172",
+   "q": "我今天很累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q173",
+   "q": "累了一天了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q174",
+   "q": "我今天没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q175",
+   "q": "今天状态很差有点累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q176",
+   "q": "我今天很疲惫",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q177",
+   "q": "有点累今天",
+   "type": "paraphrase",
+   "expect": [
+    "chat-11-17167514",
+    "chat-12-17167514",
+    "chat-16-17167514"
+   ],
+   "source": "chat-lei",
+   "rule": "expect"
+  },
+  {
+   "id": "q178",
+   "q": "晚饭吃什么好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q179",
+   "q": "晚上吃点什么好呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q180",
+   "q": "今晚吃啥好",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q181",
+   "q": "不知道晚饭吃啥",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q182",
+   "q": "晚饭吃点啥呢",
+   "type": "paraphrase",
+   "expect": [
+    "chat-13-9733755"
+   ],
+   "source": "chat-wanfan",
+   "rule": "expect"
+  },
+  {
+   "id": "q183",
+   "q": "她说累了就把身子丢沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q184",
+   "q": "她让我先躺沙发上",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q185",
+   "q": "她说想吃热的还是随便扒两口",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q186",
+   "q": "她想吃热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-15-78775341"
+   ],
+   "source": "chat-zaidezaide",
+   "rule": "expect"
+  },
+  {
+   "id": "q187",
+   "q": "她听我说了两遍累",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q188",
+   "q": "她说我没什么力气",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q189",
+   "q": "她让我别纠结吃什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q190",
+   "q": "她说不想动就窝着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q191",
+   "q": "她说来她那儿给我弄点热的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-17-46949160"
+   ],
+   "source": "chat-liangbian",
+   "rule": "expect"
+  },
+  {
+   "id": "q192",
+   "q": "我今天面试怎么样了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q193",
+   "q": "面试没通过",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q194",
+   "q": "面试挂了心里难受",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q195",
+   "q": "我面试失败了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q196",
+   "q": "我今天面试没通过怎么办",
+   "type": "paraphrase",
+   "expect": [
+    "chat-18-80496194"
+   ],
+   "source": "chat-mianshi",
+   "rule": "expect"
+  },
+  {
+   "id": "q197",
+   "q": "她说不是你的问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q198",
+   "q": "她说这次就是不合适",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q199",
+   "q": "她说想说话她就听着",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q200",
+   "q": "她安慰我说难受是应该的",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q201",
+   "q": "她说不是你问题",
+   "type": "paraphrase",
+   "expect": [
+    "chat-19-96235244"
+   ],
+   "source": "chat-meiguo",
+   "rule": "expect"
+  },
+  {
+   "id": "q202",
+   "q": "刚才是不是卡住了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q203",
+   "q": "你是不是卡了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q204",
+   "q": "刚才卡了一下",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q205",
+   "q": "怎么刚才没反应",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q206",
+   "q": "刚才是不是有点迟钝",
+   "type": "paraphrase",
+   "expect": [
+    "chat-20-77984101"
+   ],
+   "source": "chat-kazhu",
+   "rule": "expect"
+  },
+  {
+   "id": "q207",
+   "q": "她说愣了一下不是卡",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q208",
+   "q": "她说看到我说难受不知道说什么",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q209",
+   "q": "她刚才愣住不是卡住",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q210",
+   "q": "她说现在缓过来了",
+   "type": "paraphrase",
+   "expect": [
+    "chat-21-95587203"
+   ],
+   "source": "chat-lengle",
+   "rule": "expect"
+  },
+  {
+   "id": "q211",
+   "q": "用一句话说说心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q212",
+   "q": "你现在心情怎么样",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q213",
+   "q": "说说你现在什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q214",
+   "q": "你现在的心情说说",
+   "type": "paraphrase",
+   "expect": [
+    "chat-22-99276573"
+   ],
+   "source": "chat-xinqing",
+   "rule": "expect"
+  },
+  {
+   "id": "q215",
+   "q": "她说我难受的时候她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q216",
+   "q": "你难受的时候她什么心情",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q217",
+   "q": "她说一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  },
+  {
+   "id": "q218",
+   "q": "她说她一点想笑的心思都没有",
+   "type": "paraphrase",
+   "expect": [
+    "chat-23-50680045"
+   ],
+   "source": "chat-yijuhua",
+   "rule": "expect"
+  }
+ ]
+}

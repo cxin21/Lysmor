@@ -36,14 +36,14 @@ DEFAULTS = {
         "model": "deepseek-chat",
     },
     "ports": {
-        "chat": 8001, "gallery": 8002, "video": 8003, "video_https": 8004,
+        "chat": 8791, "gallery": 8002, "video": 8003, "video_https": 8004,
         "life": 8005, "brain": 8006, "house": 8007,
         "hub": 8009, "hands": 8010,
     },
 }
 
 PORT_KEY = [
-    (8001, "chat"), (8002, "gallery"), (8003, "video"), (8004, "video_https"),
+    (8791, "chat"), (8002, "gallery"), (8003, "video"), (8004, "video_https"),
     (8005, "life"), (8006, "brain"), (8007, "house"),
     (8009, "hub"), (8010, "hands"),
 ]
@@ -84,11 +84,11 @@ def env_install_missing():
                             "detail": "安装失败：" + str(exc)[:120] + (("；" + manual) if manual else "")})
             return False
 
-    # Python 3.12
-    if sys.version_info[:2] == (3, 12):
-        results.append({"name": "Python 3.12", "ok": True, "detail": "%d.%d.%d 已装" % sys.version_info[:3]})
+    # Python 3.11+（实现下限；现役机器就是 3.11，代码与 275 条测试在 3.11 全绿）
+    if sys.version_info[:2] >= (3, 11):
+        results.append({"name": "Python 3.11+", "ok": True, "detail": "%d.%d.%d 已装" % sys.version_info[:3]})
     else:
-        winget("Python.Python.3.12", "Python 3.12", "python.org/downloads，安装时勾 Add to PATH")
+        winget("Python.Python.3.12", "Python 3.11+", "python.org/downloads，安装时勾 Add to PATH")
 
     # Ollama
     ollama_ok = bool(shutil.which("ollama"))
@@ -148,7 +148,6 @@ ASSET_DIRS = {
     "live2d": ("video", "static", "live2d"),
     "stickers": ("assets", "stickers"),
     "background": ("video", "static", "backgrounds"),
-    "pet": ("app", "petweb", "whale"),
 }
 
 
@@ -478,8 +477,8 @@ def check_setup():
 
     # 4) Python 版本
     v = sys.version_info
-    add("ok" if v[:2] == (3, 12) else "warn", "Python 版本", "%d.%d.%d" % v[:3],
-        "" if v[:2] == (3, 12) else "建议 3.12（python.org，勾 Add to PATH）")
+    add("ok" if v[:2] >= (3, 11) else "warn", "Python 版本", "%d.%d.%d" % v[:3],
+        "" if v[:2] >= (3, 11) else "需要 3.11+（python.org，勾 Add to PATH）")
 
     # 5) Ollama 与模型
     models = []
@@ -607,4 +606,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"config\",\"text\":\"配置存放\\n配置文件：C:\\\\Users\\\\Administrator\\\\.dsh\\\\lysmor-companion\\\\config.json\\nDSH 已注册 5 个模型供应商，共 8 个模型\\n模型（引用 DSH）\\n\\n她的回复由 DSH 里已注册的模型生成：插件在本机开一个 OpenAI 兼容代理，鱼脑把请求发给代理，代理转给 DSH 的 llm 服务。因此不需要再填 DeepSeek api_key，也不会另产生一份凭据。\\n\\nDSH 模型供应商\\n— 选择 DSH 模型供应商 —\\nDeepSeek（deepseek-official）\\nDeepSeek Account（deepseek-account）\\nscm（scm）\\ntdb（tdb）\\nt\",\"iframeCount\":0,\"iframes\":[]}"
+}

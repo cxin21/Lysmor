@@ -45,12 +45,20 @@ def load_cfg():
 
 
 def llm_info():
+    """模型只认 DSH（runtime/dsh_llm.py）。不再读 DEEPSEEK_* 环境变量与配置里的外部 base。
+
+    拿不到 DSH 端点时返回空 key：调用方会如实报错，而不是悄悄出网到外部供应商。
+    """
     cfg = load_cfg()
-    llm = cfg.get("llm") or {}
-    key = os.environ.get("DEEPSEEK_API_KEY") or str(llm.get("api_key") or "").strip()
-    base = os.environ.get("DEEPSEEK_BASE_URL") or str(llm.get("base_url") or "https://api.deepseek.com")
-    model = os.environ.get("DEEPSEEK_MODEL") or str(llm.get("model") or "deepseek-chat")
-    return key, base.rstrip("/"), model, cfg
+    try:
+        import sys as _sys
+        _runtime = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "runtime")
+        if _runtime not in _sys.path:
+            _sys.path.insert(0, _runtime)
+        import dsh_llm
+        return dsh_llm.key(), dsh_llm.base(), dsh_llm.model(""), cfg
+    except Exception:  # noqa: BLE001
+        return "", "", "", cfg
 
 
 def persona_text(cfg):
@@ -112,7 +120,7 @@ def post_json(url, payload, key, timeout=120, stream=False):
 def stream_reply(text, image_b64=""):
     key, base, model, cfg = llm_info()
     if not key:
-        raise RuntimeError("未配置 DeepSeek API Key，请先运行配置向导")
+        raise RuntimeError("拿不到 DSH 模型端点：请确认 dsh-lysmor-companion 插件已加载，且 runtime/fish_runtime/llm_config.json 指向本机代理")
     system = persona_text(cfg)
     msgs = [{"role": "system", "content": system}]
     msgs.extend(history())

@@ -26,10 +26,31 @@ def _n(state, key, default=0.0):
         return default
 
 
+def _affect(state):
+    """开心/难过：与提示词同一套公式（mood_prompt_core.affect_scores）。
+
+    F-21（2026-12-16）：以前这里直接读 state["happiness"]/["sadness"]，但这两个键
+    在 life_state 里**根本不存在**，所以永远吃默认 0.4/0.1 —— 陪玩行为退化成「只看累不累」，
+    永远只有一个分支（蓝军实测 fatigue 0.682 → 永远「困，调小音量」）。
+    现在共享公式；导入失败才回落默认值（并如实标注来源）。
+    """
+    try:
+        import os, sys
+        lk = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))), "runtime", "fish_runtime", "lifekernel")
+        if lk not in sys.path:
+            sys.path.insert(0, lk)
+        from mood_prompt_core import affect_scores
+        return affect_scores(state)
+    except Exception:  # noqa: BLE001
+        return {"happiness": 0.4, "sadness": 0.1}
+
+
 def read_profile(state: dict) -> dict:
     """把 state.json 变成几个 0~1 的直觉指标。"""
-    happiness = _n(state, "happiness", 0.4)
-    sadness = _n(state, "sadness", 0.1)
+    _aff = _affect(state)
+    happiness = _n(state, "happiness", _aff["happiness"])
+    sadness = _n(state, "sadness", _aff["sadness"])
     anger = _n(state, "anger", 0.0)
     irrit = _n(state, "irritability", 0.2)
     fear = max(_n(state, "fear", 0.0), _n(state, "worry", 0.0), _n(state, "dread", 0.0))

@@ -1,0 +1,1973 @@
+{
+ "count": 328,
+ "docs": [
+  {
+   "docId": "doc:d725d90ab222",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 110
+  },
+  {
+   "docId": "doc:f05fd7df228e",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 282
+  },
+  {
+   "docId": "doc:28823da777d3",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 351
+  },
+  {
+   "docId": "doc:5178a4844d17",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 70
+  },
+  {
+   "docId": "doc:83465dce185c",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 268
+  },
+  {
+   "docId": "doc:0144cb6ce11a",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 175
+  },
+  {
+   "docId": "doc:4d4de7c3b35f",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 123
+  },
+  {
+   "docId": "doc:c622a174375e",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 228
+  },
+  {
+   "docId": "doc:e704e9c9aaf5",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 231
+  },
+  {
+   "docId": "doc:2c372b8c49df",
+   "kind": "doc",
+   "source": "docs/architecture.md",
+   "length": 275
+  },
+  {
+   "docId": "doc:47bff147cd78",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 463
+  },
+  {
+   "docId": "doc:b7ab4c0262db",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 475
+  },
+  {
+   "docId": "doc:bb5d08f21df7",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 682
+  },
+  {
+   "docId": "doc:61f492d9221d",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 197
+  },
+  {
+   "docId": "doc:d519b8f0c43d",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 160
+  },
+  {
+   "docId": "doc:73d8b69297c3",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 551
+  },
+  {
+   "docId": "doc:822100d25968",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 832
+  },
+  {
+   "docId": "doc:31e3b7c16d62",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 693
+  },
+  {
+   "docId": "doc:0dae51e5c768",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 679
+  },
+  {
+   "docId": "doc:05ca9c30c2be",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 599
+  },
+  {
+   "docId": "doc:0d7149bef41b",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 1146
+  },
+  {
+   "docId": "doc:abb1f2f4efc7",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 511
+  },
+  {
+   "docId": "doc:a574bc51f486",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 465
+  },
+  {
+   "docId": "doc:a06243882676",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 1033
+  },
+  {
+   "docId": "doc:83cb0d40b669",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 68
+  },
+  {
+   "docId": "doc:b24375b6d8a8",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 411
+  },
+  {
+   "docId": "doc:7d7a09a13109",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 293
+  },
+  {
+   "docId": "doc:515d1b42b753",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 387
+  },
+  {
+   "docId": "doc:51ec48b6b816",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 262
+  },
+  {
+   "docId": "doc:72e2656d5838",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 404
+  },
+  {
+   "docId": "doc:518e39c8f248",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 222
+  },
+  {
+   "docId": "doc:6c4395557834",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 209
+  },
+  {
+   "docId": "doc:5c49a2ec0cc7",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 222
+  },
+  {
+   "docId": "doc:250f410ee89d",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 227
+  },
+  {
+   "docId": "doc:b41712b2f440",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 322
+  },
+  {
+   "docId": "doc:adf31f826865",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 273
+  },
+  {
+   "docId": "doc:4742290115e3",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 210
+  },
+  {
+   "docId": "doc:aebc58230c0d",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 229
+  },
+  {
+   "docId": "doc:7d3e76c00c91",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 263
+  },
+  {
+   "docId": "doc:8da106398095",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 338
+  },
+  {
+   "docId": "doc:201181f050f9",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 176
+  },
+  {
+   "docId": "doc:d9abc0744a08",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 228
+  },
+  {
+   "docId": "doc:7f8351712027",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 185
+  },
+  {
+   "docId": "doc:0fb8a60a7b35",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 322
+  },
+  {
+   "docId": "doc:e5aed6a66ecd",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 168
+  },
+  {
+   "docId": "doc:35a537b491f6",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 161
+  },
+  {
+   "docId": "doc:2cefead6ce9a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 370
+  },
+  {
+   "docId": "doc:a4a9ff0d2396",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 231
+  },
+  {
+   "docId": "doc:d5a4ec80df36",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 257
+  },
+  {
+   "docId": "doc:22cc8806896a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 190
+  },
+  {
+   "docId": "doc:2898ca2c4b1e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 181
+  },
+  {
+   "docId": "doc:15d7874b4974",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 682
+  },
+  {
+   "docId": "doc:eaa17d133b8f",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 692
+  },
+  {
+   "docId": "doc:f1276512d751",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 233
+  },
+  {
+   "docId": "doc:9445b4b33883",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 252
+  },
+  {
+   "docId": "doc:47b7bb0615da",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 184
+  },
+  {
+   "docId": "doc:d3cdb367e652",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 94
+  },
+  {
+   "docId": "doc:3e108035747d",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-gap-analysis.md",
+   "length": 160
+  },
+  {
+   "docId": "doc:85600b56b8d2",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 331
+  },
+  {
+   "docId": "doc:09523c4ebc31",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 61
+  },
+  {
+   "docId": "doc:352c60ee3598",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 983
+  },
+  {
+   "docId": "doc:7b6c77d5ee1b",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 101
+  },
+  {
+   "docId": "doc:76b37a81ef8e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 1200
+  },
+  {
+   "docId": "doc:aec1bdcf0579",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 198
+  },
+  {
+   "docId": "doc:261ab40c237e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 459
+  },
+  {
+   "docId": "doc:b5ea5c0a8a62",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 385
+  },
+  {
+   "docId": "doc:003673e8d48a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 945
+  },
+  {
+   "docId": "doc:cb6df4f4e64e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 221
+  },
+  {
+   "docId": "doc:a701ec8c4a5e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 78
+  },
+  {
+   "docId": "doc:8f9c809b5175",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 168
+  },
+  {
+   "docId": "doc:c637a305907e",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 532
+  },
+  {
+   "docId": "doc:cd84b38da6e2",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 181
+  },
+  {
+   "docId": "doc:b1b950c6534c",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 114
+  },
+  {
+   "docId": "doc:0daa39b61188",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 1112
+  },
+  {
+   "docId": "doc:0aa112e09780",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 206
+  },
+  {
+   "docId": "doc:0f2ad7666fa1",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 98
+  },
+  {
+   "docId": "doc:128ff2646989",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 65
+  },
+  {
+   "docId": "doc:d4e17f82cb59",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 311
+  },
+  {
+   "docId": "doc:32d635c7409a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 385
+  },
+  {
+   "docId": "doc:99543fbdcfe1",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 264
+  },
+  {
+   "docId": "doc:80d71e52728b",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 412
+  },
+  {
+   "docId": "doc:b0a5e1fc58f5",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 589
+  },
+  {
+   "docId": "doc:5943daf8b2d9",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 331
+  },
+  {
+   "docId": "doc:6f2c2fb9c484",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 262
+  },
+  {
+   "docId": "doc:62efe8825394",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 897
+  },
+  {
+   "docId": "doc:65796d52c087",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 274
+  },
+  {
+   "docId": "doc:1f2edfe4a323",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 380
+  },
+  {
+   "docId": "doc:8e65db73bbb7",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 139
+  },
+  {
+   "docId": "doc:ae5c6a2a629a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 190
+  },
+  {
+   "docId": "doc:2835fc0ed44a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 525
+  },
+  {
+   "docId": "doc:e5e167be3769",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 174
+  },
+  {
+   "docId": "doc:1c9807ec8eb8",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 437
+  },
+  {
+   "docId": "doc:09a5bd8f6cfa",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 994
+  },
+  {
+   "docId": "doc:7340bff35d9b",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 126
+  },
+  {
+   "docId": "doc:788834e3ae90",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 68
+  },
+  {
+   "docId": "doc:2ba264a854e7",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 294
+  },
+  {
+   "docId": "doc:4b07f06dd77a",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 198
+  },
+  {
+   "docId": "doc:ea6041963879",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 112
+  },
+  {
+   "docId": "doc:f45beb6b6b92",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 931
+  },
+  {
+   "docId": "doc:18a7ca089b99",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 448
+  },
+  {
+   "docId": "doc:5609eb968048",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 331
+  },
+  {
+   "docId": "doc:5eb736d1ab1f",
+   "kind": "doc",
+   "source": "docs/dsh-plugin-integration-design.md",
+   "length": 153
+  },
+  {
+   "docId": "doc:7cb3a19eee3b",
+   "kind": "doc",
+   "source": "docs/login-checklist.md",
+   "length": 82
+  },
+  {
+   "docId": "doc:8e11db847cb8",
+   "kind": "doc",
+   "source": "docs/login-checklist.md",
+   "length": 482
+  },
+  {
+   "docId": "doc:8d8fd9b1d33c",
+   "kind": "doc",
+   "source": "docs/login-checklist.md",
+   "length": 227
+  },
+  {
+   "docId": "doc:3ab4584e2f00",
+   "kind": "doc",
+   "source": "docs/login-checklist.md",
+   "length": 165
+  },
+  {
+   "docId": "doc:6cdb4775847c",
+   "kind": "doc",
+   "source": "docs/login-checklist.md",
+   "length": 121
+  },
+  {
+   "docId": "doc:14be0c2d3220",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 84
+  },
+  {
+   "docId": "doc:f31f3d17a998",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 286
+  },
+  {
+   "docId": "doc:8bcf421133f8",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 382
+  },
+  {
+   "docId": "doc:6ac26edf4b7f",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 273
+  },
+  {
+   "docId": "doc:2927dc3af7ac",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 571
+  },
+  {
+   "docId": "doc:b21d841e536d",
+   "kind": "doc",
+   "source": "docs/model-requirements.md",
+   "length": 157
+  },
+  {
+   "docId": "doc:ca42d158b5ce",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 85
+  },
+  {
+   "docId": "doc:c93a53ac3a32",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 100
+  },
+  {
+   "docId": "doc:0177df7de073",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 64
+  },
+  {
+   "docId": "doc:159bf9f81a73",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 85
+  },
+  {
+   "docId": "doc:096289f4af7a",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 385
+  },
+  {
+   "docId": "doc:df636727ad95",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 136
+  },
+  {
+   "docId": "doc:ca8b8fc513a7",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 78
+  },
+  {
+   "docId": "doc:5971323ddb38",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 98
+  },
+  {
+   "docId": "doc:bf079c9944ca",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 110
+  },
+  {
+   "docId": "doc:6ee985c5a40e",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 82
+  },
+  {
+   "docId": "doc:825d15883c77",
+   "kind": "doc",
+   "source": "docs/REFERENCE-INTEGRATION.md",
+   "length": 81
+  },
+  {
+   "docId": "doc:1eade3564803",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 84
+  },
+  {
+   "docId": "doc:da43fa8c3451",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 115
+  },
+  {
+   "docId": "doc:7ed5e1b9af67",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 111
+  },
+  {
+   "docId": "doc:187772e4c5ac",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 200
+  },
+  {
+   "docId": "doc:57a80cf652dc",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 133
+  },
+  {
+   "docId": "doc:4d2187950280",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 302
+  },
+  {
+   "docId": "doc:89dfe36e1ac2",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 127
+  },
+  {
+   "docId": "doc:2a0604809194",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 90
+  },
+  {
+   "docId": "doc:23891ad5992b",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 131
+  },
+  {
+   "docId": "doc:93243fabd590",
+   "kind": "doc",
+   "source": "docs/setup-checklist.md",
+   "length": 132
+  },
+  {
+   "docId": "doc:7c0181e85125",
+   "kind": "doc",
+   "source": "docs/state-ownership.md",
+   "length": 154
+  },
+  {
+   "docId": "doc:bd2e96e265c1",
+   "kind": "doc",
+   "source": "docs/state-ownership.md",
+   "length": 541
+  },
+  {
+   "docId": "doc:3fd87e040060",
+   "kind": "doc",
+   "source": "docs/state-ownership.md",
+   "length": 184
+  },
+  {
+   "docId": "doc:94b2f8227c54",
+   "kind": "doc",
+   "source": "docs/state-ownership.md",
+   "length": 296
+  },
+  {
+   "docId": "doc:58d824ac065f",
+   "kind": "doc",
+   "source": "docs/state-ownership.md",
+   "length": 108
+  },
+  {
+   "docId": "doc:ad8111d30cae",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 81
+  },
+  {
+   "docId": "doc:25ef96dea632",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 179
+  },
+  {
+   "docId": "doc:fdd129c91fab",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 114
+  },
+  {
+   "docId": "doc:7c3df62f3bd9",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 114
+  },
+  {
+   "docId": "doc:8919aefbea30",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 92
+  },
+  {
+   "docId": "doc:0d237bd41962",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 93
+  },
+  {
+   "docId": "doc:d68a246be426",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 76
+  },
+  {
+   "docId": "doc:23e56d49af9c",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 97
+  },
+  {
+   "docId": "doc:0bc28b1a72c4",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 86
+  },
+  {
+   "docId": "doc:91e3ae268970",
+   "kind": "doc",
+   "source": "docs/ui-design.md",
+   "length": 94
+  },
+  {
+   "docId": "doc:4980ca5ec087",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 166
+  },
+  {
+   "docId": "doc:5ebd1e0d07b3",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 145
+  },
+  {
+   "docId": "doc:d3a79d74c079",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 615
+  },
+  {
+   "docId": "doc:f82711ae430b",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 341
+  },
+  {
+   "docId": "doc:22e6e315a624",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 500
+  },
+  {
+   "docId": "doc:c9ff99aa531e",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 163
+  },
+  {
+   "docId": "doc:0bbea45e7037",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 693
+  },
+  {
+   "docId": "doc:2053287341d7",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 122
+  },
+  {
+   "docId": "doc:584d2e3fd875",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 582
+  },
+  {
+   "docId": "doc:d0e82eb46b85",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 616
+  },
+  {
+   "docId": "doc:6598c6519654",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 523
+  },
+  {
+   "docId": "doc:4e3565bc61ae",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 303
+  },
+  {
+   "docId": "doc:2453a70b0d04",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 420
+  },
+  {
+   "docId": "doc:8da659afe4a9",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 435
+  },
+  {
+   "docId": "doc:fdb343b7db3c",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 600
+  },
+  {
+   "docId": "doc:7c84bfa7284d",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 95
+  },
+  {
+   "docId": "doc:102c4a338d74",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 138
+  },
+  {
+   "docId": "doc:c8b765ed109d",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 356
+  },
+  {
+   "docId": "doc:cf5477abd939",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 164
+  },
+  {
+   "docId": "doc:cf4d533dc2d3",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 331
+  },
+  {
+   "docId": "doc:f62e07db7ae7",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 98
+  },
+  {
+   "docId": "doc:6e1acac42870",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 76
+  },
+  {
+   "docId": "doc:688f04b228ce",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 1174
+  },
+  {
+   "docId": "doc:356acedbb4c2",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 624
+  },
+  {
+   "docId": "doc:84d8ce97aa99",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 281
+  },
+  {
+   "docId": "doc:3521a3a5ee21",
+   "kind": "doc",
+   "source": "docs/仓库取证与设计补全报告-20261212.md",
+   "length": 60
+  },
+  {
+   "docId": "doc:250cd0d849f7",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 65
+  },
+  {
+   "docId": "doc:72f2b4cf4a01",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 79
+  },
+  {
+   "docId": "doc:16eefdb9dd8c",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 78
+  },
+  {
+   "docId": "doc:f1539743645d",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 104
+  },
+  {
+   "docId": "doc:7c9b38a4de4b",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 65
+  },
+  {
+   "docId": "doc:24c79f6ffc97",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 64
+  },
+  {
+   "docId": "doc:c5f490fb48da",
+   "kind": "doc",
+   "source": "docs/代谢与反射弧-v0.8.9.md",
+   "length": 89
+  },
+  {
+   "docId": "doc:b010547845dd",
+   "kind": "doc",
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "length": 62
+  },
+  {
+   "docId": "doc:c1481efd3d01",
+   "kind": "doc",
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "length": 102
+  },
+  {
+   "docId": "doc:5e49ebc559df",
+   "kind": "doc",
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "length": 76
+  },
+  {
+   "docId": "doc:98e0101bc3f7",
+   "kind": "doc",
+   "source": "docs/便携全功能运行包-0.9.0.md",
+   "length": 140
+  },
+  {
+   "docId": "doc:d7a737cbd086",
+   "kind": "doc",
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "length": 81
+  },
+  {
+   "docId": "doc:c04ad061dfd0",
+   "kind": "doc",
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "length": 142
+  },
+  {
+   "docId": "doc:7249490a147b",
+   "kind": "doc",
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "length": 81
+  },
+  {
+   "docId": "doc:70fe443fbf29",
+   "kind": "doc",
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "length": 64
+  },
+  {
+   "docId": "doc:71e969049e2d",
+   "kind": "doc",
+   "source": "docs/桌面全功能运行包-0.9.1.md",
+   "length": 107
+  },
+  {
+   "docId": "doc:1df04ab2b2a3",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.2.md",
+   "length": 115
+  },
+  {
+   "docId": "doc:114a5cfa566e",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.2.md",
+   "length": 82
+  },
+  {
+   "docId": "doc:df1f27bafd1e",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.3.md",
+   "length": 69
+  },
+  {
+   "docId": "doc:148c4b195628",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.3.md",
+   "length": 84
+  },
+  {
+   "docId": "doc:312b5edaeeb2",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.4.md",
+   "length": 132
+  },
+  {
+   "docId": "doc:2eee036f274f",
+   "kind": "doc",
+   "source": "docs/桌面门禁-0.9.4.md",
+   "length": 63
+  },
+  {
+   "docId": "doc:714158b17d75",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 111
+  },
+  {
+   "docId": "doc:652b2a8f4431",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 90
+  },
+  {
+   "docId": "doc:4d821d86d0fc",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 61
+  },
+  {
+   "docId": "doc:f94f70871e5a",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 122
+  },
+  {
+   "docId": "doc:708d596b664c",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 68
+  },
+  {
+   "docId": "doc:403f27eb334e",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 76
+  },
+  {
+   "docId": "doc:67c638c51e3b",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 243
+  },
+  {
+   "docId": "doc:f8ceb0b908c3",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 139
+  },
+  {
+   "docId": "doc:73c92393a002",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 176
+  },
+  {
+   "docId": "doc:e3cb4052ad01",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 85
+  },
+  {
+   "docId": "doc:0264c59199e4",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 115
+  },
+  {
+   "docId": "doc:f23e46465029",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 167
+  },
+  {
+   "docId": "doc:cdf67812fd32",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 133
+  },
+  {
+   "docId": "doc:c2cdef3b8517",
+   "kind": "doc",
+   "source": "docs/清污交接-20261210.md",
+   "length": 194
+  },
+  {
+   "docId": "doc:13e85a9a7a6b",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 80
+  },
+  {
+   "docId": "doc:d78c55e6dfac",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 271
+  },
+  {
+   "docId": "doc:6ae9de8eef32",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 107
+  },
+  {
+   "docId": "doc:6256d718af1a",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 125
+  },
+  {
+   "docId": "doc:d068932fbf00",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 231
+  },
+  {
+   "docId": "doc:6e2736c31c2e",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 115
+  },
+  {
+   "docId": "doc:2b8bb6c441b5",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 229
+  },
+  {
+   "docId": "doc:93413b95181c",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 72
+  },
+  {
+   "docId": "doc:1f529291bc53",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 197
+  },
+  {
+   "docId": "doc:22a7237fb77a",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 391
+  },
+  {
+   "docId": "doc:788a9ccdd9b4",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 94
+  },
+  {
+   "docId": "doc:e43f515f1c1b",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 222
+  },
+  {
+   "docId": "doc:80709bd3adf2",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 77
+  },
+  {
+   "docId": "doc:13098ef501b7",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 119
+  },
+  {
+   "docId": "doc:883776ff9750",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 73
+  },
+  {
+   "docId": "doc:c5ecac740b93",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 81
+  },
+  {
+   "docId": "doc:ece928b46585",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 264
+  },
+  {
+   "docId": "doc:95bdbfbe5dd7",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 374
+  },
+  {
+   "docId": "doc:98f3421bc9d2",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 82
+  },
+  {
+   "docId": "doc:84f354e041be",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 88
+  },
+  {
+   "docId": "doc:5f445693333c",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 152
+  },
+  {
+   "docId": "doc:b0ff8a22fc7a",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 94
+  },
+  {
+   "docId": "doc:24b2fb23c97f",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 98
+  },
+  {
+   "docId": "doc:f622e38cdc35",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 83
+  },
+  {
+   "docId": "doc:9ce598dcc28b",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 73
+  },
+  {
+   "docId": "doc:15ead9ac629b",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 120
+  },
+  {
+   "docId": "doc:52d3120b2fa5",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 274
+  },
+  {
+   "docId": "doc:c3b90ec125c4",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 60
+  },
+  {
+   "docId": "doc:ba41f6d1292a",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 240
+  },
+  {
+   "docId": "doc:fcda88fed5fa",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 92
+  },
+  {
+   "docId": "doc:4fb3a7c8c2cd",
+   "kind": "doc",
+   "source": "README.md",
+   "length": 136
+  },
+  {
+   "docId": "doc:0a43472b6bc4",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 175
+  },
+  {
+   "docId": "doc:117913e1cdc6",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 434
+  },
+  {
+   "docId": "doc:15443494c4c8",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 349
+  },
+  {
+   "docId": "doc:e3f04a5496e1",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 153
+  },
+  {
+   "docId": "doc:792622ab1e24",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 116
+  },
+  {
+   "docId": "doc:ad5cfe5d048e",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 266
+  },
+  {
+   "docId": "doc:c7e72eeedd8a",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 175
+  },
+  {
+   "docId": "doc:aa7b75556308",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 216
+  },
+  {
+   "docId": "doc:d072a1b7f503",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 191
+  },
+  {
+   "docId": "doc:e1ff754ab450",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 264
+  },
+  {
+   "docId": "doc:3b4011f528e6",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 129
+  },
+  {
+   "docId": "doc:ec04b80d2f2e",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 112
+  },
+  {
+   "docId": "doc:b3e323d1dbb5",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 139
+  },
+  {
+   "docId": "doc:a6f3d3d71101",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 142
+  },
+  {
+   "docId": "doc:859af8fca87c",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 167
+  },
+  {
+   "docId": "doc:37880f3410f2",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 62
+  },
+  {
+   "docId": "doc:9b805fae9532",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 196
+  },
+  {
+   "docId": "doc:3cfa5788ec3b",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 181
+  },
+  {
+   "docId": "doc:8366fa92787e",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 300
+  },
+  {
+   "docId": "doc:e5287babf017",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 100
+  },
+  {
+   "docId": "doc:1458139221b4",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 109
+  },
+  {
+   "docId": "doc:5f4206af919d",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 163
+  },
+  {
+   "docId": "doc:dcb1e838012e",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 123
+  },
+  {
+   "docId": "doc:ee0820cec4ef",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 195
+  },
+  {
+   "docId": "doc:73c39fe28540",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 206
+  },
+  {
+   "docId": "doc:062f5ebf8667",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 253
+  },
+  {
+   "docId": "doc:53a7bdc2c273",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 239
+  },
+  {
+   "docId": "doc:5b1ee43758e3",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 137
+  },
+  {
+   "docId": "doc:73c14a72db84",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 218
+  },
+  {
+   "docId": "doc:a3770b8ba92f",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 112
+  },
+  {
+   "docId": "doc:1c4ee96d66b9",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 103
+  },
+  {
+   "docId": "doc:39f716888e8c",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 500
+  },
+  {
+   "docId": "doc:7cb7e103f54f",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 707
+  },
+  {
+   "docId": "doc:dae06b9a9cf7",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 151
+  },
+  {
+   "docId": "doc:84e12a2faa3a",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 162
+  },
+  {
+   "docId": "doc:3b33e07cc690",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 563
+  },
+  {
+   "docId": "doc:c9505165eeb0",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 226
+  },
+  {
+   "docId": "doc:9e03551070ed",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 209
+  },
+  {
+   "docId": "doc:3b01db17a0e8",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 307
+  },
+  {
+   "docId": "doc:f81033eb5ec4",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 231
+  },
+  {
+   "docId": "doc:d9c6f90c1994",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 338
+  },
+  {
+   "docId": "doc:77d1e7f881a6",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 265
+  },
+  {
+   "docId": "doc:5b760a9019b2",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 95
+  },
+  {
+   "docId": "doc:9f348b3864d9",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 194
+  },
+  {
+   "docId": "doc:3f62e2e2ea0c",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 189
+  },
+  {
+   "docId": "doc:08aa56a15320",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 121
+  },
+  {
+   "docId": "doc:9fd350600f28",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 232
+  },
+  {
+   "docId": "doc:4a660b5f1ce9",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 133
+  },
+  {
+   "docId": "doc:a41ea96553c6",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 182
+  },
+  {
+   "docId": "doc:c7f19bfbc969",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 69
+  },
+  {
+   "docId": "doc:01ccacec837f",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 144
+  },
+  {
+   "docId": "doc:2ab38af22407",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 136
+  },
+  {
+   "docId": "doc:ba3218b68100",
+   "kind": "doc",
+   "source": "CHANGELOG.md",
+   "length": 389
+  },
+  {
+   "docId": "doc:0c2557b6231b",
+   "kind": "doc",
+   "source": "CONTRIBUTING.md",
+   "length": 147
+  },
+  {
+   "docId": "doc:ecc9afca295a",
+   "kind": "doc",
+   "source": "CONTRIBUTING.md",
+   "length": 293
+  },
+  {
+   "docId": "doc:5c274a911bff",
+   "kind": "doc",
+   "source": "CONTRIBUTING.md",
+   "length": 137
+  },
+  {
+   "docId": "doc:494ab05e4922",
+   "kind": "doc",
+   "source": "CONTRIBUTING.md",
+   "length": 76
+  },
+  {
+   "docId": "doc:4fed4977ca9c",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 263
+  },
+  {
+   "docId": "doc:cbe32b2037cf",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 218
+  },
+  {
+   "docId": "doc:5547813b2685",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 71
+  },
+  {
+   "docId": "doc:4b8551ec6492",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 106
+  },
+  {
+   "docId": "doc:96487e658a3e",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 160
+  },
+  {
+   "docId": "doc:1a5d57ecbe49",
+   "kind": "doc",
+   "source": "SECURITY.md",
+   "length": 150
+  },
+  {
+   "docId": "doc:490b4a8b2387",
+   "kind": "doc",
+   "source": "CODE_OF_CONDUCT.md",
+   "length": 107
+  },
+  {
+   "docId": "doc:f44f28547ec4",
+   "kind": "doc",
+   "source": "CODE_OF_CONDUCT.md",
+   "length": 107
+  },
+  {
+   "docId": "doc:e32c0a194d62",
+   "kind": "doc",
+   "source": "CODE_OF_CONDUCT.md",
+   "length": 83
+  },
+  {
+   "docId": "doc:624979994664",
+   "kind": "doc",
+   "source": "CODE_OF_CONDUCT.md",
+   "length": 128
+  },
+  {
+   "docId": "doc:8b3bab324483",
+   "kind": "doc",
+   "source": "CODE_OF_CONDUCT.md",
+   "length": 77
+  },
+  {
+   "docId": "doc:631fe163dd41",
+   "kind": "doc",
+   "source": "AGENTS.md",
+   "length": 131
+  },
+  {
+   "docId": "doc:28cd70bdf031",
+   "kind": "doc",
+   "source": "AGENTS.md",
+   "length": 168
+  },
+  {
+   "docId": "doc:643bb8473fc7",
+   "kind": "doc",
+   "source": "AGENTS.md",
+   "length": 140
+  },
+  {
+   "docId": "chat-9-24330587",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 4
+  },
+  {
+   "docId": "chat-10-16469268",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 24
+  },
+  {
+   "docId": "chat-11-17167514",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 7
+  },
+  {
+   "docId": "chat-12-17167514",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 7
+  },
+  {
+   "docId": "chat-13-9733755",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 10
+  },
+  {
+   "docId": "chat-14-24330587",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 4
+  },
+  {
+   "docId": "chat-15-78775341",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 35
+  },
+  {
+   "docId": "chat-16-17167514",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 7
+  },
+  {
+   "docId": "chat-17-46949160",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 70
+  },
+  {
+   "docId": "chat-18-80496194",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 14
+  },
+  {
+   "docId": "chat-19-96235244",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 61
+  },
+  {
+   "docId": "chat-20-77984101",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 12
+  },
+  {
+   "docId": "chat-21-95587203",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 43
+  },
+  {
+   "docId": "chat-22-99276573",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 14
+  },
+  {
+   "docId": "chat-23-50680045",
+   "kind": "chat",
+   "source": "data/livingmemory/livingmemory.db",
+   "length": 25
+  }
+ ]
+}

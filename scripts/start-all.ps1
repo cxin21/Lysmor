@@ -23,7 +23,7 @@ function Get-Python {
 
 $python = Get-Python
 if (-not $python) {
-    Write-Host 'Python not found. Install Python 3.12 and tick "Add to PATH".'
+    Write-Host 'Python not found. Install Python 3.11+ and tick "Add to PATH".'
     exit 1
 }
 
@@ -33,7 +33,11 @@ if (-not (Test-Path $entry)) {
     exit 1
 }
 
-if (-not (Test-Path (Join-Path $Root 'config.json'))) {
+# 2026-12-16: 根 config.json 只是旧向导产物；现役形态是「DSH 插件 + 鱼脑服务栈」，
+# 配置真值在插件自有文件里。两者都没有才算新装、才进向导。
+$pluginCfg = Join-Path $env:USERPROFILE '.dsh\lysmor-companion\config.json'
+$cfgPath = Join-Path $Root 'config.json'
+if (-not (Test-Path $cfgPath) -and -not (Test-Path $pluginCfg)) {
     Write-Host 'No config.json yet - opening the setup wizard ...'
     & $python $entry
     exit $LASTEXITCODE
@@ -43,8 +47,10 @@ if (-not (Test-Path (Join-Path $Root 'config.json'))) {
 $port = 8009
 $token = ''
 try {
-    $cfg = Get-Content (Join-Path $Root 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($cfg.ports -and $cfg.ports.hub) { $port = [int]$cfg.ports.hub }
+    if (-not (Test-Path $cfgPath)) { $cfgPath = $pluginCfg }
+    $cfg = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($cfg.panels -and $cfg.panels.hub) { $port = [int]$cfg.panels.hub }
+    elseif ($cfg.ports -and $cfg.ports.hub) { $port = [int]$cfg.ports.hub }
     if ($cfg.gate_token) { $token = [string]$cfg.gate_token }
 } catch {
     Write-Host 'config.json unreadable - using default Hub port 8009.'

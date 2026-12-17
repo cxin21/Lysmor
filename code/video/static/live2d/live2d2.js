@@ -39,6 +39,44 @@
     }
   }
 
+  /** M4-5 I-4（§5.9 第 2 条）：与 live2d.js 同形状的 core 适配器。
+   *  - 把 moodface 的 beforeModelUpdate(fn) / on('beforeModelUpdate', fn) 注册到 model.internalModel EventEmitter；
+   *  - 保留 coreModel 字段与参数读写方法，其余方法从 coreModel 透传（this 绑定正确）；
+   *  - internalModel.on 不可用时原样返回 coreModel → moodface 自动 static 回退，不崩溃。
+   */
+  function __lysmorCompanionCoreAdapter(model, coreModel) {
+    if (!coreModel) return coreModel;
+    const im = model && model.internalModel;
+    if (!im || typeof im.on !== 'function') return coreModel;
+    const adapter = {
+      coreModel,
+      beforeModelUpdate(fn) {
+        if (typeof fn !== 'function') return false;
+        try { im.on('beforeModelUpdate', fn); return true; } catch (e) { return false; }
+      },
+      on(event, fn) {
+        if (event !== 'beforeModelUpdate') return false;
+        return adapter.beforeModelUpdate(fn);
+      },
+      setParameterValueById(id, value) {
+        if (typeof coreModel.setParameterValueById === 'function') return coreModel.setParameterValueById(id, value);
+      },
+      getParameterValueById(id) {
+        if (typeof coreModel.getParameterValueById === 'function') return coreModel.getParameterValueById(id);
+      },
+    };
+    if (typeof Proxy === 'function') {
+      return new Proxy(adapter, {
+        get(target, prop) {
+          if (prop in target) return target[prop];
+          const v = coreModel[prop];
+          return typeof v === 'function' ? v.bind(coreModel) : v;
+        },
+      });
+    }
+    return adapter;
+  }
+
   (async () => {
     try {
       model = await PIXI.live2d.Live2DModel.from('/static/live2d/companion/model3.json', {
@@ -53,7 +91,7 @@
       window.__live2dReady = true;
       document.getElementById('avatar-picker')?.style.setProperty('display', 'none');
       const core = model.internalModel?.coreModel;
-      window.__companionRegisterCore?.(core);
+      window.__companionRegisterCore?.(__lysmorCompanionCoreAdapter(model, core));
       app.ticker.add(() => {
         const t = performance.now() / 1000;
         try {
@@ -65,12 +103,22 @@
             window.__gazeX = gx;
             window.__gazeY = gy;
           }
-          core?.setParameterValueById('ParamEyeBallX', gx * 0.95);
-          core?.setParameterValueById('ParamEyeBallY', -gy * 0.85);
+          // M4-5 I-4：与 live2d.js 同一协调规则 —— hook 模式下口型/表情/眨眼/look 由
+          // beforeModelUpdate 钩子按顺序写；moodface 显式提供 __companionLookParams 时眼球交给钩子，
+          // 避免 ticker 与钩子每帧双写。头部/身体/呼吸是 moodface 不碰的参数，仍由 ticker 驱动。
+          const moodfaceHook = window.__companionMoodfaceMode === 'hook';
+          const moodfaceOwnsLook = moodfaceHook && window.__companionLookParams && typeof window.__companionLookParams === 'object';
+          if (!moodfaceOwnsLook) {
+            core?.setParameterValueById('ParamEyeBallX', gx * 0.95);
+            core?.setParameterValueById('ParamEyeBallY', -gy * 0.85);
+          }
           core?.setParameterValueById('ParamAngleX', Math.sin(t * 0.7) * 2 + gx * 9);
           core?.setParameterValueById('ParamAngleY', Math.sin(t * 0.9 + 0.7) * 2 - gy * 7);
           core?.setParameterValueById('ParamBodyAngleX', Math.sin(t * 0.45) * 1.5 + gx * 2.5);
           core?.setParameterValueById('ParamBreath', (Math.sin(t * 1.25) + 1) * 0.5);
+          if (!moodfaceHook) {
+            core?.setParameterValueById('ParamMouthOpenY', Math.min(0.9, Number(window.__companionLevel || 0) * 2.2));
+          }
         } catch (e) {}
       });
       console.log('Live2D ready', model.width, model.height);
@@ -79,7 +127,6 @@
     }
   })();
 })();
-
 
 
 

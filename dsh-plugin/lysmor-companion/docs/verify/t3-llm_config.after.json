@@ -1,0 +1,26 @@
+{
+  "default_provider": "dsh-host",
+  "provider": [
+    {
+      "id": "dsh-host",
+      "provider_source_id": "dsh-host-proxy",
+      "model": "scm-flash",
+      "timeout": 180
+    }
+  ],
+  "provider_sources": [
+    {
+      "id": "dsh-host-proxy",
+      "api_base": "http://127.0.0.1:50061/__lysmor-companion/llm/v1",
+      "key": [
+        "dsh-host-local"
+      ],
+      "enable": true
+    }
+  ],
+  "_lysmor_managed": {
+    "by": "dsh-lysmor-companion",
+    "at": "2026-12-14T07:45:12.213Z",
+    "note": "由插件「配置 · 模型」写入；原文件备份见 llm_config.json.lysmor-bak"
+  }
+}

@@ -31,7 +31,9 @@ MODULES = [
     ("视频通话", "video/server.py", "video"),
     ("生命面板", "lifeviz/server.py", "life"),
     ("记忆星图", "brainviz/server.py", "brain"),
-    ("她的手", "../services/hands/server.py", "hands"),
+    # D-20：以前指向 services/hands/server.py（参考版，POST /do 一律 501）——
+    # 用「打开入口」拉起时她的手只是占位，什么都做不了。改指真实现。
+    ("她的手", "lab/hands/hands_server.py", "hands"),
 ]
 
 
@@ -41,6 +43,34 @@ def load_cfg():
             return json.load(f)
     except Exception:
         return None
+
+
+def plugin_config_path():
+    """DSH 插件自有配置（插件是基座）：~/.dsh/lysmor-companion/config.json。"""
+    return os.path.join(os.path.expanduser("~"), ".dsh", "lysmor-companion", "config.json")
+
+
+def cfg_from_plugin():
+    """根 config.json 缺失时的端口来源（插件配置）。拿不到就返回 None。
+
+    2026-12-16：现役服务栈本来就是按插件配置的端口在跑，根 config.json 一直没生成。
+    以前「打开入口」只看根 config.json → 直接进配置向导，等于把一台正常运行的机器当成新装。
+    """
+    try:
+        with open(plugin_config_path(), encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    panels = data.get("panels") if isinstance(data.get("panels"), dict) else {}
+    bridge = data.get("bridge") if isinstance(data.get("bridge"), dict) else {}
+    ports = {"chat": bridge.get("port") or 8791}
+    for key in ("gallery", "video", "life", "brain", "house", "hub"):
+        if panels.get(key):
+            ports[key] = panels[key]
+    ports.setdefault("hands", 8010)
+    return {"ports": ports, "_source": "plugin:" + plugin_config_path()}
 
 
 def listening(port):
@@ -151,12 +181,16 @@ def main():
 
     cfg = load_cfg()
     if not cfg:
-        print("还没配置过 → 自动打开配置向导。")
-        if not listening(8090):
-            start(os.path.join(ROOT, "setup", "server.py"), 8090)
-        time.sleep(1.0)
-        open_url("http://127.0.0.1:8090/?auto=check")
-        return 0
+        cfg = cfg_from_plugin()
+        if cfg:
+            print("没有根 config.json → 按 DSH 插件配置的端口启动（插件是基座：%s）。" % cfg["_source"])
+        else:
+            print("还没配置过 → 自动打开配置向导。")
+            if not listening(8090):
+                start(os.path.join(ROOT, "setup", "server.py"), 8090)
+            time.sleep(1.0)
+            open_url("http://127.0.0.1:8090/?auto=check")
+            return 0
 
     ports = cfg.get("ports") or {}
     started = []
@@ -164,7 +198,7 @@ def main():
         script = os.path.join(CODE, rel)
         if not os.path.exists(script):
             continue
-        port = int(ports.get(key) or {"chat": 8001, "hands": 8010}.get(key, 8000))
+        port = int(ports.get(key) or {"chat": 8791, "hands": 8010}.get(key, 8000))
         if key == "chat":
             alive = fish_brain_alive((port,))
             if alive:

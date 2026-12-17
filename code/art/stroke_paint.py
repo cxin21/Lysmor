@@ -11,6 +11,13 @@ import math
 import subprocess
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from ffmpeg_bin import find_ffmpeg  # noqa: E402
+
+_FFMPEG = find_ffmpeg() or "ffmpeg"
+
 import cv2
 import numpy as np
 
@@ -227,7 +234,7 @@ def main():
         h264 = str(Path(args.video).with_name(Path(args.video).stem + "_h264.mp4"))
         subprocess.run(
             [
-                "ffmpeg", "-y", "-i", args.video, "-c:v", "libx264",
+                _FFMPEG, "-y", "-i", args.video, "-c:v", "libx264",
                 "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", h264,
             ],
             check=True,

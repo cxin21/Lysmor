@@ -39,6 +39,10 @@ import time
 from datetime import datetime
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_LK = os.path.join(_REPO_ROOT, "runtime", "fish_runtime", "lifekernel")
+if _LK not in sys.path:
+    sys.path.insert(0, _LK)
+import memory_writer as _mw  # noqa: E402
 _DATA_DIR = os.environ.get("LYSMOR_DATA_DIR") or os.path.join(_REPO_ROOT, "data")
 DB = os.path.join(_DATA_DIR, "livingmemory", "livingmemory.db")
 BACKUP_DIR = os.path.join(_DATA_DIR, "livingmemory", "backups")
@@ -246,9 +250,10 @@ def apply(changes, state):
     try:
         with con:
             for d in changes:
-                con.execute(
-                    "UPDATE documents SET metadata = json_set(metadata, '$.importance', ?) "
-                    "WHERE id = ?", (d["new"], d["id"]))
+                # H2：衰减只改 importance，不传 runId/textSha（避免改写 metadata 审计键）。
+                _mw.write({"op": "update",
+                           "row": {"id": d["id"], "metadata_patch": {"importance": d["new"]}},
+                           "con": con})
         # 审计日志
         os.makedirs(HOME, exist_ok=True)
         with open(AUDIT, "a", encoding="utf-8") as f:

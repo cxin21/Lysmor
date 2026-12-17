@@ -1,0 +1,27 @@
+--- .tmp-verify/llm_config.before.json	2026-12-14 15:43:05.190611900 +0800
++++ D:/DSH-PLUGIN/Lysmor/runtime/fish_runtime/llm_config.json	2026-12-14 15:45:12.213627500 +0800
+@@ -5,13 +5,13 @@
+       "id": "dsh-host",
+       "provider_source_id": "dsh-host-proxy",
+       "model": "scm-flash",
+-      "timeout": 120
++      "timeout": 180
+     }
+   ],
+   "provider_sources": [
+     {
+       "id": "dsh-host-proxy",
+-      "api_base": "http://127.0.0.1:50060/__lysmor-companion/llm/v1",
++      "api_base": "http://127.0.0.1:50061/__lysmor-companion/llm/v1",
+       "key": [
+         "dsh-host-local"
+       ],
+@@ -20,7 +20,7 @@
+   ],
+   "_lysmor_managed": {
+     "by": "dsh-lysmor-companion",
+-    "at": "2026-12-14T07:41:08.793Z",
++    "at": "2026-12-14T07:45:12.213Z",
+     "note": "由插件「配置 · 模型」写入；原文件备份见 llm_config.json.lysmor-bak"
+   }
+ }

@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"notes\",\"text\":\"写一条（经 8003 落盘 her_notes.jsonl）\\ndiary\\nplayalong\\nmanual\\n保存\\n她的笔记 · 0 条（文件尚未生成）\\n还没有笔记\\n写入接口：POST http://127.0.0.1:8003/api/her-notes（{text, tag}）；本页读取 D:\\\\DSH-PLUGIN\\\\Lysmor\\\\code\\\\state\\\\her_notes.jsonl。\\n候选路径：D:\\\\DSH-PLUGIN\\\\Lysmor\\\\code\\\\state\\\\her_notes.jsonl ; D:\\\\DSH-PLUGIN\\\\Lysmor\\\\data\\\\state\\\\her_notes.jsonl\",\"iframeCount\":0,\"iframes\":[]}"
+}

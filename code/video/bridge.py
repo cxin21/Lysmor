@@ -8,9 +8,37 @@ except Exception:
     pending_store = None
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-VIDEO_PATH = os.path.join(ROOT, "video_recent.json")
-LEGACY_CHAT_PATH = os.path.join(ROOT, "qq_recent.json")
-PENDING_PATH = os.path.join(ROOT, "pending_memories.json")
+# D-07：状态属于数据根，不属于代码目录。鱼脑读的是 data/video/video_recent.json，
+# 而这里曾经写 code/video/video_recent.json —— 「她记得刚在视频里聊过什么」因此永久为空，
+# 且读取失败被 LOG.debug 吞掉。统一走 paths.data_dir()（LYSMOR_DATA_DIR，缺省仓库 data/）。
+from paths import data_dir as _data_dir
+
+_STATE_DIR = os.path.join(_data_dir(), "video")
+os.makedirs(_STATE_DIR, exist_ok=True)
+VIDEO_PATH = os.path.join(_STATE_DIR, "video_recent.json")
+LEGACY_CHAT_PATH = os.path.join(_STATE_DIR, "qq_recent.json")
+PENDING_PATH = os.path.join(_STATE_DIR, "pending_memories.json")
+
+
+def _migrate_old(legacy_basename: str, new_path: str) -> None:
+    """旧位置的数据搬一次；新文件已存在则不覆盖（避免覆盖更新的记录）。"""
+    old = os.path.join(ROOT, legacy_basename)
+    try:
+        if os.path.exists(old) and not os.path.exists(new_path):
+            with open(old, encoding="utf-8") as f:
+                data = json.load(f)
+            items = data if isinstance(data, list) else []
+            tmp = new_path + "." + str(os.getpid()) + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(items, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, new_path)
+    except Exception:
+        pass
+
+
+_migrate_old("video_recent.json", VIDEO_PATH)
+_migrate_old("qq_recent.json", LEGACY_CHAT_PATH)
+_migrate_old("pending_memories.json", PENDING_PATH)
 
 
 def _load(path):

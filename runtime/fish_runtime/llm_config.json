@@ -1,8 +1,26 @@
-﻿{
+{
+  "default_provider": "dsh-host",
   "provider": [
-    {"id": "user-api", "provider_source_id": "user-source", "model": "user-model", "timeout": 60}
+    {
+      "id": "dsh-host",
+      "provider_source_id": "dsh-host-proxy",
+      "model": "deepseek-v4.1-flash",
+      "timeout": 120
+    }
   ],
   "provider_sources": [
-    {"id": "user-source", "api_base": "https://example.invalid/v1", "key": [], "enable": true}
-  ]
+    {
+      "id": "dsh-host-proxy",
+      "api_base": "http://127.0.0.1:60967/__lysmor-companion/llm/v1",
+      "key": [
+        "dsh-host-local"
+      ],
+      "enable": true
+    }
+  ],
+  "_lysmor_managed": {
+    "by": "dsh-lysmor-companion",
+    "at": "2026-12-17T08:09:02.769Z",
+    "note": "由插件「配置 · 模型」写入；原文件备份见 llm_config.json.lysmor-bak"
+  }
 }

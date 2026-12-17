@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "tab_id": 1752475934,
+  "value": "{\"pane\":\"dress\",\"text\":\"http://127.0.0.1:9455/web/dress.html\\n刷新\\n新窗口打开\",\"iframeCount\":1,\"iframes\":[\"http://127.0.0.1:9455/web/dress.html\"]}"
+}

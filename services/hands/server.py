@@ -106,12 +106,30 @@ p{color:rgba(233,226,214,.62)}code{color:#e9c88a}.card{margin-top:16px;padding:1
         self.wfile.write(body)
 
 
+class _NoHijackServer(ThreadingHTTPServer):
+    """Windows 上 SO_REUSEADDR 允许抢占已监听端口（后启动者接管流量）。
+    实测：真实现占用 8010 时，本参考服务仍能绑定成功——那就是「静默抢占」。
+    所以在 Windows 关掉地址复用；POSIX 保持默认（TIME_WAIT 快速重启）。"""
+    allow_reuse_address = (os.name != "nt")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    try:
+        srv = _NoHijackServer((args.host, args.port), Handler)
+    except OSError as exc:
+        # D-21：端口被占用时以前只抛 traceback，被后台包装器吞掉就成了「静默失败」。
+        # 现在明确说明「这是参考服务，真实现是 code/lab/hands」，并给出换端口办法。
+        raise SystemExit(
+            "她的手（参考服务）启动失败：%s:%d 已被占用（%s）。\n"
+            "  如果你要的是能真正操作键盘鼠标的手：那是 code/lab/hands/hands_server.py，"
+            "由 scripts/services.ps1 拉起。\n"
+            "  这份是参考实现，仅供接入示例；换端口：python server.py --port 8011"
+            % (args.host, args.port, exc)
+        )
     print("她的手（参考服务）: http://%s:%d/" % (args.host, args.port), flush=True)
     srv.serve_forever()
 

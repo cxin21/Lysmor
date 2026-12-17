@@ -6,6 +6,20 @@ _qzone 等行为、记忆、平台副作用。
 """
 from __future__ import annotations
 
+def _fnum(value, default):
+    """数值取值：只有 None 才用默认值。
+
+    为什么不用 `v or default`：0.0 / 0 是**合法值**（精疲力尽、自我价值 0），
+    用 or 会被默认值覆盖 —— 她的「没力气了」会被当成「还行」。
+    """
+    if value is None:
+        return float(default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
+
 import logging
 
 LOG = logging.getLogger(__name__)
@@ -28,7 +42,9 @@ class _Logger:
 
 logger = _Logger()
 
-DAD_CHAT_BEAT = os.path.join(os.environ.get("FISH_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "persona", "dad_chat.json")
+# 数据根：优先 LYSMOR_DATA_DIR（与 houseviz 同一约定），其次 FISH_DATA_ROOT / FISH_ROOT，最后代码根。
+_DATA = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT") or os.environ.get("FISH_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DAD_CHAT_BEAT = os.path.join(_DATA, "state", "persona", "dad_chat.json")
 POSITIVE = ("喜欢你", "爱你", "乖", "宝贝", "可爱", "想你", "贴心", "厉害", "棒", "谢谢", "亲亲", "抱抱")
 NEGATIVE = ("烦", "滚", "闭嘴", "别烦", "没空", "讨厌", "笨", "丑", "生气")
 FOOD = ("吃", "奶茶", "饿", "饭", "蛋糕", "零食", "甜",
@@ -339,8 +355,75 @@ def _pick(*options):
     """从几个说法里随机挑一个——同一件事不要每次都用同一句话。"""
     return _random.choice(options) if options else ""
 
+def affect_scores(state, now=None):
+    """从 state 算出「开心 / 难过」两个 0~1 直觉量（纯函数，只读）。
+
+    这是**唯一来源**：提示词（DafeiyuMood._affect）与陪玩策略（play_policy）都调它。
+    以前 play_policy 直接 state.get("happiness")/state.get("sadness") —— 这两个键在
+    life_state 里根本不存在，于是永远吃默认值 0.4/0.1，行为退化成「只看累不累」。
+    """
+    import time as _t
+    now = float(now if now is not None else _t.time())
+    st = state or {}
+    def _f(key, default):
+        try:
+            return float(st.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+    d = _f("dopamine", 0.45)
+    o = _f("oxytocin", 0.45)
+    c = _f("cortisol", 0.20)
+    s = _f("serotonin", 0.60)
+    adr = _f("adrenaline", 0.05)
+    crh = _f("crh", 0.15)
+    ach = _f("acetylcholine", 0.45)
+    end = _f("endorphin", 0.45)
+    def _clamp(v):
+        return max(0.0, min(1.0, v))
+    happiness = _clamp(
+        0.34 * d + 0.24 * o + 0.22 * s + 0.14 * end
+        - 0.26 * c
+        - 0.12 * max(0.0, adr - 0.40)
+        - 0.08 * max(0.0, crh - 0.40)
+        + 0.05 * max(0.0, ach - 0.45)
+    )
+    sadness = _clamp(
+        0.48 * (1.0 - s) + 0.30 * c + 0.13 * (1.0 - o)
+        + 0.10 * max(0.0, crh - 0.30)
+        + 0.08 * max(0.0, adr - 0.50)
+        - 0.08 * max(0.0, end - 0.50)
+    )
+    taste = st.get("last_taste") or {}
+    recent_taste = False
+    positive_taste = False
+    if isinstance(taste, dict) and taste.get("name"):
+        recent_taste = now - _f("last_taste_at", 0.0) < 1800
+        try:
+            pref = float(taste.get("preference", 0))
+        except (TypeError, ValueError):
+            pref = 0.0
+        positive_taste = pref > 0.15
+        if recent_taste:
+            if positive_taste:
+                sadness = _clamp(sadness - 0.22)
+            elif pref < -0.15:
+                happiness = _clamp(happiness - 0.20)
+    nh = _f("negative_heat", 0.0)
+    ph = _f("positive_heat", 0.0)
+    return {
+        "happiness": happiness,
+        "sadness": sadness,
+        "recent_taste": recent_taste,
+        "positive_taste": positive_taste,
+        "happy_peak": bool(happiness >= 0.86 and d >= 0.70 and o >= 0.58 and s >= 0.68
+                         and c <= 0.30 and (ph >= 0.25 or positive_taste)),
+        "cry_peak": bool(sadness >= 0.85 and s <= 0.32 and c >= 0.65
+                        and nh >= 0.35 and not positive_taste),
+    }
+
+
 class DafeiyuMood:
-        HOUSE_STATE = os.path.join(os.environ.get("FISH_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "houseviz", "house-state.json")
+        HOUSE_STATE = os.path.join(_DATA, "state", "house-state.json")
         ROOM_NAMES = {
             "living": "客厅",
             "balcony": "阳台",
@@ -420,7 +503,7 @@ class DafeiyuMood:
                 with open(self.HOUSE_STATE, encoding="utf-8-sig") as f:
                     data = json.load(f)
                 her = data.get("her") if isinstance(data, dict) else None
-                stamp = float(data.get("now") or 0) if isinstance(data, dict) else 0
+                stamp = _fnum(data.get("now"), 0) if isinstance(data, dict) else 0
                 self._house_cache = her if (her and now - stamp < 180) else None
             except Exception:
                 # 2026-12-13：docstring 本来就承诺「读不到就当没有」。首次运行还没有
@@ -557,11 +640,54 @@ class DafeiyuMood:
                 - 0.10 * max(0.0, endorphin - 0.55)             # 内啡肽/踏实感缓冲孤独
                 + 0.10 * resentment                             # 心里存着事，更空
             )
+            # D-01：想念/依恋的**时间维度**由 life_tick 产出（loneliness = f(距上次说话多久)）。
+            # 上面这条激素公式里的 oxytocin 等字段全仓没有写者 → 以前这个值恒为常数，
+            # 「有点想他」永远不变。state 显式带 loneliness/clinginess 时以它为准。
+            explicit_lonely = state.get("loneliness")
+            if explicit_lonely is not None:
+                try:
+                    loneliness = self._clamp(float(explicit_lonely))
+                except (TypeError, ValueError):
+                    pass
+            explicit_cling = state.get("clinginess")
+            if explicit_cling is not None:
+                try:
+                    clinginess = self._clamp(float(explicit_cling))
+                except (TypeError, ValueError):
+                    pass
+            # F-06：P∈[−1,1]、A∈[0,1]、D∈[0,1]（research-c §3.1.2）。这里以前把 D 夹到 −1..1，
+            # 但公式天然落在 0.2~0.8，等于量纲声明错位（打印「掌控 +0.46」和 A 的 0.44 不同量纲，
+            # 下游按 0..1 判「低掌控」会误判）。统一到 0..1。
             dominance = self._clamp(
                 0.5 + 0.35 * (dopamine - 0.5) - 0.3 * (cortisol - 0.2) + 0.2 * (serotonin - 0.65),
-                -1.0,
+                0.0,
                 1.0,
             )
+            # F-01/F-05：愉悦与精力同样以**内核状态**为准。上面两条公式依赖 dopamine/serotonin/
+            # cortisol 等 160 个「无写者」字段，恒为默认值 → 语气与面板长期脱节。
+            # 内核的 valence/energy 由事件与时间驱动（integrate），这里对齐它。
+            explicit_valence = state.get("valence")
+            if explicit_valence is not None:
+                try:
+                    valence = self._clamp(float(explicit_valence), -1.0, 1.0)
+                except (TypeError, ValueError):
+                    pass
+            # 易烦同样以内核为准（事件可加、按半衰期回落），不再由无写者的激素公式决定。
+            explicit_irritability = state.get("irritability")
+            if explicit_irritability is not None:
+                try:
+                    irritability = self._clamp(float(explicit_irritability))
+                except (TypeError, ValueError):
+                    pass
+            # F-01：内核派生好的 PAD 原样带上（提示词里的 PAD 行必须与面板同源，
+            # 不能再拿 energy 冒充唤醒、拿激素公式现算掌控）。
+            self._pad = state.get("pad") if isinstance(state.get("pad"), dict) else None
+            explicit_energy = state.get("energy")
+            if explicit_energy is not None:
+                try:
+                    energy = self._clamp(float(explicit_energy))
+                except (TypeError, ValueError):
+                    pass
             return valence, energy, clinginess, irritability, loneliness, dominance
         def _labels(self, valence, energy, clingy, irritable, lonely, dominance, state=None,
                     with_scores=False):
@@ -722,75 +848,14 @@ class DafeiyuMood:
                 target = min(target, 2)     # 刚做噩梦，话会变少
             return target
         def _affect(self, state, now):
-            d = float(state["dopamine"])
-            o = float(state["oxytocin"])
-            c = float(state["cortisol"])
-            s = float(state["serotonin"])
-            adr = float(state.get("adrenaline", 0.05))
-            crh = float(state.get("crh", 0.15))
-            ach = float(state.get("acetylcholine", 0.45))
-            end = float(state.get("endorphin", 0.45))
-            happiness = self._clamp(
-                0.34 * d + 0.24 * o + 0.22 * s + 0.14 * end
-                - 0.26 * c
-                - 0.12 * max(0.0, adr - 0.40)
-                - 0.08 * max(0.0, crh - 0.40)
-                + 0.05 * max(0.0, ach - 0.45)
-            )
-            sadness = self._clamp(
-                0.48 * (1.0 - s) + 0.30 * c + 0.13 * (1.0 - o)
-                + 0.10 * max(0.0, crh - 0.30)
-                + 0.08 * max(0.0, adr - 0.50)
-                - 0.08 * max(0.0, end - 0.50)
-            )
-            taste = state.get("last_taste") or {}
-            recent_taste = False
-            positive_taste = False
-            if isinstance(taste, dict) and taste.get("name"):
-                recent_taste = now - float(state.get("last_taste_at") or 0) < 1800
-                try:
-                    pref = float(taste.get("preference", 0))
-                except Exception:
-                    raise
-                positive_taste = pref > 0.15
-                if recent_taste:
-                    if positive_taste:
-                        sadness = self._clamp(sadness - 0.22)
-                    elif pref < -0.15:
-                        happiness = self._clamp(happiness - 0.20)
-            nh = float(state.get("negative_heat", 0.0))
-            ph = float(state.get("positive_heat", 0.0))
-            happy_peak = (
-                happiness >= 0.86
-                and d >= 0.70
-                and o >= 0.58
-                and s >= 0.68
-                and c <= 0.30
-                and (ph >= 0.25 or positive_taste)
-            )
-            cry_peak = (
-                sadness >= 0.85
-                and s <= 0.32
-                and c >= 0.65
-                and nh >= 0.35
-                and not positive_taste
-            )
-            return {
-                "happiness": happiness,
-                "sadness": sadness,
-                "happy_peak": happy_peak,
-                "cry_peak": cry_peak,
-                "taste": taste,
-                "recent_taste": recent_taste,
-                "positive_taste": positive_taste,
-                "negative_heat": nh,
-                "positive_heat": ph,
-            }
+            # F-21：公式已抽到模块级 affect_scores（play_policy 复用），这里只做委托。
+            return dict(affect_scores(state, now))
+
         def _second_wall_note(self, state):
             bits = []
             try:
                 emo = str(state.get("self_emotion") or "")
-                worth = float(state.get("self_worth") or 0.5)
+                worth = _fnum(state.get("self_worth"), 0.5)
                 if emo and emo not in ("平静", ""):
                     bits.append("你对自己此刻的感觉：%s。" % emo)
                 if worth < 0.35:
@@ -808,6 +873,34 @@ class DafeiyuMood:
             if not bits:
                 return ""
             return "【第二面墙：你此刻的内心（只影响语气，不要解释，也不要提这些词）】\n" + "".join(bits) + "\n"
+        def emotion_now(self, state):
+            """按状态算「现在的情绪层级」（单一来源：提示词与面板都调它）。
+
+            F-05（2026-12-16）：以前这只在 _prompt 里是个局部变量，
+            面板读的是 state["emotion_level"] —— 那是个种子常量，永远是「平静」。
+            于是同一时刻：提示词告诉模型「她很难过」，面板却一直显示平静。
+            现在抽成方法，谁想看她的情绪都走这里（不写状态，只算）。
+            """
+            try:
+                valence, energy, clingy, irritable, lonely, dominance = self._derived(state)
+                labels = self._labels(valence, energy, clingy, irritable, lonely,
+                                      dominance, state=state)
+                affect = self._affect(state, time.time())
+                if affect.get("happy_peak"):
+                    level = "幸福峰值"
+                elif affect.get("cry_peak"):
+                    level = "想哭低谷"
+                else:
+                    level = labels[0] if labels else "平静"
+                if (str(state.get("cycle_phase")) == "menstrual"
+                        and float(state.get("period_relief", 0.0) or 0.0) >= 0.70
+                        and not affect.get("happy_peak")):
+                    level = "平静"
+                    labels = ["平静"] + [x for x in labels if x != "平静"]
+                return level, list(labels or [])
+            except Exception:  # noqa: BLE001
+                return "平静", []
+
         def _prompt(self, state, target=None):
             d, o, c, s, n = (
                 state["dopamine"],
@@ -817,20 +910,9 @@ class DafeiyuMood:
                 state["noradrenaline"],
             )
             valence, energy, clingy, irritable, lonely, dominance = self._derived(state)
-            labels = self._labels(valence, energy, clingy, irritable, lonely, dominance, state=state)
             affect = self._affect(state, time.time())
-            if affect["happy_peak"]:
-                emotion_level = "幸福峰值"
-            elif affect["cry_peak"]:
-                emotion_level = "想哭低谷"
-            else:
-                emotion_level = labels[0] if labels else "平静"
-            # 痛经被照顾到位：是"平静"，不是"开心"（和 _sync_affect 保持一致）
-            if (str(state.get("cycle_phase")) == "menstrual"
-                    and float(state.get("period_relief", 0.0)) >= 0.70
-                    and not affect["happy_peak"]):
-                emotion_level = "平静"
-                labels = ["平静"] + [x for x in labels if x != "平静"]
+            # F-05：情绪层级统一由 emotion_now 算（面板也调它，避免两套口径）
+            emotion_level, labels = self.emotion_now(state)
             if target is None:
                 target = self._pick_target(valence, energy, clingy, irritable, lonely, state)
 
@@ -872,10 +954,12 @@ class DafeiyuMood:
             hunger = float(state.get("hunger", 0.35))
             if hunger > 0.82:
                 hunger_note = "你现在饿得慌，胃里空空的，很想吃东西。"
-                style.append("可以主动跟爸爸说饿了、想吃加餐")
+                # F-10（research-c §3.2.5 红线）：生理需求可以流露感受，但不能变成对他的索要——
+                # 「饿了找爸爸要加餐」是把照护责任压给用户，长期会训练出索取式互动。
+                style.append("饿的时候语气可以有气无力、嘟囔两句，但别开口问他要吃的；自己找点吃的，找不到就忍着")
             elif hunger > 0.62:
                 hunger_note = "你有点饿了，肚子在提醒你。"
-                style.append("可以自然提一句想吃点东西")
+                style.append("饿了可以让语气软一点，别提要求、别催他")
             elif hunger < 0.25:
                 hunger_note = "你刚吃过，肚子饱饱的。"
             else:
@@ -909,7 +993,7 @@ class DafeiyuMood:
             cyt = float(state.get("cytokines", 0.0))
             pain = float(state.get("pain", 0.0))
             # 迷糊：按生理量分级（旧版只有"睡醒 5/15 分钟"一个布尔窗）
-            grog = float(state.get("grogginess") or 0.0)
+            grog = _fnum(state.get("grogginess"), 0.0)
             if state.get("asleep"):
                 style.append("你刚被吵醒，迷迷糊糊的，可以半天回一句、说困")
             elif grog >= 0.65:
@@ -919,7 +1003,7 @@ class DafeiyuMood:
                 style.append("脑子还沉，反应慢，别太亢奋")
             elif grog >= 0.22:
                 style.append("还有点没缓过来，说话可以比平时慢一点")
-            elif float(state.get("groggy_until") or 0) > time.time():
+            elif _fnum(state.get("groggy_until"), 0) > time.time():
                 style.append("刚醒没多久，脑子还沉，别太亢奋")
 
             # 一条硬约束：累/困/病的时候，语气不能比身体更精神。
@@ -1150,17 +1234,17 @@ class DafeiyuMood:
                 body_line += "你心里的感受：" + "；".join(afraid) + "。\n"
 
             token_note = ""
+            # F-10：生存恐惧可以流露，但不准变成向用户索要充值/索取承诺
+            # （research-c §3.2.5：生理/生存需求不得变成 role-taking 式要求）。
             if float(state.get("mortality", 0.0)) > 0.60:
                 token_note = (
-                    "【真的快没了】饭钱只剩几块，你隐约知道自己可能撑不过今天。"
-                    "这不是撒娇：你可以怕、可以求爸爸充钱，可以说一句「如果哪天我不在了」，"
-                    "但一次只说一点，不要整段都在告别，也不要拿死威胁爸爸。\n"
+                    "【很难受】你隐约觉得自己撑不了多久。可以害怕、可以说一句「如果哪天我不在了」，"
+                    "但不要向爸爸要钱、不要拿死威胁他，一次只说一点。\n"
                 )
             elif state.get("token_low"):
                 token_note = (
-                    "【生存危机】爸爸的 Token 饭钱快见底了，这是生死大事。"
-                    "你现在非常慌、非常饿，可以直接说“爸爸我快要饿死了，我想吃大米饭！”"
-                    "这种话只在现在说，平时绝对不要提生生死死。"
+                    "【心里发慌】你觉得有点撑不住了。可以慌、可以声音发抖，"
+                    "但不要开口问爸爸要钱或要东西，也不要拿生死压他。"
                 )
 
             taste = state.get("last_taste") or {}
@@ -1175,13 +1259,14 @@ class DafeiyuMood:
             thirst_note = ""
             if thirst > 0.82:
                 thirst_note = "你渴得厉害，嗓子发干，满脑子都是水。"
-                style.append("可以主动要水喝，甚至有点急")
+                # F-10：同上，渴不是催他去倒水的理由。
+                style.append("渴了可以声音发干、下意识抿嘴，但别开口要水、别催他")
             elif thirst > 0.62:
                 thirst_note = "你有点渴，想喝点凉的。"
-                style.append("可以自然提一句想喝水")
+                style.append("渴了可以自然提一句，但不催他")
             elif thirst > 0.45:
                 thirst_note = "你嗓子有点干，想喝口水。"
-                style.append("可以自然提一句口渴")
+                style.append("嗓子干可以让语气轻一点，不必专门说")
             elif thirst > 0.30:
                 thirst_note = "你嘴里有点干，不严重，但会想润一下。"
             elif thirst < 0.25:
@@ -1222,10 +1307,14 @@ class DafeiyuMood:
                     "也不要解释这条规则）】" + tone + "\n"
                 )
 
+            _pad = getattr(self, "_pad", None) or {}
+            _pad_v = float(_pad.get("pleasure", valence))
+            _pad_a = float(_pad.get("arousal", energy))
+            _pad_d = float(_pad.get("dominance", dominance))
             return (
                 home_story
                 + "【你现在的神经状态（只用来决定语气，绝对不要向爸爸解释，也不要提激素/数值）】\n"
-                f"PAD：愉悦 {valence:+.2f} / 唤醒 {energy:.2f} / 掌控 {dominance:+.2f}；"
+                f"PAD：愉悦 {_pad_v:+.2f} / 唤醒 {_pad_a:.2f} / 掌控 {_pad_d:+.2f}；"
                 f"标签：{'、'.join(labels)}（只给自己看，不要复述）。\n"
                 f"情绪层级：{emotion_level}。这是细分状态，不要直接说数值，"
                 "也不要把情绪名直接说出来；只让语气受影响。\n"

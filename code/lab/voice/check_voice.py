@@ -24,6 +24,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from speaker_lib import SpeakerEncoder, cosine  # noqa: E402
+import os as _os_io
+import sys as _sys_io
+_TOOLS_IO = _os_io.path.join(_os_io.path.dirname(_os_io.path.dirname(_os_io.path.dirname(_os_io.path.abspath(__file__)))), "tools")
+if _TOOLS_IO not in _sys_io.path:
+    _sys_io.path.insert(0, _TOOLS_IO)
+from jsonio import read_json   # 2026-12-16：显式关闭句柄
 
 PEOPLE = os.path.join(HERE, "people")
 NPZ = os.path.join(PEOPLE, "voices.npz")
@@ -36,7 +42,7 @@ MIN_MARGIN = 0.10
 def roles() -> dict:
     try:
         return {k: v.get("role", "family")
-                for k, v in json.load(open(os.path.join(PEOPLE, "people.json"), encoding="utf-8")).items()}
+                for k, v in read_json(os.path.join(PEOPLE, "people.json")).items()}
     except Exception:
         return {}
 

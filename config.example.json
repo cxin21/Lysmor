@@ -12,7 +12,7 @@
   "bot_panel": 8012,
   "bot_instance": "00000000-0000-0000-0000-000000000000",
   "ports": {
-    "chat": 8001,
+    "chat": 8791,
     "gallery": 8002,
     "video": 8003,
     "video_https": 8004,
