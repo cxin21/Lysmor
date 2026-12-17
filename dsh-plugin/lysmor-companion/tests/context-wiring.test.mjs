@@ -596,7 +596,7 @@ test('M-1 前缀未 prime（热重载）：step1 补一次 L1，step2 只含 L2�
   })
 })
 
-test('M-2 /voice/asr：客户端 URL 带 ?session=；带 session 调路由后触发 prefetchContext', async () => {
+test('M-2 /voice/asr：客户端 URL 带 ?session=；WP-C H1 后 ASR 不再预取，/voice/say 接受后触发 prefetchContext', async () => {
   const clientSrc = fs.readFileSync(path.join(SRC, 'client.js'), 'utf8')
   assert.ok(clientSrc.includes("API.voiceAsr + '?session=' + encodeURIComponent(sid)"), '客户端 ASR fetch 必须带 session 查询参数')
   await withTempConfig({ context: { assemblerEnabled: true, prefetchEnabled: true }, voice: { enabled: true, apiKey: 'k-test' } }, async () => {
@@ -607,12 +607,18 @@ test('M-2 /voice/asr：客户端 URL 带 ?session=；带 session 调路由后触
       const r = await env.h.call('/__lysmor-companion/voice/asr?session=' + encodeURIComponent(sid), { method: 'POST', body: 'RIFFfake' })
       assert.equal(r.status, 200, r.body)
       assert.equal(r.json.text, '帮我看看')
+      await new Promise((res) => setTimeout(res, 40))
+      assert.equal(env.seam.contextStats.prefetches, 0, 'ASR 识别完成不再提前预取（须等 addressee 接受）')
+      assert.equal(env.fish.count('/api/prompt-fragment'), 0, 'ASR 不得触发 fragment')
+      assert.equal(env.fish.count('/api/recall'), 0, 'ASR 不得触发 recall')
+      const rs = await env.h.call('/__lysmor-companion/voice/say', { method: 'POST', body: { session: sid, text: '帮我看看' } })
+      assert.equal(rs.status, 200, rs.body)
       const ok = await waitFor(() => env.fish.count('/api/prompt-fragment') >= 1 && env.fish.count('/api/recall') >= 1)
-      assert.ok(ok, 'ASR 识别完成后应触发 prefetchContext（fragment+recall）')
+      assert.ok(ok, '/voice/say 接受后应触发 prefetchContext（fragment+recall）')
       assert.ok(env.seam.contextStats.prefetches >= 1)
       const dec = await emitPreStep(env, sid, { turn: 1, step: 1, text: '帮我看看' })
       assert.ok(volatileText(dec).includes('一起去过海边'))
-      assert.ok(env.seam.contextAssembler.stats().prefetchHits >= 1, 'ASR 预取应能被 turn1 的 pre-step 命中')
+      assert.ok(env.seam.contextAssembler.stats().prefetchHits >= 1, 'say 预取应能被 turn1 的 pre-step 命中')
     } finally { env.cleanup() }
   })
 })

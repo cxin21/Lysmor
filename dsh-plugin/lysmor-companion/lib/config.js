@@ -40,6 +40,16 @@ export const DEFAULTS = {
   // interrupt.bargeCancels=true → /interrupt 未显式给 cancel 时仍 cancel W（旧 barge 行为）。
   // M3-4：闸门模型分类层与默认路由（§5.3 / §3.9）。
   gate: { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work', reorderWindowMs: 300 },
+  // 2026-12-18 WP-A §4.3 / §6.2：说话对象判定（addressee）配置块；默认 fail-open（enabled=true, defaultTarget='her'）。
+  addressee: {
+    enabled: true,
+    semanticEnabled: true,
+    modelBudgetMs: 200,
+    minConfidence: 0.65,
+    defaultTarget: 'her',
+    wakeWords: ['小满', '小满同学', 'Lysmor'],
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+  },
   // M3-4：通话旁路线 T（§5.4 / §3.9）；默认关闭，关时走 O4 单线。
   talk: { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 },
   // M3-4：进度静默 nudge（§5.5 / §3.9）；默认关闭，永不触发。
@@ -165,13 +175,22 @@ const NUM_RANGES = {
   'voice.asr.maxBytes': [1024, 10485760, true],
   'gate.modelBudgetMs': [10, 2000, true],
   'gate.minConfidence': [0, 1, false],
+  'addressee.modelBudgetMs': [20, 1000, true],
+  'addressee.minConfidence': [0, 1, false],
+  'addressee.speaker.matchThreshold': [0, 1, false],
+  'addressee.speaker.rejectThreshold': [0, 1, false],
+  'addressee.speaker.probeTimeoutMs': [10, 1000, true],
   'talk.maxTokens': [16, 1000, true],
   'talk.firstAudioBudgetMs': [200, 10000, true],
   'progress.nudgeAfterMs': [1000, 600000, true],
   'progress.nudgeEveryMs': [1000, 600000, true],
 }
-const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels']
+const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled']
 const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
+const ADDRESSEE_DEFAULT_WAKE_WORDS = ['小满', '小满同学', 'Lysmor']
+const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 }
+const ADDRESSEE_WAKE_MAX_ITEMS = 16
+const ADDRESSEE_WAKE_MAX_CHARS = 32
 
 function pickPath(root, dotted) {
   const parts = String(dotted).split('.')
@@ -188,6 +207,93 @@ function putPath(root, dotted, value) {
     cur = cur[parts[i]]
   }
   cur[parts[parts.length - 1]] = value
+}
+
+function defaultAddressee() {
+  return {
+    enabled: DEFAULTS.addressee.enabled,
+    semanticEnabled: DEFAULTS.addressee.semanticEnabled,
+    modelBudgetMs: DEFAULTS.addressee.modelBudgetMs,
+    minConfidence: DEFAULTS.addressee.minConfidence,
+    defaultTarget: DEFAULTS.addressee.defaultTarget,
+    wakeWords: ADDRESSEE_DEFAULT_WAKE_WORDS.slice(),
+    speaker: Object.assign({}, ADDRESSEE_DEFAULT_SPEAKER),
+  }
+}
+
+// wakeWords 清洗：仅 trim 后非空字符串；去重；每项 ≤32 字符、最多 16 项；结果为空/非数组 → null（由调用方回落默认）。
+function cleanWakeWords(raw) {
+  if (!Array.isArray(raw)) return null
+  const out = []
+  const seen = new Set()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    let s = item.trim()
+    if (!s) continue
+    const chars = Array.from(s)
+    if (chars.length > ADDRESSEE_WAKE_MAX_CHARS) s = chars.slice(0, ADDRESSEE_WAKE_MAX_CHARS).join('')
+    if (seen.has(s)) continue
+    seen.add(s)
+    out.push(s)
+    if (out.length >= ADDRESSEE_WAKE_MAX_ITEMS) break
+  }
+  return out.length > 0 ? out : null
+}
+
+// addressee 块补齐与专属归一（数值/布尔已由 NUM_RANGES/BOOL_PATHS 处理；这里处理缺省、defaultTarget、wakeWords 与阈值不变量）。
+function normalizeAddressee(out, fixes) {
+  const raw = out.addressee
+  if (raw === undefined) { out.addressee = defaultAddressee(); return }
+  if (!isObj(raw)) {
+    const next = defaultAddressee()
+    out.addressee = next
+    fixes.push({ key: 'addressee', from: raw, to: JSON.parse(JSON.stringify(next)) })
+    return
+  }
+  const a = raw
+  if (a.enabled === undefined) a.enabled = DEFAULTS.addressee.enabled
+  if (a.semanticEnabled === undefined) a.semanticEnabled = DEFAULTS.addressee.semanticEnabled
+  if (a.modelBudgetMs === undefined) a.modelBudgetMs = DEFAULTS.addressee.modelBudgetMs
+  if (a.minConfidence === undefined) a.minConfidence = DEFAULTS.addressee.minConfidence
+  if (a.defaultTarget === undefined) {
+    a.defaultTarget = 'her'
+  } else if (a.defaultTarget !== 'her' && a.defaultTarget !== 'other') {
+    const from = a.defaultTarget
+    a.defaultTarget = 'her'
+    fixes.push({ key: 'addressee.defaultTarget', from, to: 'her' })
+  }
+  if (a.wakeWords === undefined) {
+    a.wakeWords = ADDRESSEE_DEFAULT_WAKE_WORDS.slice()
+  } else {
+    const from = a.wakeWords
+    const cleaned = cleanWakeWords(from)
+    const next = cleaned || ADDRESSEE_DEFAULT_WAKE_WORDS.slice()
+    if (JSON.stringify(next) !== JSON.stringify(from)) {
+      a.wakeWords = next
+      fixes.push({ key: 'addressee.wakeWords', from, to: next.slice() })
+    }
+  }
+  if (a.speaker === undefined) {
+    a.speaker = Object.assign({}, ADDRESSEE_DEFAULT_SPEAKER)
+  } else if (!isObj(a.speaker)) {
+    const from = a.speaker
+    a.speaker = Object.assign({}, ADDRESSEE_DEFAULT_SPEAKER)
+    fixes.push({ key: 'addressee.speaker', from, to: Object.assign({}, a.speaker) })
+  } else {
+    const sp = a.speaker
+    if (sp.enabled === undefined) sp.enabled = ADDRESSEE_DEFAULT_SPEAKER.enabled
+    if (sp.matchThreshold === undefined) sp.matchThreshold = ADDRESSEE_DEFAULT_SPEAKER.matchThreshold
+    if (sp.rejectThreshold === undefined) sp.rejectThreshold = ADDRESSEE_DEFAULT_SPEAKER.rejectThreshold
+    if (sp.probeTimeoutMs === undefined) sp.probeTimeoutMs = ADDRESSEE_DEFAULT_SPEAKER.probeTimeoutMs
+    if (!(sp.matchThreshold > sp.rejectThreshold)) {
+      const fromMatch = sp.matchThreshold
+      const fromReject = sp.rejectThreshold
+      sp.matchThreshold = ADDRESSEE_DEFAULT_SPEAKER.matchThreshold
+      sp.rejectThreshold = ADDRESSEE_DEFAULT_SPEAKER.rejectThreshold
+      fixes.push({ key: 'addressee.speaker.matchThreshold', from: fromMatch, to: sp.matchThreshold })
+      fixes.push({ key: 'addressee.speaker.rejectThreshold', from: fromReject, to: sp.rejectThreshold })
+    }
+  }
 }
 
 /** 返回 { config, fixes }：fixes 记录被纠正的字段（key/from/to），用于向 UI 说明「你的输入被值域纠正」。 */
@@ -235,6 +341,7 @@ export function normalizeConfig(cfg) {
     putPath(out, 'gate.defaultRoute', 'work')
     fixes.push({ key: 'gate.defaultRoute', from: rawRoute, to: 'work' })
   }
+  normalizeAddressee(out, fixes)
   return { config: out, fixes }
 }
 

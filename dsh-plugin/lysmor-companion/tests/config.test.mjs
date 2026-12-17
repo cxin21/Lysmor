@@ -12,6 +12,7 @@ process.env.LYSMOR_COMPANION_DIR = TMP
 
 const cfgMod = await import('../src/config.js')
 const { normalizeConfig, loadConfig, saveConfig, DEFAULTS } = cfgMod
+const { ADDRESSEE_DEFAULTS } = await import('../src/turn/addressee.js')
 
 test('normalizeConfig：越界数值被夹进值域并逐条留 fixes 回执', () => {
   const dirty = {
@@ -270,4 +271,218 @@ test('G2：主动消息必须投递进会话（agent/created 登记 + followup +
     assert.ok(/cache\.deliverError = 'deliver: '/.test(t), '投递失败必须进独立可见错误面（cache.deliverError），不许静默')
     assert.ok(/主动消息投递失败/.test(t), '投递失败必须留日志（不能只写内存字段）')
   }
+})
+
+// ── WP-A addressee 配置块（方案 §4.3 / §6.2）────────────────────────────────
+
+test('addressee 配置：DEFAULTS 结构值齐全且与 ADDRESSEE_DEFAULTS 一致', () => {
+  assert.deepEqual(DEFAULTS.addressee, {
+    enabled: true,
+    semanticEnabled: true,
+    modelBudgetMs: 200,
+    minConfidence: 0.65,
+    defaultTarget: 'her',
+    wakeWords: ['小满', '小满同学', 'Lysmor'],
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+  })
+  assert.deepEqual(DEFAULTS.addressee, ADDRESSEE_DEFAULTS, 'config.js 与 addressee.js 默认值必须一致')
+  assert.deepEqual(cfgMod.migrateConfig({}).config.addressee, DEFAULTS.addressee, 'migrateConfig 缺省补齐 addressee')
+  assert.deepEqual(normalizeConfig({}).config.addressee, DEFAULTS.addressee, 'normalizeConfig 缺省补齐 addressee')
+})
+
+test('normalizeConfig addressee：部分缺省回落默认、合法值零修复、不与 DEFAULTS 共享引用', () => {
+  const blank = normalizeConfig({})
+  assert.deepEqual(blank.fixes, [], '空配置补默认不应产生 fixes')
+  const partial = normalizeConfig({ addressee: { enabled: false, speaker: { matchThreshold: 0.8 } } })
+  assert.equal(partial.config.addressee.enabled, false)
+  assert.equal(partial.config.addressee.semanticEnabled, true)
+  assert.equal(partial.config.addressee.modelBudgetMs, 200)
+  assert.equal(partial.config.addressee.minConfidence, 0.65)
+  assert.equal(partial.config.addressee.defaultTarget, 'her')
+  assert.deepEqual(partial.config.addressee.wakeWords, ['小满', '小满同学', 'Lysmor'])
+  assert.equal(partial.config.addressee.speaker.enabled, true)
+  assert.equal(partial.config.addressee.speaker.matchThreshold, 0.8)
+  assert.equal(partial.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.equal(partial.config.addressee.speaker.probeTimeoutMs, 150)
+  assert.deepEqual(partial.fixes, [], '合法部分配置补默认不应产生 fixes')
+  partial.config.addressee.wakeWords.push('mutated')
+  assert.deepEqual(DEFAULTS.addressee.wakeWords, ['小满', '小满同学', 'Lysmor'], '返回值不得与 DEFAULTS 共享数组引用')
+  partial.config.addressee.speaker.matchThreshold = 0.1
+  assert.equal(DEFAULTS.addressee.speaker.matchThreshold, 0.7, 'speaker 对象不得共享引用')
+})
+
+test('normalizeConfig addressee：speaker.enabled=false 被保留（不被默认 true 覆盖）', () => {
+  const r = normalizeConfig({ addressee: { speaker: { enabled: false } } })
+  assert.equal(r.config.addressee.speaker.enabled, false)
+  assert.deepEqual(r.fixes, [], '合法 false 不应产生 fix')
+})
+
+test('normalizeConfig addressee：整块/子块类型脏时回落默认并留 fixes', () => {
+  for (const raw of ['garbage', null, 42, true, ['小满']]) {
+    const { config, fixes } = normalizeConfig({ addressee: raw })
+    assert.deepEqual(config.addressee, DEFAULTS.addressee, '脏 addressee 应回落默认：' + JSON.stringify(raw))
+    assert.ok(fixes.some((f) => f.key === 'addressee' && JSON.stringify(f.from) === JSON.stringify(raw)), '整块脏值必须留 fix：' + JSON.stringify(raw))
+  }
+  for (const raw of ['nope', null, 7, []]) {
+    const { config, fixes } = normalizeConfig({ addressee: { speaker: raw, enabled: false } })
+    assert.deepEqual(config.addressee.speaker, DEFAULTS.addressee.speaker, '脏 speaker 应回落默认：' + JSON.stringify(raw))
+    assert.equal(config.addressee.enabled, false, '其它合法字段不受影响')
+    assert.ok(fixes.some((f) => f.key === 'addressee.speaker'), 'speaker 脏值必须留 fix')
+  }
+})
+
+test('normalizeConfig addressee：数值夹取/取整/非数字回落默认，布尔字符串归一', () => {
+  const r = normalizeConfig({
+    addressee: {
+      enabled: 'false',
+      semanticEnabled: '0',
+      modelBudgetMs: 5,
+      minConfidence: 2,
+      speaker: { enabled: 'yes', matchThreshold: 2, rejectThreshold: 0.2, probeTimeoutMs: 1 },
+    },
+  })
+  assert.equal(r.config.addressee.enabled, false)
+  assert.equal(r.config.addressee.semanticEnabled, false)
+  assert.equal(r.config.addressee.modelBudgetMs, 20, 'modelBudgetMs 下界 20')
+  assert.equal(r.config.addressee.minConfidence, 1, 'minConfidence 上界 1')
+  assert.equal(r.config.addressee.speaker.enabled, true)
+  assert.equal(r.config.addressee.speaker.matchThreshold, 1, 'matchThreshold 上界 1')
+  assert.equal(r.config.addressee.speaker.rejectThreshold, 0.2)
+  assert.equal(r.config.addressee.speaker.probeTimeoutMs, 10, 'probeTimeoutMs 下界 10')
+  const keys = r.fixes.map((f) => f.key)
+  for (const k of [
+    'addressee.enabled', 'addressee.semanticEnabled', 'addressee.modelBudgetMs', 'addressee.minConfidence',
+    'addressee.speaker.enabled', 'addressee.speaker.matchThreshold', 'addressee.speaker.probeTimeoutMs',
+  ]) {
+    assert.ok(keys.includes(k), '缺少修正回执：' + k + '，实际 ' + JSON.stringify(keys))
+  }
+  assert.ok(r.fixes.some((f) => f.key === 'addressee.modelBudgetMs' && f.from === 5 && f.to === 20))
+  assert.ok(r.fixes.some((f) => f.key === 'addressee.enabled' && f.from === 'false' && f.to === false))
+
+  const hi = normalizeConfig({ addressee: { modelBudgetMs: 99999, minConfidence: -3, speaker: { probeTimeoutMs: 5000 } } })
+  assert.equal(hi.config.addressee.modelBudgetMs, 1000)
+  assert.equal(hi.config.addressee.minConfidence, 0)
+  assert.equal(hi.config.addressee.speaker.probeTimeoutMs, 1000)
+  assert.ok(hi.fixes.some((f) => f.key === 'addressee.speaker.probeTimeoutMs' && f.to === 1000))
+
+  const nonNum = normalizeConfig({
+    addressee: {
+      modelBudgetMs: 'abc',
+      minConfidence: 'x',
+      speaker: { matchThreshold: 'a', rejectThreshold: 'b', probeTimeoutMs: 'c' },
+    },
+  })
+  assert.equal(nonNum.config.addressee.modelBudgetMs, 200)
+  assert.equal(nonNum.config.addressee.minConfidence, 0.65)
+  assert.equal(nonNum.config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(nonNum.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.equal(nonNum.config.addressee.speaker.probeTimeoutMs, 150)
+  for (const k of ['addressee.modelBudgetMs', 'addressee.minConfidence', 'addressee.speaker.matchThreshold', 'addressee.speaker.rejectThreshold', 'addressee.speaker.probeTimeoutMs']) {
+    assert.ok(nonNum.fixes.some((f) => f.key === k), '非数字回落默认必须留痕：' + k)
+  }
+})
+
+test('normalizeConfig addressee：defaultTarget 仅 her|other，否则回落 her 并留 fix', () => {
+  for (const [raw, want] of [['her', 'her'], ['other', 'other']]) {
+    const { config, fixes } = normalizeConfig({ addressee: { defaultTarget: raw } })
+    assert.equal(config.addressee.defaultTarget, want)
+    assert.equal(fixes.some((f) => f.key === 'addressee.defaultTarget'), false, '合法 defaultTarget 不应留 fix')
+  }
+  for (const raw of ['both', 'HER', '', null, 0, {}, []]) {
+    const { config, fixes } = normalizeConfig({ addressee: { defaultTarget: raw } })
+    assert.equal(config.addressee.defaultTarget, 'her', '非法 defaultTarget 回落 her：' + JSON.stringify(raw))
+    assert.ok(fixes.some((f) => f.key === 'addressee.defaultTarget' && JSON.stringify(f.from) === JSON.stringify(raw) && f.to === 'her'), '非法 defaultTarget 必须留 fix')
+  }
+})
+
+test('normalizeConfig addressee：wakeWords 清洗（trim/非空字符串/去重/限长/默认回落）', () => {
+  const long = 'x'.repeat(40)
+  const raw = [' 小满 ', '小满', '小满同学', '', '   ', 123, null, 'Lysmor', 'Lysmor', long]
+  const snap = structuredClone(raw)
+  const r = normalizeConfig({ addressee: { wakeWords: raw } })
+  assert.deepEqual(r.config.addressee.wakeWords, ['小满', '小满同学', 'Lysmor', 'x'.repeat(32)])
+  assert.deepEqual(raw, snap, '不得修改入参')
+  const wf = r.fixes.find((f) => f.key === 'addressee.wakeWords')
+  assert.ok(wf, 'wakeWords 被清洗必须留 fix')
+  assert.deepEqual(wf.to, ['小满', '小满同学', 'Lysmor', 'x'.repeat(32)])
+
+  // 最多 16 项
+  const many = Array.from({ length: 20 }, (_, i) => 'w' + i)
+  const capped = normalizeConfig({ addressee: { wakeWords: many } })
+  assert.equal(capped.config.addressee.wakeWords.length, 16)
+  assert.deepEqual(capped.config.addressee.wakeWords, many.slice(0, 16))
+  assert.ok(capped.fixes.some((f) => f.key === 'addressee.wakeWords'))
+
+  // 单条超长截到 32 字符
+  const single = normalizeConfig({ addressee: { wakeWords: ['a'.repeat(33)] } })
+  assert.deepEqual(single.config.addressee.wakeWords, ['a'.repeat(32)])
+  assert.ok(single.fixes.some((f) => f.key === 'addressee.wakeWords'))
+
+  // 非数组 / 清洗后为空 → 默认并留 fix
+  for (const bad of ['小满', 42, null, [], [1, '', '   '], [null], {}]) {
+    const { config, fixes } = normalizeConfig({ addressee: { wakeWords: bad } })
+    assert.deepEqual(config.addressee.wakeWords, ['小满', '小满同学', 'Lysmor'], '应回落默认：' + JSON.stringify(bad))
+    assert.ok(fixes.some((f) => f.key === 'addressee.wakeWords'), '回落默认必须留 fix：' + JSON.stringify(bad))
+  }
+
+  // 合法自定义词表原样保留、零修复
+  const valid = normalizeConfig({ addressee: { wakeWords: ['阿澈', '小满'] } })
+  assert.deepEqual(valid.config.addressee.wakeWords, ['阿澈', '小满'])
+  assert.deepEqual(valid.fixes, [])
+})
+
+test('normalizeConfig addressee：matchThreshold > rejectThreshold 不满足时两者恢复默认并留 fix', () => {
+  const eq = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.4, rejectThreshold: 0.4 } } })
+  assert.equal(eq.config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(eq.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.ok(eq.fixes.some((f) => f.key === 'addressee.speaker.matchThreshold' && f.from === 0.4 && f.to === 0.7))
+  assert.ok(eq.fixes.some((f) => f.key === 'addressee.speaker.rejectThreshold' && f.from === 0.4 && f.to === 0.45))
+
+  const inverted = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.3, rejectThreshold: 0.8 } } })
+  assert.equal(inverted.config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(inverted.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.ok(inverted.fixes.some((f) => f.key === 'addressee.speaker.matchThreshold'))
+  assert.ok(inverted.fixes.some((f) => f.key === 'addressee.speaker.rejectThreshold'))
+
+  const partial = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.2 } } })
+  assert.equal(partial.config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(partial.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.ok(partial.fixes.some((f) => f.key === 'addressee.speaker.matchThreshold'))
+  assert.ok(partial.fixes.some((f) => f.key === 'addressee.speaker.rejectThreshold'))
+
+  // 夹取后破坏不变量（reject 夹到 1，match 0.5 不再 > 1）→ 两者恢复默认
+  const clamped = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.5, rejectThreshold: 2 } } })
+  assert.equal(clamped.config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(clamped.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.ok(clamped.fixes.some((f) => f.key === 'addressee.speaker.rejectThreshold' && f.to === 1), '先记录夹取修正')
+  assert.ok(clamped.fixes.some((f) => f.key === 'addressee.speaker.matchThreshold' && f.to === 0.7))
+
+  // 合法且严格大于：原样保留、零修复
+  const ok = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.8, rejectThreshold: 0.2 } } })
+  assert.equal(ok.config.addressee.speaker.matchThreshold, 0.8)
+  assert.equal(ok.config.addressee.speaker.rejectThreshold, 0.2)
+  assert.deepEqual(ok.fixes, [])
+  const edge = normalizeConfig({ addressee: { speaker: { matchThreshold: 0.46, rejectThreshold: 0.45 } } })
+  assert.equal(edge.config.addressee.speaker.matchThreshold, 0.46)
+  assert.equal(edge.config.addressee.speaker.rejectThreshold, 0.45)
+  assert.deepEqual(edge.fixes, [])
+})
+
+test('normalizeConfig addressee：不干扰既有字段归一（同次脏值各自留痕）', () => {
+  const { config, fixes } = normalizeConfig({
+    gate: { defaultRoute: 'bogus' },
+    addressee: { defaultTarget: 'bogus', speaker: { matchThreshold: 0.9, rejectThreshold: 0.9 } },
+  })
+  assert.equal(config.gate.defaultRoute, 'work')
+  assert.equal(config.addressee.defaultTarget, 'her')
+  assert.equal(config.addressee.speaker.matchThreshold, 0.7)
+  assert.equal(config.addressee.speaker.rejectThreshold, 0.45)
+  assert.ok(fixes.some((f) => f.key === 'gate.defaultRoute'))
+  assert.ok(fixes.some((f) => f.key === 'addressee.defaultTarget'))
+  // 既有合法配置测试字段保持原行为
+  const clean = normalizeConfig({ gate: { defaultRoute: 'talk' }, talk: { enabled: 'true' } })
+  assert.equal(clean.config.gate.defaultRoute, 'talk')
+  assert.equal(clean.config.talk.enabled, true)
+  assert.ok(clean.fixes.some((f) => f.key === 'talk.enabled'))
+  assert.equal(clean.fixes.some((f) => f.key.startsWith('addressee')), false)
 })

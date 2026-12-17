@@ -621,6 +621,51 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     if (raw && !/^[A-Za-z0-9 _.:-]+$/.test(raw)) return raw
     return '听不清，再说一次'
   }
+  // WP-B（§4.4）：addressee 证据归一/采集（经典脚本 ES5 风格）。
+  // 无 provider / 探测异常 / 超时（默认 150ms，可经 opts.speakerProbeTimeoutMs 配置）一律保持 ownerScore:null、wakeWord:false，绝不 reject 或阻塞交付。
+  function normalizeAddresseeEvidence(raw, base) {
+    var b = base && typeof base === 'object' ? base : {}
+    var out = {
+      inCall: b.inCall === true,
+      ownerScore: null,
+      wakeWord: false,
+      duringPlayback: b.duringPlayback === true,
+      speechMs: typeof b.speechMs === 'number' && Number.isFinite(b.speechMs) && b.speechMs >= 0 ? b.speechMs : 0,
+    }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      if (typeof raw.ownerScore === 'number' && Number.isFinite(raw.ownerScore) && raw.ownerScore >= 0 && raw.ownerScore <= 1) out.ownerScore = raw.ownerScore
+      if (raw.wakeWord === true) out.wakeWord = true
+      if (typeof raw.echoRisk === 'number' && Number.isFinite(raw.echoRisk) && raw.echoRisk >= 0 && raw.echoRisk <= 1) out.echoRisk = raw.echoRisk
+    }
+    return out
+  }
+  function collectAddresseeEvidence(samples, base, o) {
+    var provider = null
+    try {
+      if (typeof window !== 'undefined' && window && window.__lysmorSpeaker && typeof window.__lysmorSpeaker.probe === 'function') provider = window.__lysmorSpeaker
+    } catch (e) { provider = null }
+    if (!provider) return Promise.resolve(normalizeAddresseeEvidence(null, base))
+    // WP-C L1：超时支持 number 或 { speakerProbeTimeoutMs } / { probeTimeoutMs }，clamp 10..1000，默认 150。
+    var timeoutMs = 150
+    try {
+      var rawTimeout = null
+      if (typeof o === 'number') rawTimeout = o
+      else if (o && typeof o === 'object') {
+        if (typeof o.speakerProbeTimeoutMs === 'number') rawTimeout = o.speakerProbeTimeoutMs
+        else if (typeof o.probeTimeoutMs === 'number') rawTimeout = o.probeTimeoutMs
+      }
+      if (typeof rawTimeout === 'number' && Number.isFinite(rawTimeout)) timeoutMs = Math.min(1000, Math.max(10, Math.round(rawTimeout)))
+    } catch (e) { timeoutMs = 150 }
+    var probeP
+    try { probeP = Promise.resolve(provider.probe(samples)) } catch (e) { return Promise.resolve(normalizeAddresseeEvidence(null, base)) }
+    var timer = null
+    var timeoutP = new Promise(function (resolve) { timer = setTimeout(function () { resolve(null) }, timeoutMs) })
+    var guarded = probeP.then(function (r) { return r }, function () { return null })
+    return Promise.race([guarded, timeoutP]).then(function (r) {
+      if (timer !== null) { try { clearTimeout(timer) } catch (e) {} }
+      return normalizeAddresseeEvidence(r, base)
+    })
+  }
   function createWorkletVadEngine(opts) {
     var o = opts || {}
     var actx = o.actx
@@ -702,6 +747,16 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var turnBefore = typeof o.currentTurn === 'function' ? o.currentTurn() : undefined
       // M6-1 X3：VAD 判停/发送 final ASR 请求时记下语音终点时刻 t0（回执后随交付一起传给 /voice/say）。
       var t0 = Date.now()
+      // WP-B（§4.4）：构造说话对象声学证据；可选 provider 探测与 ASR 并发，最多等 150ms，失败/超时保持 null/false。
+      var addresseeBase = {
+        inCall: (typeof herCallOn === 'function' ? herCallOn() === true : false),
+        duringPlayback: (typeof o.isPlayback === 'function' ? o.isPlayback() === true : false),
+        speechMs: Math.round((samples.length / 16000) * 1000),
+        ownerScore: null,
+        wakeWord: false,
+      }
+      var addresseeP
+      try { addresseeP = collectAddresseeEvidence(samples, addresseeBase, o) } catch (e) { addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, addresseeBase)) }
       if (typeof o.onPhase === 'function') o.onPhase('thinking')
       markMsg('识别中…')
       var payload = { audio: audio, isFinal: true, requestId: rid, session: session, clientMode: 'worklet' }
@@ -718,9 +773,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         if (!tracker.accept(acceptedRid)) return
         var t = String(res.text || '').trim()
         if (t) {
-          // M6-1b N-1：只在真正交付 /voice/say 时消耗 seq（交付顺序自增，空/dropped/error/tracker 拒绝都不占号）。
-          var seq = nextFinalSeq()
-          deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch })
+          // WP-B：等证据 promise（无 provider 同步 resolve；最多 150ms）；closed 后不交付。
+          // M6-1b N-1：只在真正交付 /voice/say 时消耗 seq（交付顺序自增，空/dropped/error/tracker 拒绝/closed 都不占号）。
+          Promise.resolve(addresseeP).catch(function () { return normalizeAddresseeEvidence(null, addresseeBase) }).then(function (ev) {
+            if (closed) return
+            var seq = nextFinalSeq()
+            deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch, addressee: ev })
+          })
         } else if (res.code === 'E_TIMEOUT_UPSTREAM') markMsg(asrErrorText(res))
       }).catch(function (e) {
         if (closed) return
@@ -3940,6 +3999,19 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (isNum(meta.t0)) sayBody.t0 = meta.t0
       if (isNum(meta.seq)) sayBody.seq = meta.seq
       if (typeof meta.epoch === 'string' && meta.epoch.trim() !== '') sayBody.epoch = meta.epoch.trim()
+      // WP-B（§4.4）：addressee 证据白名单透传；仅 meta.addressee 为对象时才带。
+      if (meta.addressee && typeof meta.addressee === 'object' && !Array.isArray(meta.addressee)) {
+        var ma = meta.addressee
+        var ev = {
+          inCall: ma.inCall === true,
+          ownerScore: isNum(ma.ownerScore) && ma.ownerScore >= 0 && ma.ownerScore <= 1 ? ma.ownerScore : null,
+          wakeWord: ma.wakeWord === true,
+          duringPlayback: ma.duringPlayback === true,
+          speechMs: isNum(ma.speechMs) && ma.speechMs >= 0 ? ma.speechMs : 0,
+        }
+        if (isNum(ma.echoRisk) && ma.echoRisk >= 0 && ma.echoRisk <= 1) ev.echoRisk = ma.echoRisk
+        sayBody.addressee = ev
+      }
       try {
         fetch(sayUrl, {
           method: 'POST',
@@ -3950,6 +4022,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           return r.json().catch(function () { return null })
         }).then(function (d) {
           if (d && d.ok) {
+            // WP-B：ignored 响应 ok:true/ack:null 同样走成功分支（markMsg('')，不触发草稿回退）。
             stopDelivery()
             pendingRef.current = ''
             markMsg(d.ack || '')
@@ -3989,7 +4062,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           if (!(r && r.ok && r.text)) { markMsg(asrErrorText(r)); return }
           var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)
           var seq = nextPageFinalSeq()
-          deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch })
+          deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false } })
         }).catch(function (e) { markMsg('语音失败：' + String((e && e.message) || e)) })
       }
       mr.start()
@@ -4031,10 +4104,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       // M5：先从 /voice/status 读 asr 端点/两级配置（preview 仅配置为 true 时启用；默认 400/800ms）。
       fetchJson(API.voiceStatus).catch(function () { return null }).then(function (st) {
         var asrCfg = (st && st.asr) || {}
+        var spCfg = (st && st.addressee && st.addressee.speaker) || {}
+        var speakerProbeTimeoutMs = isNum(spCfg.probeTimeoutMs) && spCfg.probeTimeoutMs >= 10 && spCfg.probeTimeoutMs <= 1000 ? Math.round(spCfg.probeTimeoutMs) : 150
         var acfg = {
           preview: asrCfg.preview === true,
           previewMinMs: isNum(asrCfg.previewMinMs) && asrCfg.previewMinMs >= 0 ? asrCfg.previewMinMs : 400,
           reopenMs: isNum(asrCfg.reopenMs) && asrCfg.reopenMs >= 0 ? asrCfg.reopenMs : 800,
+          speakerProbeTimeoutMs: speakerProbeTimeoutMs,
         }
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
           var AC = window.AudioContext || window.webkitAudioContext
@@ -4118,6 +4194,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               previewEnabled: acfg.preview === true,
               previewMinMs: acfg.previewMinMs,
               reopenMs: acfg.reopenMs,
+              speakerProbeTimeoutMs: acfg.speakerProbeTimeoutMs,
               threshold: VAD.threshold,
               duringSpeech: VAD.duringSpeech,
               minSpeechMs: VAD.minSpeechMs,

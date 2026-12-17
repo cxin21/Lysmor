@@ -40,6 +40,7 @@ import { splitForSpeech } from './speech/splitter.js'
 import { createRequestTracker, ASR_BUDGETS } from './speech/asr.js'
 import { classifyTurnSpeech } from './turn/vis.js'
 import { createSayService } from './turn/say.js'
+import { createAddresseeJudge, sanitizeAddresseeEvidence } from './turn/addressee.js'
 import { createProgressProjector } from './turn/progress.js'
 import { createClassifier } from './turn/classifier.js'
 import { createTalkLane, decideLane, TALK_CONTRACT } from './turn/lane.js'
@@ -849,9 +850,9 @@ export function apply(ctx) {
     l1Injected.delete(s)
     try { assembler.noteCompaction(s) } catch { /* ignore */ }
   }
-  // 文本最早可得处调用（/voice/say 与 /voice/asr）：只预取一个候选轮号（M-3）。
-  // currentTurn 已知：活跃轮用它；空闲/已结束则预测 n+1；未知 → 1。明显 backchannel 跳过（不产生 W pre-step）。
-  // 注意：当前 ASR 是一次整段转写完成、无 preview；M5 才前移到 VAD/首个 preview。失败静默，绝不阻塞说。
+  // WP-C H1：只在 addressee 判定接受后由 sayService.onAccepted 触发（/voice/asr 与 /voice/say 入口不再预取）。
+  // 只预取一个候选轮号（M-3）；currentTurn 已知：活跃轮用它；空闲/已结束则预测 n+1；未知 → 1。
+  // 明显 backchannel 跳过（不产生 W pre-step）；失败静默，绝不阻塞说。
   function prefetchContext(sid, text) {
     try {
       const s = String(sid || '')
@@ -4320,7 +4321,11 @@ export function apply(ctx) {
       handler: async (req, res) => {
         try {
           const cfg = loadConfig()
-          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg)))
+          // WP-C L1：下发 speaker.probeTimeoutMs 给客户端证据采集（normalize 后配置，非法回落 150）。
+          const spCfg = cfg && cfg.addressee && cfg.addressee.speaker ? cfg.addressee.speaker : {}
+          const rawProbeTimeout = Number(spCfg.probeTimeoutMs)
+          const probeTimeoutMs = Number.isFinite(rawProbeTimeout) ? Math.min(1000, Math.max(10, Math.round(rawProbeTimeout))) : 150
+          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs } } }))
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: voice status')
@@ -4566,11 +4571,8 @@ export function apply(ctx) {
             return
           }
           try { metricsRecord(stage, latencyMs, { ok: true }) } catch { /* ignore */ }
-          // M4-1：ASR 识别完成（文本最早可得处之一）→ 若 body/URL/头里带 session 则预取；缺 sid 或失败静默。
-          try {
-            const text = typeof r.text === 'string' ? r.text : ''
-            if (sid && text.trim()) prefetchContext(sid, text)
-          } catch { /* 预取失败静默 */ }
+          // WP-C H1：/voice/asr 不再提前预取（被 addressee ignored 的旁聊不得触发 W 上下文/召回）。
+          // 接受后的预取统一由 sayService.onAccepted 在 addressee 判定后触发。
           sendJson(res, 200, Object.assign({}, r, { isFinal, requestId, latencyMs }))
         } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
       },
@@ -4695,8 +4697,9 @@ export function apply(ctx) {
           try { store = getStore() } catch { store = {} }
           if (!isActiveSession(sid, store)) { sendJson(res, 503, { ok: false, error: 'E_NO_BIND' }); return }
           if (!sayService) { sendJson(res, 500, { ok: false, error: '插话服务未就绪' }); return }
-          // M4-1：文本在 /voice/say 已可得 → 交给 admission/分类前预取上下文（不等待，失败静默）。
-          try { prefetchContext(sid, text) } catch { /* 预取失败静默 */ }
+          // WP-C H1：/voice/say 入口不再提前预取；由 sayService 在 addressee 接受后经 onAccepted 回调。
+          // WP-B（§4.4/§6.3）：可选 addressee 证据仅接受对象并经白名单清洗；缺失/非法 → undefined，旧链路零变化。
+          const addresseeIn = body && body.addressee && typeof body.addressee === 'object' && !Array.isArray(body.addressee) ? sanitizeAddresseeEvidence(body.addressee) : undefined
           const out = await sayService.say({
             session: sid,
             text,
@@ -4707,6 +4710,7 @@ export function apply(ctx) {
             t0: body && typeof body.t0 === 'number' && Number.isFinite(body.t0) ? body.t0 : undefined,
             seq: body && typeof body.seq === 'number' && Number.isFinite(body.seq) ? body.seq : undefined,
             epoch: body && typeof body.epoch === 'string' && body.epoch.trim() ? body.epoch.trim() : undefined,
+            addressee: addresseeIn,
           })
           if (!out || out.ok === false) {
             const err = (out && out.error) || '插话失败'
@@ -5260,7 +5264,7 @@ export function apply(ctx) {
       system: r.system,
       messages: [{ role: 'user', content: [{ type: 'text', text: typeof r.user === 'string' ? r.user : String(r.user == null ? '' : r.user) }] }],
       signal: r.signal,
-      purpose: 'route',
+      purpose: typeof r.purpose === 'string' && r.purpose ? r.purpose : 'route',
       maxTokens: Number.isInteger(r.maxTokens) && r.maxTokens > 0 ? r.maxTokens : 20,
     })
     if (!stream) return ''
@@ -5275,6 +5279,35 @@ export function apply(ctx) {
       }
     }
     return out
+  }
+  // WP-B（§4.4/§6.1）：addressee 上下文（最近 assistant 文本 ≤200、是否在等她回答、digest.task ≤120）与 judge 构造。
+  function buildAddresseeContext(sid) {
+    try {
+      const win = recentTalkWindowFor(sid, { excludePlugin: true }) || []
+      let lastAssistant = ''
+      for (let i = win.length - 1; i >= 0; i--) {
+        if (win[i].role === 'assistant' && win[i].text) { lastAssistant = String(win[i].text).slice(0, 200); break }
+      }
+      const last = win.length ? win[win.length - 1] : null
+      const awaitingReply = !!(last && last.role === 'assistant')
+      let digestTask = ''
+      try {
+        const d = digestFor(sid)
+        if (d && typeof d === 'object' && d.task) digestTask = String(d.task).slice(0, 120)
+      } catch { /* ignore */ }
+      return { lastAssistant, awaitingReply, digestTask }
+    } catch {
+      return { lastAssistant: '', awaitingReply: false, digestTask: '' }
+    }
+  }
+  const addresseeJudgeRaw = createAddresseeJudge({
+    callModel: (req) => routeCallModel(Object.assign({}, req, { purpose: 'addressee' })),
+    config: () => { try { return loadConfig().addressee } catch { return undefined } },
+  })
+  const addresseeJudge = async (q) => {
+    const text = q && typeof q.text === 'string' ? q.text : ''
+    const acoustic = q && q.acoustic
+    return await addresseeJudgeRaw({ text, acoustic, context: buildAddresseeContext(q && q.session) })
   }
   const routeClassifier = {
     async classify(input) {
@@ -5296,6 +5329,9 @@ export function apply(ctx) {
     publish: (fields) => eventBus.publish(fields),
     measure: metricsMeasure,
     classifier: routeClassifier,
+    addresseeJudge,
+    // WP-C H1：只有 addressee 判定未忽略且非 stale/迟到才预取 W 上下文（ignored 零预取/零召回）。
+    onAccepted: (sid, text) => { try { prefetchContext(sid, text) } catch { /* 静默 */ } },
     modelEnabled: () => { try { return (loadConfig().gate || {}).modelEnabled !== false } catch { return true } },
     // M6-1 X3：每会话重排窗口，config gate.reorderWindowMs 可覆盖（默认 300ms；非法值回落默认）。
     reorderWindowMs: () => {

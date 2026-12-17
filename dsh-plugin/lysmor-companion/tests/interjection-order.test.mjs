@@ -535,7 +535,7 @@ test('客户端源码：sendFinal 记 t0/seq 并以 u-<epoch>-<res.requestId||ri
   assert.ok(send.includes('var t0 = Date.now()'), 'sendFinal 必须记录语音终点时刻 t0')
   assert.ok(send.includes('var seq = nextFinalSeq()'), 'sendFinal 每发一次 final 自增 seq')
   assert.ok(send.includes('var acceptedRid = res.requestId != null ? res.requestId : rid'), '优先用 res.requestId，否则用本次 rid')
-  assert.ok(send.includes("deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch })"), 'final 回执必须带 u-<epoch>-<rid>、t0、seq、epoch')
+  assert.ok(send.includes("deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch, addressee: ev })"), 'final 回执必须带 u-<epoch>-<rid>、t0、seq、epoch、addressee（WP-B）')
   const r0 = src.indexOf('function startRecorder(stream, opts) {')
   const r1 = src.indexOf('// ---- 通话（VAD）', r0)
   const rec = src.slice(r0, r1)
@@ -543,7 +543,7 @@ test('客户端源码：sendFinal 记 t0/seq 并以 u-<epoch>-<res.requestId||ri
   assert.ok(rec.includes('var t0 = Date.now()'), 'MediaRecorder 旧路径同样记录 t0')
   assert.ok(rec.includes('var epoch = PAGE_EPOCH'), '旧路径沿用页面 epoch')
   assert.ok(rec.includes('var seq = nextPageFinalSeq()'), '旧路径每发 final 递增页面 seq')
-  assert.ok(rec.includes("deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch })"), 'MediaRecorder 旧路径传 t0/seq/epoch 与本次唯一 utteranceId')
+  assert.ok(rec.includes("deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false } })"), 'MediaRecorder 旧路径传 t0/seq/epoch/addressee 与本次唯一 utteranceId（WP-B）')
   assert.ok(rec.includes("var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)"), '旧路径也带 epoch 前缀并优先用响应 requestId')
 })
 

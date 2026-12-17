@@ -143,6 +143,10 @@ export function createSayService(options) {
     : (typeof o.cancelSchedule === 'function' ? o.cancelSchedule : (typeof o.clearSchedule === 'function' ? o.clearSchedule : null))
   const gate = o.gate && typeof o.gate.classifyByRules === 'function' ? o.gate : { classifyByRules: gateClassify }
   const classifier = o.classifier && typeof o.classifier.classify === 'function' ? o.classifier : null
+  // WP-B（§4.3/§4.4）：可选说话对象判定器；无注入/无证据时旧路径零变化。
+  const addresseeJudge = typeof o.addresseeJudge === 'function' ? o.addresseeJudge : null
+  // WP-C H1：判定接受后才回调（供宿主触发上下文预取）；try/catch 隔离，绝不阻塞插话。
+  const onAccepted = typeof o.onAccepted === 'function' ? o.onAccepted : null
   const modelEnabledFn = typeof o.modelEnabled === 'function' ? o.modelEnabled : null
   const modelEnabledConst = o.modelEnabled !== false
   function readModelEnabled() {
@@ -156,6 +160,8 @@ export function createSayService(options) {
   let disposed = false
   let semanticDuplicates = 0
   let outOfOrderDrops = 0
+  let ignoredAddressee = 0
+  let addresseeErrors = 0
 
   function nowMs() {
     const t = Number(now())
@@ -284,6 +290,8 @@ export function createSayService(options) {
     }
     agg.semanticDuplicates = semanticDuplicates
     agg.outOfOrder = outOfOrderDrops
+    agg.ignoredAddressee = ignoredAddressee
+    agg.addresseeErrors = addresseeErrors
     return agg
   }
 
@@ -707,6 +715,32 @@ export function createSayService(options) {
       let digest = {}
       try { digest = digestFor(session) || {} } catch { digest = {} }
 
+      // WP-B（§4.4）：排序/迟到/stale 判定之后、gate/classifier 之前做说话对象判定。
+      // 被忽略句不调 classifier/admission/agent、不发 routed/admitted、不推进 lastDeliveredT0；
+      // seq 由 processSeqEntryLocked 照常推进；t0 pending 已出队即视为消费。
+      const st = stateFor(session)
+      syncTurnState(session, st)
+      const lateT0Now = () => hasT0 && Number.isFinite(st.lastDeliveredT0) && effT0 < st.lastDeliveredT0
+      const accepted = () => {
+        if (!onAccepted || seqStale || lateT0Now()) return
+        try { onAccepted(session, text) } catch { /* 回调失败隔离，不影响插话 */ }
+      }
+      let addresseePromise = null
+      if (addresseeJudge && p.addressee && typeof p.addressee === 'object' && !Array.isArray(p.addressee) && !seqStale && !lateT0Now()) {
+        // WP-C M1/H1：先启动语义判定（微任务同步启动，不 await），与下方路由分类并行；
+        // 只有判定未忽略且非 stale/迟到才调用 onAccepted（宿主据此触发 W 上下文预取）。
+        const addresseeInput = { text, acoustic: p.addressee, session }
+        addresseePromise = Promise.resolve().then(async () => {
+          try {
+            return await addresseeJudge(addresseeInput)
+          } catch {
+            addresseeErrors += 1
+            return null
+          }
+        })
+      }
+      if (!addresseePromise) accepted()
+
       const tStart = Number(now())
       let verdict
       if (classifier) {
@@ -740,6 +774,31 @@ export function createSayService(options) {
         routeInfo = { route: 'work', confidence: 0.5, source: 'default', level: 'L1', why: '规则未命中', latencyMs }
       }
 
+      if (addresseePromise) {
+        const addressee = await addresseePromise
+        if (addressee && typeof addressee === 'object' && (addressee.target === 'other' || addressee.respond === false)) {
+          ignoredAddressee += 1
+          // §3.7：只发白名单诊断字段，绝不带正文/why。
+          const ignoredPayload = { id: utteranceId }
+          put(ignoredPayload, 'target', addressee.target)
+          put(ignoredPayload, 'source', addressee.source)
+          put(ignoredPayload, 'confidence', addressee.confidence)
+          put(ignoredPayload, 'reason', addressee.reason)
+          put(ignoredPayload, 'latencyMs', addressee.latencyMs)
+          publishEvent({ session, lane: 'work', type: 'utterance/ignored', payload: ignoredPayload })
+          const addresseeOut = {}
+          put(addresseeOut, 'target', addressee.target)
+          put(addresseeOut, 'source', addressee.source)
+          put(addresseeOut, 'confidence', addressee.confidence)
+          put(addresseeOut, 'reason', addressee.reason)
+          if (typeof addressee.latencyMs === 'number' && Number.isFinite(addressee.latencyMs)) addresseeOut.latencyMs = addressee.latencyMs
+          return {
+            ok: true, session, utteranceId, ignored: true, addressed: false, addressee: addresseeOut, route: null,
+            admission: { result: 'none', action: 'none', why: 'not-addressed', delivery: 'none' }, ack: null,
+          }
+        }
+      }
+      if (addresseePromise) accepted()
       publishEvent({
         session,
         lane: 'work',
@@ -756,7 +815,6 @@ export function createSayService(options) {
       // M-2：pending 条目记录入队轮号；到期时若轮已变且无 turnBefore，按入队时旧轮判定 expired（不直接 steer 进新轮）。
       const turnChangedSinceEnqueue = isPending && Number.isFinite(turnAtEnqueue) && Number.isFinite(turn) && turnAtEnqueue !== turn
       const expectedTurn = hasTurnBefore ? Number(tbRaw) : (turnChangedSinceEnqueue ? turnAtEnqueue : turn)
-      const st = stateFor(session)
       syncTurnState(session, st)
 
       // M-4：同轮任何 route 的迟到者（有效 t0 早于已投递最近 effT0）都不再投递 host，事件照发、诚实 ack。
@@ -867,6 +925,7 @@ export function createSayService(options) {
   }
 
   async function say(input) {
+    // WP-B：p 即 input，保留 addressee 原始证据对象；seq/t0 pending 存 input 引用，到期 flush 仍可判定。
     const p = input && typeof input === 'object' ? input : {}
     const session = typeof p.session === 'string' ? p.session : ''
     const text = typeof p.text === 'string' ? p.text : ''

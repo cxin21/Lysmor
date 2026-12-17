@@ -85,3 +85,6 @@ import './auth-guard.test.mjs'
 import './m5-asr.test.mjs' // 2026-12-17：M5 第一阶段（语音端点/两级断句/ASR 协议/采集纯模块；§5.1、S-01/S-02）
 import './m5-wiring.test.mjs' // 2026-12-17：M5 第二阶段接线（/voice/asr JSON/预算/requestId + /voice/status asr 配置 + 客户端 AudioWorklet 采集/回退）
 import './interjection-order.test.mjs' // 2026-12-18：M6-1 X3/S-15 连续两句 300ms 内的排序与同轮语义去重
+import './addressee.test.mjs' // 2026-12-18 addressee 融合/规则/模型回退（WP-A）
+import './voiceprint.test.mjs' // 2026-12-18 voiceprint 纯逻辑（WP-A）
+import './addressee-wiring.test.mjs' // 2026-12-18 addressee 接线：/voice/say/say.js/客户端证据（WP-B）
