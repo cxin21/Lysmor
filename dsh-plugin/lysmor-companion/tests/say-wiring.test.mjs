@@ -324,21 +324,25 @@ test('say.js：utteranceId 缺省用 newId()；turnStarted/currentTurn；stop �
   assert.equal(x.agent.calls.length, 0, 'expired 不得调用 agent')
   assert.equal(x.scheduled.length, 1, 'admission 应排一次延迟重投')
 
-  // 轮号没动（仍 4）：重投仍 expired、不调用 agent
+  // M6-1 M-2 新口径：重投只允许投进「首次过期判定看到的那一轮」（这里是 turn 4）。
+  // 轮号没动（仍 4）→ 仍投进 turn4 一次（不是投进更新的轮）。
   const y = makeService({ digest: { task: 'deploy config' } })
   y.svc.turnStarted('s', 4)
   const expY = await y.svc.say({ session: 's', text: '继续 deploy', utteranceId: 'u-x1-exp-y', turnBefore: 3 })
   assert.equal(expY.admission.result, 'expired')
   y.scheduled[0]()
-  assert.equal(y.agent.calls.length, 0, '轮号未翻过去，重投不得投递')
+  assert.deepEqual(y.agent.calls.map((c) => c.method), ['steer'], '重投时仍停在首次过期看到的 turn4 → 投递一次进 turn4')
+  assert.equal(y.agent.calls[0].args[0].content[0].text, '继续 deploy')
   assert.equal(y.svc.stats().expiredRetries, 1)
+  assert.equal(y.svc.stats().admitted, 1)
 
-  // 轮号翻过去（4→5）：currentTurn 传函数，重试时读活值 → 当成新指令投一次
+  // 轮号翻过去（4→5）：首次过期看到 turn4，重投时已是 turn5 → 不再投递、result expired、零 agent。
   x.svc.turnStarted('s', 5)
   x.scheduled[0]()
-  assert.deepEqual(x.agent.calls.map((c) => c.method), ['steer'], '轮号翻过去后重投应投递一次')
-  assert.equal(x.agent.calls[0].args[0].content[0].text, '继续 deploy')
+  assert.equal(x.agent.calls.length, 0, '重投时轮已变（4→5），不得把旧轮指令 steer 进 turn5')
   assert.equal(x.svc.stats().expiredRetries, 1)
+  assert.equal(x.svc.stats().expired, 2, '首次与重投各报一次 expired')
+  assert.equal(x.svc.stats().admitted, 0)
   assert.deepEqual(x.agent.violations, [])
 })
 

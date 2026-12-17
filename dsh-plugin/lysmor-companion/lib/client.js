@@ -54,6 +54,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   // ---------------- 基础工具 ----------------
   function cls() { return Array.prototype.slice.call(arguments).filter(Boolean).join(' ') }
   function isNum(v) { return typeof v === 'number' && Number.isFinite(v) }
+  // M6-1 H-1：页面会话级 epoch 与 final 序号（页面加载生成一次；刷新/新标签页不同；同页跨多次 final/多次通话递增）。
+  var PAGE_EPOCH = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+  var PAGE_FINAL_SEQ = 0
+  function nextPageFinalSeq() { PAGE_FINAL_SEQ += 1; return PAGE_FINAL_SEQ }
   function nfmt(v, digits) {
     if (!isNum(v)) return String(v == null ? '—' : v)
     var d = digits == null ? 2 : digits
@@ -636,6 +640,17 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       previewEnabled: o.previewEnabled === true,
     })
     var tracker = createRequestTracker({ prefix: 'asr-' })
+    // M6-1 H-1：真实运行走页面级 PAGE_EPOCH/nextPageFinalSeq（同页跨引擎/跨通话 seq 连续递增）；
+    // M5 客户端 VM 只切出引擎片段，没有页面变量时本地回退为独立 epoch 与本地序号。
+    var epoch = typeof PAGE_EPOCH === 'string' && PAGE_EPOCH
+      ? PAGE_EPOCH
+      : ('e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8))
+    var localFinalSeq = 0
+    function nextFinalSeq() {
+      if (typeof nextPageFinalSeq === 'function') return nextPageFinalSeq()
+      localFinalSeq += 1
+      return localFinalSeq
+    }
     var closed = false
     var node = null
     var srcNode = null
@@ -680,9 +695,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var wav = encodeWav(samples, 16000)
       var audio = bytesToBase64(wav)
       var rid = tracker.next()
+      // M6-1b N-1：seq 不在发起 ASR 时消耗（空文本/dropped/失败 final 不占号）；
+      // 在响应有效且即将 deliverText 时按交付顺序取号，保证同页面发出的 /voice/say 序号连续无缺口。
       previewId = null
       interim = ''
       var turnBefore = typeof o.currentTurn === 'function' ? o.currentTurn() : undefined
+      // M6-1 X3：VAD 判停/发送 final ASR 请求时记下语音终点时刻 t0（回执后随交付一起传给 /voice/say）。
+      var t0 = Date.now()
       if (typeof o.onPhase === 'function') o.onPhase('thinking')
       markMsg('识别中…')
       var payload = { audio: audio, isFinal: true, requestId: rid, session: session, clientMode: 'worklet' }
@@ -695,10 +714,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           return
         }
         if (res.dropped) return
-        if (!tracker.accept(res.requestId != null ? res.requestId : rid)) return
+        var acceptedRid = res.requestId != null ? res.requestId : rid
+        if (!tracker.accept(acceptedRid)) return
         var t = String(res.text || '').trim()
-        if (t) deliverText(t, turnBefore)
-        else if (res.code === 'E_TIMEOUT_UPSTREAM') markMsg(asrErrorText(res))
+        if (t) {
+          // M6-1b N-1：只在真正交付 /voice/say 时消耗 seq（交付顺序自增，空/dropped/error/tracker 拒绝都不占号）。
+          var seq = nextFinalSeq()
+          deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch })
+        } else if (res.code === 'E_TIMEOUT_UPSTREAM') markMsg(asrErrorText(res))
       }).catch(function (e) {
         if (closed) return
         markMsg('语音失败：' + String((e && e.message) || e))
@@ -3893,6 +3916,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }
     function deliverText(text) {
       var turnBefore = arguments.length > 1 ? arguments[1] : undefined
+      var meta = arguments.length > 2 && arguments[2] && typeof arguments[2] === 'object' ? arguments[2] : {}
       var txt = String(text || '')
       pendingRef.current = txt
       // M1-3：优先走 /voice/say（gate 规则 → admission 动作）；成功后不再写草稿/提交输入框。
@@ -3904,11 +3928,18 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         if (!deliveryTimer.current) deliveryTimer.current = setInterval(stepDelivery, 200)
         stepDelivery()
       }
-      var utteranceId = 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
+      // M6-1 H-1/X3：幂等键优先用 meta.utteranceId（final 用 u-<epoch>-<ASR requestId>）；旧调用无 meta 时保持原随机键。
+      var utteranceId = typeof meta.utteranceId === 'string' && meta.utteranceId
+        ? meta.utteranceId
+        : ('u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10))
       // M2-5：语音起点轮号（最近一次 work/state 的 turn 或 /turn/state 的 state.turn）；仅有限数字才放进 body。
       var tb = isNum(turnBefore) ? turnBefore : (HER_WORK && HER_WORK.currentTurn ? HER_WORK.currentTurn() : null)
       var sayBody = { session: sid, text: txt, utteranceId: utteranceId }
       if (isNum(tb)) sayBody.turnBefore = tb
+      // M6-1 X3/H-1：语音终点时刻 t0、final 序号 seq（仅有限数字才放进 body）；页面 epoch（非空字符串才放）。
+      if (isNum(meta.t0)) sayBody.t0 = meta.t0
+      if (isNum(meta.seq)) sayBody.seq = meta.seq
+      if (typeof meta.epoch === 'string' && meta.epoch.trim() !== '') sayBody.epoch = meta.epoch.trim()
       try {
         fetch(sayUrl, {
           method: 'POST',
@@ -3945,12 +3976,20 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         markMsg('识别中…')
         // 语音起点（ASR 开始提交时）记下当前轮号，随 /voice/say 的 turnBefore 传给服务端判 expired。
         var turnBefore = HER_WORK.currentTurn()
+        // M6-1 X3/H-1：语音终点时刻 t0（本段录音判停/提交 ASR 时）、页面 epoch、final 序号；
+        // 旧路径没有协议 requestId，用本次生成的 mrRid 做幂等键的一部分。
+        var t0 = Date.now()
+        var mrRid = 'mr-' + t0.toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+        var epoch = PAGE_EPOCH
+        // M6-1b N-1：seq 不在发起 ASR 时消耗；有效文本即将 deliverText 时按交付顺序取号。
         if (herCallOn()) herSet({ callPhase: 'thinking' })
         blobToWav16k(blob).then(function (wav) {
           return fetch(API.voiceAsr + '?session=' + encodeURIComponent(sid), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).then(function (r) { return r.json() })
         }).then(function (r) {
           if (!(r && r.ok && r.text)) { markMsg(asrErrorText(r)); return }
-          deliverText(String(r.text).trim(), turnBefore)
+          var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)
+          var seq = nextPageFinalSeq()
+          deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch })
         }).catch(function (e) { markMsg('语音失败：' + String((e && e.message) || e)) })
       }
       mr.start()

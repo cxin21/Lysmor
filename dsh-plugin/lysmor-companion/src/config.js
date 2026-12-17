@@ -39,7 +39,7 @@ export const DEFAULTS = {
   // M1-3 §7.1 回滚开关：gate.enabled=false → /voice/say 409（客户端回退旧输入框提交）；
   // interrupt.bargeCancels=true → /interrupt 未显式给 cancel 时仍 cancel W（旧 barge 行为）。
   // M3-4：闸门模型分类层与默认路由（§5.3 / §3.9）。
-  gate: { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work' },
+  gate: { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work', reorderWindowMs: 300 },
   // M3-4：通话旁路线 T（§5.4 / §3.9）；默认关闭，关时走 O4 单线。
   talk: { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 },
   // M3-4：进度静默 nudge（§5.5 / §3.9）；默认关闭，永不触发。
@@ -208,6 +208,19 @@ export function normalizeConfig(cfg) {
     if (int) n = Math.round(n)
     n = Math.min(max, Math.max(min, n))
     if (n !== raw) { putPath(out, dotted, n); fixes.push({ key: dotted, from: raw, to: n }) }
+  }
+  // M6-1 L-2：gate.reorderWindowMs 严格归一：仅有限数字/非空数字字符串且在 [0,2000] 内才接受（取整毫秒）；
+  // 负数/布尔/空白串/非数字/超界一律回落默认 300（不做夹取、不让 Number('   ')=0 意外关窗）。
+  {
+    const raw = pickPath(out, 'gate.reorderWindowMs')
+    if (raw !== undefined) {
+      let n = NaN
+      if (typeof raw === 'number') n = raw
+      else if (typeof raw === 'string' && raw.trim() !== '') n = Number(raw.trim())
+      const ok = Number.isFinite(n) && n >= 0 && n <= 2000
+      const next = ok ? Math.round(n) : 300
+      if (next !== raw) { putPath(out, 'gate.reorderWindowMs', next); fixes.push({ key: 'gate.reorderWindowMs', from: raw, to: next }) }
+    }
   }
   for (const dotted of BOOL_PATHS) {
     const raw = pickPath(out, dotted)

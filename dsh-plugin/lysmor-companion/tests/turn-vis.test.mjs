@@ -54,7 +54,7 @@ test('S-03 纯文本轮：唯一文本即 final，commentary=[]，写回含 fina
     { type: 'turn/end', time: 20, data: { turn: 1, reason: { kind: 'completed' } } },
   ]
   const r = classifyTurnSpeech(events)
-  assert.deepEqual(r.final, { text: '在的，我一直都在。', messageId: 'm-1', turn: 1 })
+  assert.deepEqual(r.final, { text: '在的，我一直都在。', messageId: 'm-1', turn: 1, speakable: true })
   assert.deepEqual(r.commentary, [])
   assert.deepEqual(r.tools, [])
   assert.equal(r.replies, 1)
@@ -326,7 +326,7 @@ test('assistant 文本形状兼容：content 文本块 / message.text / data.con
   ]
   const r = classifyTurnSpeech(events)
   assert.equal(r.replies, 4)
-  assert.deepEqual(r.final, { text: '来自 data.content 字符串', messageId: 'm-data-content', turn: 1 })
+  assert.deepEqual(r.final, { text: '来自 data.content 字符串', messageId: 'm-data-content', turn: 1, speakable: true })
   assert.deepEqual(r.commentary, [
     { text: '第一段\n第二段', messageId: 'm-blocks', turn: 1 },
     { text: '来自 message.text', messageId: 'm-text', turn: 1 },
@@ -518,7 +518,7 @@ test('H-1 正常收口：文本→call→result→文本 与 文本→result→�
     assistant('m-b', '配置没问题，我改完了。', { turn: 1, time: 40 }),
   ]
   const r1 = classifyTurnSpeech(simple)
-  assert.deepEqual(r1.final, { text: '配置没问题，我改完了。', messageId: 'm-b', turn: 1 })
+  assert.deepEqual(r1.final, { text: '配置没问题，我改完了。', messageId: 'm-b', turn: 1, speakable: true })
   assert.deepEqual(r1.commentary, [{ text: '我先查一下配置。', messageId: 'm-a', turn: 1 }])
   assert.equal(r1.reason, 'final')
 
@@ -531,7 +531,7 @@ test('H-1 正常收口：文本→call→result→文本 与 文本→result→�
     assistant('m-3', '最后收尾。', { turn: 1, time: 60 }),
   ]
   const r2 = classifyTurnSpeech(multi)
-  assert.deepEqual(r2.final, { text: '最后收尾。', messageId: 'm-3', turn: 1 })
+  assert.deepEqual(r2.final, { text: '最后收尾。', messageId: 'm-3', turn: 1, speakable: true })
   assert.deepEqual(r2.commentary, [
     { text: '第一段旁白。', messageId: 'm-1', turn: 1 },
     { text: '第二段旁白。', messageId: 'm-2', turn: 1 },
@@ -615,9 +615,301 @@ test('L-1 非字符串 text 块与 index.js messageTextOf 对齐；message.text 
     { type: 'assistant/message', time: 30, data: { turn: 1, message: { id: 'm-3', content: '字符串正文' } } },
   ]
   const r = classifyTurnSpeech(events)
-  assert.deepEqual(r.final, { text: '字符串正文', messageId: 'm-3', turn: 1 })
+  assert.deepEqual(r.final, { text: '字符串正文', messageId: 'm-3', turn: 1, speakable: true })
   assert.deepEqual(r.commentary, [
     { text: '123\nB', messageId: 'm-1', turn: 1 },
     { text: '正文', messageId: 'm-2', turn: 1 },
   ])
+})
+
+// ── M6-4：真实会话日志回放护栏（H-1 max-tokens / 超长 / DSML；L-1 header 定序）──
+
+test('M6-4 H-1 max-tokens：失控长输出不判 final，全部进 commentary、不写回 final', () => {
+  const huge = 'Emit. Stop. End. '.repeat(30000).trim()
+  assert.ok(huge.length > 500000)
+  const events = [
+    { type: 'turn/start', time: 0, seq: 1, data: { turn: 1 } },
+    assistant('m-runaway', huge, { turn: 1, time: 10 }),
+    { type: 'turn/end', time: 20, seq: 3, data: { turn: 1, reason: { kind: 'max-tokens' } } },
+  ]
+  const r = classifyTurnSpeech(events)
+  assert.equal(r.final, null)
+  assert.equal(r.reason, 'incomplete-max-tokens')
+  assert.equal(r.replies, 1)
+  assert.equal(r.commentary.length, 1)
+  assert.equal(r.commentary[0].text, huge)
+  assert.equal(r.commentary[0].messageId, 'm-runaway')
+  assert.deepEqual(r.remembered, [])
+  assert.equal(r.rememberedText, '')
+  const withSpoken = classifyTurnSpeech(events, { spoken: [{ sentenceId: 's-1-1', text: '已播的一句。' }] })
+  assert.equal(withSpoken.final, null)
+  assert.equal(withSpoken.reason, 'incomplete-max-tokens')
+  assert.deepEqual(withSpoken.remembered, [{ sentenceId: 's-1-1', text: '已播的一句。', source: 'spoken' }])
+  assert.equal(withSpoken.rememberedText, '已播的一句。')
+  // 多轮隔离：仅 max-tokens 那一轮被拒，completed 的下一轮不受影响
+  const multi = [
+    ...events,
+    { type: 'turn/start', time: 100, seq: 4, data: { turn: 2 } },
+    assistant('m-next', '下一轮正常收尾。', { turn: 2, time: 110 }),
+    { type: 'turn/end', time: 120, seq: 6, data: { turn: 2, reason: { kind: 'completed' } } },
+  ]
+  assert.equal(classifyTurnSpeech(multi).final.text, '下一轮正常收尾。')
+  const t1 = classifyTurnSpeech(multi, { turn: 1 })
+  assert.equal(t1.final, null)
+  assert.equal(t1.reason, 'incomplete-max-tokens')
+})
+
+test('M6-4 H-1 max-tokens：小输出截断同样不判 final；兼容 reason 字符串/对象；completed 不受影响', () => {
+  const base = [
+    { type: 'turn/start', time: 0, data: { turn: 2 } },
+    assistant('m-small', '说到一半就被截断了。', { turn: 2, time: 10 }),
+    { type: 'turn/end', time: 20, data: { turn: 2, reason: { kind: 'max-tokens' } } },
+  ]
+  const r = classifyTurnSpeech(base)
+  assert.equal(r.final, null)
+  assert.equal(r.reason, 'incomplete-max-tokens')
+  assert.deepEqual(r.commentary.map((x) => x.text), ['说到一半就被截断了。'])
+  assert.deepEqual(r.remembered, [])
+  assert.equal(r.rememberedText, '')
+  const strShape = base.map((e) => e.type === 'turn/end' ? { ...e, data: { turn: 2, reason: 'max-tokens' } } : e)
+  const rs = classifyTurnSpeech(strShape)
+  assert.equal(rs.final, null)
+  assert.equal(rs.reason, 'incomplete-max-tokens')
+  const completed = base.map((e) => e.type === 'turn/end' ? { ...e, data: { turn: 2, reason: { kind: 'completed' } } } : e)
+  const ok = classifyTurnSpeech(completed)
+  assert.equal(ok.reason, 'final')
+  assert.equal(ok.final.text, '说到一半就被截断了。')
+  assert.deepEqual(ok.remembered, [{ text: '说到一半就被截断了。', source: 'final' }])
+  // 显式 opts 允许时才放行 max-tokens（默认拒绝）
+  const allowed = classifyTurnSpeech(base, { allowIncomplete: true })
+  assert.equal(allowed.reason, 'final')
+  assert.equal(allowed.final.text, '说到一半就被截断了。')
+})
+
+test('M6-4 H-1 长度护栏：completed 超长保留 final/写回但 speakable=false；=阈值仍可朗读；可配置；正常长文仍 final', () => {
+  const mk = (text, endKind = 'completed') => [
+    { type: 'turn/start', time: 0, seq: 1, data: { turn: 1 } },
+    assistant('m-long', text, { turn: 1, time: 10 }),
+    ...(endKind ? [{ type: 'turn/end', time: 20, seq: 2, data: { turn: 1, reason: { kind: endKind } } }] : []),
+  ]
+  const at = '字'.repeat(20000)
+  const rAt = classifyTurnSpeech(mk(at))
+  assert.equal(rAt.reason, 'final')
+  assert.equal(rAt.final.text, at)
+  assert.equal(rAt.final.speakable, true)
+  assert.equal(rAt.final.messageId, 'm-long')
+  assert.equal(rAt.final.turn, 1)
+  assert.deepEqual(rAt.commentary, [])
+  assert.deepEqual(rAt.remembered, [{ text: at, source: 'final' }])
+  assert.equal(rAt.rememberedText, at)
+  // completed 超长：写回不丢（final 保留、remembered 含全文），只是不可朗读
+  const over = '字'.repeat(20001)
+  const rOver = classifyTurnSpeech(mk(over))
+  assert.equal(rOver.reason, 'oversize')
+  assert.notEqual(rOver.final, null)
+  assert.equal(rOver.final.text, over)
+  assert.equal(rOver.final.messageId, 'm-long')
+  assert.equal(rOver.final.turn, 1)
+  assert.equal(rOver.final.speakable, false)
+  assert.equal(rOver.final.speechBlockReason, 'oversize')
+  assert.deepEqual(rOver.commentary, [])
+  assert.deepEqual(rOver.remembered, [{ text: over, source: 'final' }])
+  assert.equal(rOver.rememberedText, over)
+  assert.equal(rOver.replies, 1)
+  // 已播 ∪ final 合并写回仍保留完整超长 final
+  const spokenOver = classifyTurnSpeech(mk(over), { spoken: [{ sentenceId: 's-1-1', text: '已播。' }] })
+  assert.equal(spokenOver.reason, 'oversize')
+  assert.equal(spokenOver.final.speakable, false)
+  assert.deepEqual(spokenOver.remembered, [
+    { sentenceId: 's-1-1', text: '已播。', source: 'spoken' },
+    { text: over, source: 'final' },
+  ])
+  assert.equal(spokenOver.rememberedText, '已播。\n' + over)
+  // 无 turn/end 的超长 assistant 同样保留写回但不可朗读
+  const overNoEnd = classifyTurnSpeech(mk(over, null))
+  assert.equal(overNoEnd.reason, 'oversize')
+  assert.equal(overNoEnd.final.speakable, false)
+  assert.equal(overNoEnd.rememberedText, over)
+  // options.maxFinalChars 可覆盖（按 UTF-16 code unit 计）
+  assert.equal(classifyTurnSpeech(mk('a'.repeat(100)), { maxFinalChars: 100 }).final.speakable, true)
+  const customOver = classifyTurnSpeech(mk('a'.repeat(101)), { maxFinalChars: 100 })
+  assert.equal(customOver.reason, 'oversize')
+  assert.equal(customOver.final.text, 'a'.repeat(101))
+  assert.equal(customOver.final.speakable, false)
+  assert.equal(customOver.rememberedText, 'a'.repeat(101))
+  const big = '字'.repeat(25000)
+  const raised = classifyTurnSpeech(mk(big), { maxFinalChars: 30000 })
+  assert.equal(raised.reason, 'final')
+  assert.equal(raised.final.speakable, true)
+  assert.equal(raised.final.text.length, 25000)
+  // 非法阈值回落默认值；<1 不向下取整成 0
+  assert.equal(classifyTurnSpeech(mk(over), { maxFinalChars: 'bad' }).reason, 'oversize')
+  assert.equal(classifyTurnSpeech(mk(at), { maxFinalChars: 0.5 }).reason, 'final')
+  // 真实正常长回复量级（p90=6775；8000/10000）仍算 final 且可朗读
+  for (const n of [6775, 8000, 10000]) {
+    const t = '正常报告内容。'.repeat(Math.ceil(n / 7)).slice(0, n)
+    const r = classifyTurnSpeech(mk(t))
+    assert.equal(r.reason, 'final')
+    assert.equal(r.final.speakable, true)
+    assert.equal(r.final.text.length, n)
+    assert.deepEqual(r.remembered, [{ text: t, source: 'final' }])
+  }
+  // max-tokens 失控轮即使显式 allowIncomplete 也不写回（仍被超长护栏挡住）
+  const runaway = 'Emit. Stop. End. '.repeat(20000).trim()
+  assert.ok(runaway.length > 20000)
+  const allowed = classifyTurnSpeech(mk(runaway, 'max-tokens'), { allowIncomplete: true })
+  assert.equal(allowed.final, null)
+  assert.equal(allowed.reason, 'oversize')
+  assert.deepEqual(allowed.remembered, [])
+  assert.equal(allowed.rememberedText, '')
+})
+
+test('M6-4 H-1b DSML 残片：纯标记/占位符/少量残渣 → final=null、reason=dsml-tool-call、不写回', () => {
+  const pure = '\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>'
+  const events = [assistant('m-dsml', pure, { turn: 1, time: 10 })]
+  const r = classifyTurnSpeech(events)
+  assert.equal(r.final, null)
+  assert.equal(r.reason, 'dsml-tool-call')
+  assert.equal(r.replies, 1)
+  assert.deepEqual(r.commentary, [{ text: pure.trim(), messageId: 'm-dsml', turn: 1 }])
+  assert.deepEqual(r.remembered, [])
+  assert.equal(r.rememberedText, '')
+  for (const t of [
+    '\n</｜DSML｜ invoke>\n</｜DSML｜ calls>',
+    '｜｜DSML｜｜ invoke ｜｜DSML｜｜ calls',
+    '<｜｜DSML｜｜ invoke>',
+    '[empty or unavailable content]</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>',
+    '\n[Compressed]\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>',
+  ]) {
+    const rr = classifyTurnSpeech([assistant('m-x', t, { turn: 1, time: 10 })])
+    assert.equal(rr.final, null, JSON.stringify(t))
+    assert.equal(rr.reason, 'dsml-tool-call', JSON.stringify(t))
+    assert.equal(rr.commentary[0].text, t.trim())
+  }
+  const tiny = '好的。</｜｜DSML｜｜ invoke> </｜｜DSML｜｜ calls>'
+  const rt = classifyTurnSpeech([assistant('m-tiny', tiny, { turn: 1, time: 10 })])
+  assert.equal(rt.final, null)
+  assert.equal(rt.reason, 'dsml-tool-call')
+  assert.equal(rt.commentary[0].text, tiny.trim())
+  const rs = classifyTurnSpeech(events, { spoken: [{ sentenceId: 's-1-1', text: '已播。' }] })
+  assert.equal(rs.final, null)
+  assert.deepEqual(rs.remembered, [{ sentenceId: 's-1-1', text: '已播。', source: 'spoken' }])
+})
+
+test('M6-4 H-1b DSML：嵌在正常长文里剥除标记保留正文；普通 DSML 单词不误杀；helper 可复用', () => {
+  const prose = '这是正常的报告正文，说明修复结果与验证证据，内容足够长不会被当成残片。'
+  const embedded = prose + '\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>'
+  const r = classifyTurnSpeech([assistant('m-embed', embedded, { turn: 1, time: 10 })])
+  assert.equal(r.reason, 'final')
+  assert.equal(r.final.messageId, 'm-embed')
+  assert.equal(r.final.text, prose)
+  assert.equal(r.final.speakable, true)
+  assert.ok(!r.final.text.includes('DSML'))
+  assert.deepEqual(r.commentary, [])
+  assert.deepEqual(r.remembered, [{ text: prose, source: 'final' }])
+  const block = prose + '\n<｜｜DSML｜｜ invoke name="read">{"path":"a.txt"}</｜｜DSML｜｜ invoke>'
+  const rb = classifyTurnSpeech([assistant('m-block', block, { turn: 1, time: 10 })])
+  assert.equal(rb.reason, 'final')
+  assert.equal(rb.final.text, prose)
+  const plain = 'DSML 是一种工具调用标记格式；这段正文只是在介绍 DSML 这个单词。'
+  const rp = classifyTurnSpeech([assistant('m-plain', plain, { turn: 1, time: 10 })])
+  assert.equal(rp.reason, 'final')
+  assert.equal(rp.final.text, plain)
+  assert.equal(vis.looksLikeToolCallMarkup(plain), false)
+  assert.equal(vis.looksLikeToolCallMarkup('DSML'), false)
+  assert.equal(vis.looksLikeToolCallMarkup(''), false)
+  assert.equal(vis.looksLikeToolCallMarkup(null), false)
+  assert.equal(vis.looksLikeToolCallMarkup(embedded), true)
+  assert.equal(vis.looksLikeToolCallMarkup('</｜DSML｜ invoke>'), true)
+  assert.equal(vis.looksLikeToolCallMarkup('｜｜DSML｜｜'), true)
+  assert.equal(vis.looksLikeToolCallMarkup('DSML｜｜'), true)
+  assert.equal(vis.looksLikeToolCallMarkup('<｜｜DSML｜｜ invoke>'), true)
+})
+
+test('M6-4 M-2 DSML 剥除只删片段：正文占位符/多空行/行尾空白保留，表格与短语法说明不误伤', () => {
+  const body = '第一段正文。   \n\n\n\n第二段保留 [Compressed] 与 [empty or unavailable content] 占位。' +
+    '后续正文继续说明验证证据与风险边界。'.repeat(3)
+  const embedded = body + '\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>'
+  const r = classifyTurnSpeech([assistant('m-preserve', embedded, { turn: 1, time: 10 })])
+  assert.equal(r.reason, 'final')
+  assert.equal(r.final.speakable, true)
+  assert.equal(r.final.text, body)
+  assert.ok(r.final.text.includes('[Compressed]'))
+  assert.ok(r.final.text.includes('[empty or unavailable content]'))
+  assert.ok(r.final.text.includes('第一段正文。   \n\n\n\n第二段'), '行尾空白与多空行不得被规范化')
+  assert.deepEqual(r.remembered, [{ text: body, source: 'final' }])
+  // Markdown 表格里的 |DSML| 单元格不是工具调用标记，不误删
+  const table = '|字段|说明|\n|---|---|\n|DSML|工具标记|\n|其他|正常|'
+  assert.equal(vis.looksLikeToolCallMarkup(table), false)
+  const rt = classifyTurnSpeech([assistant('m-table', table, { turn: 1, time: 10 })])
+  assert.equal(rt.reason, 'final')
+  assert.equal(rt.final.speakable, true)
+  assert.equal(rt.final.text, table)
+  // 短语法说明：含裸双竖线标记但只是说明正文，不误拒
+  const syntax = 'DSML｜｜ 是工具调用标记'
+  const rs = classifyTurnSpeech([assistant('m-syntax', syntax, { turn: 1, time: 10 })])
+  assert.equal(rs.reason, 'final')
+  assert.equal(rs.final.speakable, true)
+  assert.equal(rs.final.text, syntax)
+  assert.equal(vis.looksLikeToolCallMarkup(syntax), false)
+  // 半角双竖线/单竖线标签变体仍识别；纯残片判 null
+  for (const t of [
+    '</||DSML|| invoke> </||DSML|| calls>',
+    '<|DSML| invoke> <|DSML| calls>',
+    '||DSML|| invoke ||DSML|| calls',
+    '||DSML||',
+  ]) {
+    const rr = classifyTurnSpeech([assistant('m-half', t, { turn: 1, time: 10 })])
+    assert.equal(rr.final, null, JSON.stringify(t))
+    assert.equal(rr.reason, 'dsml-tool-call', JSON.stringify(t))
+  }
+  const halfEmbed = body + '\n<||DSML|| invoke>{"x":1}</||DSML|| invoke>'
+  const rh = classifyTurnSpeech([assistant('m-half-embed', halfEmbed, { turn: 1, time: 10 })])
+  assert.equal(rh.reason, 'final')
+  assert.equal(rh.final.speakable, true)
+  assert.equal(rh.final.text, body)
+  assert.ok(!rh.final.text.includes('DSML'))
+  // 23/24 非空白阈值边界
+  const null23 = classifyTurnSpeech([assistant('m-23', '字'.repeat(23) + '</｜｜DSML｜｜ invoke>', { turn: 1, time: 10 })])
+  assert.equal(null23.final, null)
+  assert.equal(null23.reason, 'dsml-tool-call')
+  const ok24 = classifyTurnSpeech([assistant('m-24', '字'.repeat(24) + '</｜｜DSML｜｜ invoke>', { turn: 1, time: 10 })])
+  assert.equal(ok24.reason, 'final')
+  assert.equal(ok24.final.speakable, true)
+  assert.equal(ok24.final.text, '字'.repeat(24))
+  assert.ok(!ok24.final.text.includes('DSML'))
+  // helper 收紧：表格/带空格不误报；已知标签结构仍识别
+  assert.equal(vis.looksLikeToolCallMarkup('|DSML|工具|'), false)
+  assert.equal(vis.looksLikeToolCallMarkup('| DSML |'), false)
+  assert.equal(vis.looksLikeToolCallMarkup('</｜DSML｜ invoke>'), true)
+})
+
+test('M6-4 L-1 orderEvents：session header 无 time/seq 不破坏排序触发，乱序事件仍按 time/seq 定序', () => {
+  const header = { type: 'session', version: 4, id: 's-test', cwd: 'C:/x' }
+  const start = { type: 'turn/start', seq: 1, time: 1000, data: { turn: 1 } }
+  const before = { ...assistant('m-before', '先说的旁白', { turn: 1, time: 1010 }), seq: 2 }
+  const call = { ...toolCall('c-1', 'read', { turn: 1, time: 1020 }), seq: 3 }
+  const result = { ...toolResult('c-1', { turn: 1, time: 1030 }), seq: 4 }
+  const after = { ...assistant('m-after', '最后收尾', { turn: 1, time: 1040 }), seq: 5 }
+  const end = { type: 'turn/end', seq: 6, time: 1050, data: { turn: 1, reason: { kind: 'completed' } } }
+  const r = classifyTurnSpeech([header, after, result, end, before, call, start])
+  assert.equal(r.final.text, '最后收尾')
+  assert.equal(r.final.messageId, 'm-after')
+  assert.deepEqual(r.commentary.map((x) => x.text), ['先说的旁白'])
+  assert.equal(r.reason, 'final')
+  // header 不在首位时也不破坏排序触发（保留其传入槽位，其余事件定序）
+  const rMid = classifyTurnSpeech([after, result, header, end, before, call, start])
+  assert.equal(rMid.final.text, '最后收尾')
+  assert.deepEqual(rMid.commentary.map((x) => x.text), ['先说的旁白'])
+  // 仅有 seq（无 time）+ header：按 seq 定序
+  const stripTime = (e) => { const { time, ...rest } = e; return rest }
+  const seqOnly = [header, stripTime(after), stripTime(result), stripTime(end), stripTime(before), stripTime(call), stripTime(start)]
+  const rSeq = classifyTurnSpeech(seqOnly)
+  assert.equal(rSeq.final.text, '最后收尾')
+  assert.deepEqual(rSeq.commentary.map((x) => x.text), ['先说的旁白'])
+  assert.equal(rSeq.reason, 'final')
+  // 只有 header 时安全
+  const onlyHeader = classifyTurnSpeech([header])
+  assert.equal(onlyHeader.final, null)
+  assert.equal(onlyHeader.reason, 'no-reply')
 })

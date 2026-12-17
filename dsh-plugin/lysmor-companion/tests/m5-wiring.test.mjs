@@ -720,7 +720,7 @@ function engineOpts(harness, extra) {
     isPlayback: () => false,
     now: () => clock,
     markMsg: (m) => msgs.push(m),
-    deliverText: (text, turnBefore) => delivered.push({ text, turnBefore }),
+    deliverText: (text, turnBefore, meta) => delivered.push({ text, turnBefore, meta }),
     currentTurn: () => 7,
     onPhase: () => {},
     postAsr,
@@ -794,6 +794,11 @@ test('M5 客户端 VM：假 AudioWorklet 采集流程 voiced→preview→reopen�
   assert.equal(h.delivered.length, 1)
   assert.equal(h.delivered[0].text, '你好世界')
   assert.equal(h.delivered[0].turnBefore, 7)
+  const fm = h.delivered[0].meta
+  assert.ok(fm && typeof fm.epoch === 'string' && fm.epoch.length > 0, 'final 交付必须带非空页面 epoch')
+  assert.equal(fm.utteranceId, 'u-' + fm.epoch + '-asr-4', 'final 幂等键应为 u-<epoch>-<res.requestId>')
+  assert.equal(fm.seq, 1, '页面首个 final 的 seq 从 1 起')
+  assert.ok(typeof fm.t0 === 'number' && Number.isFinite(fm.t0), 'final 交付必须携带有限数字 t0')
 
   ctrl.close()
   assert.ok(harness.created.revoked.includes('blob:fake-worklet-1'), 'close 必须 revokeObjectURL')
@@ -905,6 +910,10 @@ test('M5 客户端 VM：空闲 10.24s 静音不进入 PCM；首段 preview/final
   await tick(); await tick()
   assert.equal(h.delivered.length, 1)
   assert.equal(h.delivered[0].text, '第一段')
+  const m1 = h.delivered[0].meta
+  assert.ok(m1 && typeof m1.epoch === 'string' && m1.epoch.length > 0, '第一段 final 带非空 epoch')
+  assert.equal(m1.utteranceId, 'u-' + m1.epoch + '-' + finReq.payload.requestId, '第一段 final 幂等键用 u-<epoch>-<requestId>')
+  assert.equal(m1.seq, 1, '第一段 final seq=1')
   // 第二段：再空闲 2.56s（20 帧），然后 4 帧语音（0.512s）+ 静音到 final
   const reqBefore = h.reqs.length
   for (let i = 0; i < 20; i += 1) { feedAt(t, 0.01); t += STEP }
@@ -919,6 +928,13 @@ test('M5 客户端 VM：空闲 10.24s 静音不进入 PCM；首段 preview/final
   await tick(); await tick()
   assert.equal(h.delivered.length, 2)
   assert.equal(h.delivered[1].text, '第二段')
+  const m2 = h.delivered[1].meta
+  assert.ok(m2 && typeof m2.epoch === 'string' && m2.epoch.length > 0, '第二段 final 带非空 epoch')
+  assert.equal(m2.epoch, m1.epoch, '同一页面/引擎 epoch 稳定')
+  assert.equal(m2.utteranceId, 'u-' + m2.epoch + '-' + seg2.payload.requestId, '第二段 final 幂等键用 u-<epoch>-<requestId>')
+  assert.equal(m2.seq, 2, '同一页面第二个 final seq 递增为 2')
+  assert.notEqual(m1.utteranceId, m2.utteranceId, '不同 final 的幂等键必须不同')
+  assert.ok(typeof m2.t0 === 'number' && Number.isFinite(m2.t0), '第二段 final 也带 t0')
   ctrl.close()
 })
 

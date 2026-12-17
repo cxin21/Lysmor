@@ -118,3 +118,20 @@
 - 部署注意：standalone_webchat.py 改动需重启鱼脑进程生效；否则新插件握手 version 不匹配 → 写回进 held（不丢，重启后自动补投）。
 - 遗留（非阻塞）：M4-6 I-2 两前端共享构建未落地（S-34 未达成）；真实浏览器/Live2D 模型/真实音频/T 线 deferred；M5 pending-turn 1.5s 合并未接线；各卡 low 清单见对应报告。
 - 本轮全部改动提交并推送到 fix/minimal-verify-repairs。
+
+## M6 插话收口（M1-4-M-1/M-3 遗留，进行中）
+
+| 任务 | 实施 | 审查 | 结论 | 状态 |
+|---|---|---|---|---|
+| M6-1 X3/S-15 连续两句排序与同轮语义去重（say.js/client.js） | impl-m6-1 完成（say.js 543 行；interjection-order 17 例；m5-wiring/playback-client 适配） | rev-m6-1 → **needs_revision**（H-1 S-11 ack 被 300ms 窗口拖住；M-1 未来 t0；M-2 轮边界+重投；M-4 迟到守卫口径）→ 返工完成（seq/epoch 补缺排序零等待、有效 t0、重投绑定轮次、config 归一、dispose、epoch id；interjection-order 31 例）→ rev-m6-1b **needs_revision**（N-1 客户端 seq 在 ASR 前消耗缺口；N-3 dispose 未取消 admission 200ms 重投；N-2 seqLast 回退；N-5 retiredEpochs 上限；N-4 文档化）→ 二轮返工完成（seq 交付时取号、admission.dispose + retryTimers、seqLast 只增、LRU 256、文档化；interjection-order 36 例）→ rev-m6-1c **pass**（N-1..N-5 全关闭；探针 88+23+16；真 HTTP seq 5-36ms <150ms；3 组变异真红；留下 O-1..O-4 low 与 M-3 lib 重建门禁） | **pass（关账，O-1..O-4 low 记录在案）** | 带 t0 的每会话重排窗口（默认 300ms，gate.reorderWindowMs 可配）、迟到者守卫（result none + outOfOrder + 诚实 ack）、同轮 work 语义去重（NFKC 归一化完全相等 → duplicate）；客户端 sendFinal 记 t0 与 u-<requestId>；全量 811（810 pass / 1 skip） |
+| M6-2 真实会话日志回放验证（S-03/04/05/21/22） | 未开始 | — | — | — |
+
+## M6 关账（2026-12-18 01:35）
+- M6-1（X3/S-15 排序与同轮语义去重，say/client/admission/config）：rev-m6-1 → needs_revision → rev-m6-1b → needs_revision → 二轮返工 → rev-m6-1c **pass**（36 例；seq/epoch 缺口补缺排序零等待、有效 t0、重投绑定轮次、dispose 取消 admission 重投、config 归一、epoch id）。
+- M6-2 真实会话日志回放：342→349 会话 / 752→762 真实 turn（只读回放，见 m6-2-real-session-replay.md）。发现 progress 僵尸复活（B-1）、goalGist 被注入污染（H-3）、PTC 内层工具不可见（H-2）、vis max-tokens/DSML 失控（H-1）、splitter 对真实长 Markdown 高 degraded（H-4，产品口径待定，deferred）。
+- M6-3 progress 修复：rev-m6-3 **pass**（B-1 结束态复活 262→0、turn/end 后非 idle 139→0、真实 user goalGist 100%、工具期 shell 时间占比 99.9%→33.3%、S-22 工具 45s label 41s；探针 16/16；变异 3/3；R-1/R-2 medium 与 L-1..L-8 记录在案）。
+- M6-4 vis 护栏：rev-m6-4 → needs_revision（B-1 completed 超长写回丢失；M-1 失败轮流式残留；M-2 DSML 剥除过度）→ 返工 → rev-m6-4b **pass**（completed 超长 final 保留 speakable:false 写回 / max-tokens/DSML 纯残片 null / 失败轮清未播队列 / 正文保真；真实回放 7/7 max-tokens null、16/16 DSML null、15/15 completed 超长保留写回；探针 13/13+19/19；变异 2/2）。
+- 测试隔离修复：tests/speech-wiring.test.mjs 新增 M6-4 测试嵌套 setupSpeech 的 cleanup 顺序反了导致 globalThis.fetch 回写为旧 stub，聚合跑 10 红；改为 LIFO 后恢复。
+- 最终：
+ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/ 连续两次 848 tests / 847 pass / 1 skip / 0 fail。
+- 遗留（非阻塞）：M6-2 H-4 splitter 对真实长 Markdown 报告的朗读策略待产品口径（是否整篇朗读/摘要/前 N 字）；M6-4b low（maxFinalChars 未接 config、outbox 32k 截断 6/15 条超长、hadQueued 未按失败轮过滤）；M6-1c O-1..O-4 low（expired stop 经重投成功时 say 层不调 afterStop 依赖 index turn/end、dispose 竞态 ack 不诚实、MediaRecorder 未 trim、回退路径 seq 已消耗）；M6-3 R-1/R-2 medium（PTC 并发未写回 pendingTools、stray tool/result 删最早 pending）；真实浏览器/真实音频/T 线真实宿主端到端仍未实测。

@@ -195,18 +195,25 @@ function put(target, key, value) {
  *    now      () => number，默认 Date.now；测试注入假时钟控制 TTL。
  *    ttlMs    去重窗口，默认 DEFAULT_TTL_MS；0 表示关闭去重。
  *    newId    () => string，每次投递的消息 id，默认 crypto.randomUUID；测试注入计数器。
- *    schedule (fn, ms) => void，默认 setTimeout；测试注入同步/假时钟实现。
+ *    schedule (fn, ms) => handle，默认 setTimeout；测试注入同步/假时钟实现。
+ *    cancelSchedule (handle) => void，可选；与 schedule 配套，dispose() 时取消未触发的 expired 重投定时器。
  *    retryDelayMs      默认 DEFAULT_RETRY_DELAY_MS。
  *    retryExpiredOnce  默认 true；false 表示 expired 不自动重投（交调用方）。
  *    readCurrentTurn   (session) => number，接线层从 turn/start 记账的活轮号，供 expired 判定与重投重判。
- *  返回 { admit, afterStop, stats }。 */
+ *  返回 { admit, afterStop, stats, dispose }。 */
 export function createAdmission(options) {
   const o = options && typeof options === 'object' ? options : {}
   const agent = o.agent && typeof o.agent === 'object' ? o.agent : {}
   const clock = typeof o.now === 'function' ? o.now : () => Date.now()
   const ttlMs = Number.isFinite(Number(o.ttlMs)) && Number(o.ttlMs) >= 0 ? Number(o.ttlMs) : DEFAULT_TTL_MS
   const newId = typeof o.newId === 'function' ? o.newId : defaultId
-  const scheduler = typeof o.schedule === 'function' ? o.schedule : (fn, ms) => setTimeout(fn, ms)
+  const usingDefaultSchedule = typeof o.schedule !== 'function'
+  const scheduler = usingDefaultSchedule ? (fn, ms) => setTimeout(fn, ms) : o.schedule
+  const cancelSchedule = typeof o.cancelSchedule === 'function'
+    ? o.cancelSchedule
+    : (typeof o.clearSchedule === 'function'
+        ? o.clearSchedule
+        : (usingDefaultSchedule && typeof clearTimeout === 'function' ? (h) => clearTimeout(h) : null))
   const retryDelayMs = Number.isFinite(Number(o.retryDelayMs)) && Number(o.retryDelayMs) >= 0
     ? Number(o.retryDelayMs)
     : DEFAULT_RETRY_DELAY_MS
@@ -215,6 +222,10 @@ export function createAdmission(options) {
 
   const seen = new Map()
   const rewoken = new Map()
+  // M6-1b N-3：追踪这个 admission 实例的 expired 重投定时器，dispose() 时全部取消；
+  // disposed 后 admit/afterStop/call 一律不再触达宿主 agent（防卸载后迟到重投 steer 旧 agent）。
+  let disposed = false
+  const retryTimers = new Map()
   const st = {
     admitted: 0,
     duplicates: 0,
@@ -246,6 +257,7 @@ export function createAdmission(options) {
   /** 只允许调用注入进来的方法；缺失时给明确错误，而不是 TypeError: not a function。
    *  透传**全部**实参：cancel 的 keepInbox 在第二参（B-1），少传一个就是清空收件箱。 */
   function call(name) {
+    if (disposed) throw new Error('admission: disposed')
     const fn = agent[name]
     if (typeof fn !== 'function') throw new Error('admission: agent.' + name + ' 不可用')
     const args = Array.prototype.slice.call(arguments, 1)
@@ -431,11 +443,29 @@ export function createAdmission(options) {
     st.expired++
     const first = Object.assign({}, base, { result: 'expired', turn, retries: 0 })
     put(first, 'agentTurn', agentTurnOf(p))
-    if (!retryExpiredOnce) return first
+    // M6-1 M-2：允许调用方按条目关闭自动重投（如旧轮 pending 不得重投进新轮）；默认保持既有 H-3 行为。
+    const allowRetry = retryExpiredOnce && p.retryExpiredOnce !== false
+    if (!allowRetry) return first
     let settled = null
+    const token = Symbol('expired-retry')
+    const rec = { handle: undefined, fired: false }
+    retryTimers.set(token, rec)
+    const cb = () => {
+      rec.fired = true
+      if (retryTimers.get(token) === rec) retryTimers.delete(token)
+      if (disposed) return
+      settled = retryExpired(p, base, turn, at)
+    }
     try {
-      scheduler(() => { settled = retryExpired(p, base, turn, at) }, retryDelayMs)
+      const handle = scheduler(cb, retryDelayMs)
+      rec.handle = handle
+      if (rec.fired && retryTimers.get(token) === rec) retryTimers.delete(token)
+      if (disposed) {
+        if (cancelSchedule) { try { cancelSchedule(handle) } catch { /* ignore */ } }
+        if (retryTimers.get(token) === rec) retryTimers.delete(token)
+      }
     } catch (err) {
+      if (retryTimers.get(token) === rec) retryTimers.delete(token)
       // 调度本身失败不许崩：把原因挂上，仍然如实返回 expired（指令没投出去）。
       put(first, 'retryError', errorOf(err))
       return first
@@ -446,8 +476,15 @@ export function createAdmission(options) {
   /** 重投只做一次（§4.10.1）：重读当前轮 —— 轮已翻过去就当真投一次，轮号没动就再报一次 expired 且不再排期。 */
   function retryExpired(p, base, turn, at) {
     st.expiredRetries++
+    if (disposed) {
+      st.expired++
+      return Object.assign({}, base, { result: 'expired', turn, retries: 1, retried: true })
+    }
     const next = resolveTurn(p)
-    if (next === null || next === turn) {
+    // M6-1 M-2：调用方传 retryOnlySameTurn=true 时，只允许重投进「首次过期判定看到的那一轮」（turn）；
+    // 重投时轮又变了（如 2→3）就不再投递、如实再报 expired。缺省 false 保留既有 H-3 行为（轮翻过去即可投）。
+    const blocked = next === null || (p.retryOnlySameTurn === true ? next !== turn : next === turn)
+    if (blocked) {
       st.expired++
       return Object.assign({}, base, {
         result: 'expired',
@@ -464,8 +501,19 @@ export function createAdmission(options) {
     const id = typeof p.utteranceId === 'string' ? p.utteranceId : ''
     if (!id) throw new TypeError('admission.admit: utteranceId 必填（ASR requestId 是幂等键）')
     const at = nowAt()
+    // M6-1b N-3：dispose 后不再投递/触达宿主；直接按 none/disposed 收口（零 agent 调用）。
+    if (disposed) {
+      return put({ utterance: id, route: p.route, result: 'none', delivery: 'none', why: 'disposed', at }, 'turnBefore', num(p.turnBefore))
+    }
     prune(at)
     const turnBefore = num(p.turnBefore)
+
+    // M6-1 L-1/旧 seq：调用方已判定该 utteranceId 为重复（如旧 seq 重试）时直接按 duplicate 收口，
+    // 不消耗新投递机会、绝不调 agent；计数与其他 duplicate 同口径。
+    if (p.forceDuplicate === true) {
+      st.duplicates++
+      return put({ utterance: id, route: p.route, result: 'duplicate', at }, 'turnBefore', turnBefore)
+    }
 
     // 去重先于一切（X3/X9）：同一 utteranceId 在 TTL 内只投一次，双轮询/重试不重复说。
     if (ttlMs > 0 && seen.has(id)) {
@@ -530,6 +578,7 @@ export function createAdmission(options) {
    *      / { rewoke:false, pending, error }（唤醒本身失败，不谎称已唤醒）。
    *  刻意不做自建队列：cancel 清理窗口由宿主 latch（§4.10.2），这里只负责把那一下唤醒补上。 */
   function afterStop(params) {
+    if (disposed) return { rewoke: false }
     const p = params && typeof params === 'object' ? params : {}
     const inbox = p.inbox && typeof p.inbox === 'object' ? p.inbox : {}
     const nextStep = count(inbox.nextStep)
@@ -555,10 +604,23 @@ export function createAdmission(options) {
     return { rewoke: true, pending }
   }
 
+  /** M6-1b N-3：卸载/热重载清理：取消尚未触发的 expired 重投定时器并标记 disposed；之后永不调用 agent。 */
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    for (const rec of retryTimers.values()) {
+      try {
+        if (cancelSchedule) cancelSchedule(rec.handle)
+        else if (rec.handle && typeof rec.handle.cancel === 'function') rec.handle.cancel()
+      } catch { /* ignore */ }
+    }
+    retryTimers.clear()
+  }
+
   /** 计数快照（副本，调用方改不到内部状态）。admitted 只数真正投给宿主成功的那些。 */
   function stats() {
     return Object.assign({}, st)
   }
 
-  return { admit, afterStop, stats }
+  return { admit, afterStop, stats, dispose }
 }

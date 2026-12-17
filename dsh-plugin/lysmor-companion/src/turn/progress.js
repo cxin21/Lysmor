@@ -1,16 +1,20 @@
 /** 进度投影（M2-3；设计 §5.5 / §3.2 / §3.5 / §3.7）：纯逻辑 + 内存投影器，无 IO、无外部依赖。
  *
- *  只读事件元数据：type / data.turn / data.step / 工具名（仅用于归类，不保存）/
- *  data.reason.kind / user/message 前 80 字（goalGist，仅 digest/frame 内部使用）/
+ *  只读事件元数据：type / data.turn / data.step / 工具名（含 PTC 内层 data.name，仅用于归类，不保存）/
+ *  job/registered.kind（仅 shell 信号，不读 label）/ data.reason.kind /
+ *  user/message 前 80 字（仅真实用户消息；goalGist 仅 digest/frame 内部使用）/
  *  assistant-stream 的 frameType/chunkType/blockType（仅判断阶段，不读正文）。
- *  绝不读取也不保存：工具 arguments、工具结果正文、assistant 正文。
+ *  绝不读取也不保存：工具 arguments、工具结果正文、assistant 正文、job label/命令原文。
  *  SSE/HTTP 出口只拿 frame/snapshot/statePayload/tick payload：均不含工具名/参数/结果/正文。
  *
- *  L-1（隐私收紧）：WorkFrame.tool 只保留 {category, startedAt}，不存 name；
+ *  L-1（隐私收紧）：WorkFrame.tool 只保留 {category, startedAt}，不存 name；callId 仅内部 pending 配对用。
  *  设计 §3.2 的 tool.name 字段刻意不在此实现（S-21 要求无工具名），TurnFrame/StepFrame/ToolFrame 亦不在本模块产出。
  *  阶段优先级（B-1/§4.3）：phase==='tool' 期间 assistant/*、assistant-stream、assistant/message、finalizing
- *  一律不得覆盖 phase/tool（只有 tool/result、turn/end、新 turn/start 离开 tool）；tool-call-delta 仅在非 tool 期
- *  把 phase 置为 tool（category 未知时 'other'）。
+ *  一律不得覆盖 phase/tool；仅当 pending 工具调用全部 tool/result 完成后才回 thinking（turn/end、新 turn/start 离开 tool）。
+ *  tool-call-delta 仅在非 tool 期把 phase 置为 tool（category 未知时 'other'）。
+ *  M6-3：user/message 白名单（真实用户 source.kind='user' 或缺省）且结束态仅 turn/start 可重新打开（B-1/H-3）；
+ *  PTC tool/ptc-dispatch-start 只细化当前 category（H-2）；并行 tool/call 按 callId 维护 pending（M-2）；
+ *  tool 期 label 秒数取 now - tool.startedAt（M-4）。
  */
 
 export const TOOL_CATEGORIES = Object.freeze([
@@ -31,7 +35,7 @@ export const CATEGORY_LABELS = Object.freeze({
 
 /** 工具名启发式规则表（可导出便于测试）：按 token 命中，首个命中生效。 */
 export const TOOL_CATEGORY_RULES = Object.freeze({
-  'fs-read': Object.freeze(['read', 'glob', 'grep', 'cat', 'ls', 'rg', 'view', 'open', 'head', 'tail', 'stat', 'tree', 'dir', 'list']),
+  'fs-read': Object.freeze(['read', 'glob', 'grep', 'cat', 'ls', 'rg', 'view', 'open', 'head', 'tail', 'stat', 'tree', 'dir', 'list', 'inspect', 'file']),
   'fs-write': Object.freeze(['write', 'edit', 'patch', 'create', 'delete', 'remove', 'rm', 'mkdir', 'mv', 'move', 'cp', 'copy', 'save', 'touch', 'append', 'rename']),
   shell: Object.freeze(['bash', 'shell', 'exec', 'pwsh', 'powershell', 'run', 'cmd', 'terminal', 'sh', 'process', 'command']),
   search: Object.freeze(['search', 'find', 'query', 'locate', 'lookup', 'whereis', 'which']),
@@ -39,6 +43,37 @@ export const TOOL_CATEGORY_RULES = Object.freeze({
   subagent: Object.freeze(['agent', 'subagent', 'delegate', 'spawn', 'handoff']),
   schedule: Object.freeze(['schedule', 'cron', 'remind', 'reminder', 'timer', 'alarm', 'calendar']),
   other: Object.freeze([]),
+})
+
+/** 真实工具名精确映射（M-1）：先于 token 启发式，压住 todo_write/create_goal/job_list/list_agents/run_design_skill 等误类。 */
+const TOOL_EXACT = Object.freeze({
+  // shell（显式名单，不做 endsWith('sh') 泛匹配）
+  bash: 'shell', shell: 'shell', pwsh: 'shell', powershell: 'shell', exec: 'shell',
+  cmd: 'shell', command: 'shell', run: 'shell', run_code: 'shell', run_command: 'shell',
+  ops_bash: 'shell', shell_exec: 'shell', design_command: 'shell',
+  terminal: 'shell', terminal_open: 'shell', terminal_list: 'shell', terminal_send: 'shell', terminal_read: 'shell',
+  // fs-read
+  read: 'fs-read', read_file: 'fs-read', read_image: 'fs-read', read_skill_resource: 'fs-read',
+  acp_read_original_image: 'fs-read', ops_read_files: 'fs-read', ops_glob: 'fs-read', ops_grep: 'fs-read',
+  ops_inspect_local_file: 'fs-read', ops_stat: 'fs-read', design_git_read: 'fs-read',
+  glob: 'fs-read', grep: 'fs-read', cat: 'fs-read', ls: 'fs-read', list: 'fs-read',
+  // fs-write
+  write: 'fs-write', write_file: 'fs-write', edit: 'fs-write', patch: 'fs-write', apply_patch: 'fs-write',
+  delete_file: 'fs-write', ops_remove: 'fs-write',
+  // web
+  web_fetch: 'web', web_search: 'web', read_url: 'web', fetch: 'web',
+  // search
+  research: 'search', advanced_search: 'search', search_context: 'search', domain_search: 'search',
+  cache_search: 'search', multi_search: 'search', session_search: 'search', platform_search: 'search',
+  // subagent
+  list_agents: 'subagent', wait_agent: 'subagent', subagent: 'subagent', subagent_fork: 'subagent',
+  // schedule
+  schedule_list: 'schedule',
+  // other：非文件/非 shell 的元工具，显式压过 token 启发式（write/create/list/run 等）
+  todo_write: 'other', create_goal: 'other', update_goal: 'other', get_goal: 'other',
+  job_list: 'other', job_output: 'other', job_kill: 'other',
+  run_design_skill: 'other', unlag_refresh: 'other', 'lysmor_push': 'other',
+  compress: 'other', decompress: 'other',
 })
 
 // token → 类别 的查找表（按规则表顺序首次写入为准，不依赖对象键顺序猜测）。
@@ -55,6 +90,10 @@ export function categorizeTool(name) {
     if (typeof name !== 'string') return 'other'
     const raw = name.trim()
     if (!raw) return 'other'
+    const lower = raw.toLowerCase()
+    if (Object.prototype.hasOwnProperty.call(TOOL_EXACT, lower)) return TOOL_EXACT[lower]
+    const underscored = lower.replace(/-/g, '_')
+    if (underscored !== lower && Object.prototype.hasOwnProperty.call(TOOL_EXACT, underscored)) return TOOL_EXACT[underscored]
     // 驼峰拆词：readFile → read File；再统一小写、分隔符变空格。
     const spaced = raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
     const tokens = spaced.split(/[^a-z0-9]+/).filter(Boolean)
@@ -63,11 +102,13 @@ export function categorizeTool(name) {
       const cat = TOKEN_CATEGORY.get(tk)
       if (cat) return cat
     }
-    // 无分隔符的拼写（readfile / websearch / spawnagent）：仅按前缀/后缀匹配，避免 thread 之类误命中。
+    // 无分隔符的拼写（readfile / websearch / spawnagent）：前缀要求 ≥4、后缀要求 ≥5，
+    // 避免 sh（refresh/push）/ ls / rm 之类短词把无关工具误判（M-1）。
     const compact = tokens.join('')
     for (const cat of TOOL_CATEGORIES) {
       for (const kw of TOOL_CATEGORY_RULES[cat] || []) {
-        if (compact.startsWith(kw) || compact.endsWith(kw)) return cat
+        if (kw.length >= 4 && compact.startsWith(kw)) return cat
+        if (kw.length >= 5 && compact.endsWith(kw)) return cat
       }
     }
     return 'other'
@@ -99,9 +140,12 @@ export function labelFor(frame) {
   try {
     const f = frame && typeof frame === 'object' ? frame : {}
     const phase = typeof f.phase === 'string' ? f.phase : 'idle'
-    const sec = secondsOf(f.elapsedMs)
-    if (phase === 'thinking') return LABELS.thinking + ' · ' + sec + 's'
+    // M-4：thinking 的 Ns = turn elapsed（elapsedMs，从 turn/start 起算）；
+    // tool 的 Ns = 当前工具已运行时长（now - tool.startedAt，由 frame.toolElapsedMs 提供；
+    // 直接构造的旧帧没有该字段时回落 elapsedMs）。elapsedMs/silentMs 字段语义不变。
+    if (phase === 'thinking') return LABELS.thinking + ' · ' + secondsOf(f.elapsedMs) + 's'
     if (phase === 'tool') {
+      const sec = secondsOf(f.toolElapsedMs != null ? f.toolElapsedMs : f.elapsedMs)
       const cat = f.tool && typeof f.tool.category === 'string'
         ? f.tool.category
         : (typeof f.category === 'string' ? f.category : 'other')
@@ -161,23 +205,41 @@ function reasonKindOf(data) {
   } catch { return '' }
 }
 
-/** 从 user/message 只取文本前 80 字（去 plugin 注入与 system-reminder）；不触碰 assistant 正文。
- *  M-2：同时检查顶层 data.source 与嵌套 data.message.source 的 kind（plugin: 开头跳过），role 非 user 也跳过。 */
+/** H-3：白名单判断是否真实用户消息。
+ *  只接受 role==='user'（msg.role 或 data.role，只要给出了 role 就必须是 user，且至少一个显式为 user），
+ *  且 source.kind 为 'user' 或缺省（兼容旧 fixture）；任何其它 kind（plugin:*、dsh-context-compression、
+ *  dsh-rewind、time-context、runtime-context、agent-instructions、skill-catalog、agent-message、
+ *  subagent-settled、agent-teams、ptc-mode、compact-checkpoint 等）一律拒绝。 */
+function isRealUserMessage(data) {
+  try {
+    if (!data || typeof data !== 'object') return false
+    const msg = data.message && typeof data.message === 'object' ? data.message : data
+    const topRole = data.role != null ? String(data.role) : ''
+    const msgRole = msg !== data && msg.role != null ? String(msg.role) : ''
+    if (topRole && topRole !== 'user') return false
+    if (msgRole && msgRole !== 'user') return false
+    if (topRole !== 'user' && msgRole !== 'user') return false
+    const kindOf = (src) => {
+      if (typeof src === 'string') return src
+      return src && typeof src === 'object' && typeof src.kind === 'string' ? src.kind : ''
+    }
+    if (data.source != null) {
+      const k = kindOf(data.source)
+      if (k && k !== 'user') return false
+    }
+    if (msg !== data && msg.source != null) {
+      const k = kindOf(msg.source)
+      if (k && k !== 'user') return false
+    }
+    return true
+  } catch { return false }
+}
+
+/** 从 user/message 只取文本前 80 字（去 system-reminder）；只接受真实用户消息，不触碰 assistant 正文。 */
 function userTextOf(data) {
   try {
-    if (!data || typeof data !== 'object') return ''
+    if (!isRealUserMessage(data)) return ''
     const msg = data.message && typeof data.message === 'object' ? data.message : data
-    if (data.role != null && String(data.role) !== 'user') return ''
-    if (msg !== data && msg.role != null && String(msg.role) !== 'user') return ''
-    const kindOf = (obj) => (obj && typeof obj === 'object' && typeof obj.kind === 'string' ? obj.kind : '')
-    const kinds = [
-      kindOf(data.source),
-      msg !== data ? kindOf(msg.source) : '',
-      data.message && typeof data.message === 'object' ? kindOf(data.message.source) : '',
-    ]
-    for (const kind of kinds) {
-      if (kind.indexOf('plugin:') === 0) return ''
-    }
     let text = ''
     const content = msg.content
     if (typeof content === 'string') text = content
@@ -191,6 +253,22 @@ function userTextOf(data) {
     if (!text) return ''
     const cleaned = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim()
     return cleaned.slice(0, 80)
+  } catch { return '' }
+}
+
+/** 工具 callId：兼容 tool/call 的 data.callId 与 tool/result 的 data.message.toolCallId / data.message.source.callId。 */
+function callIdOf(data) {
+  try {
+    if (!data || typeof data !== 'object') return ''
+    if (typeof data.callId === 'string' && data.callId) return data.callId
+    if (typeof data.toolCallId === 'string' && data.toolCallId) return data.toolCallId
+    const msg = data.message
+    if (msg && typeof msg === 'object') {
+      if (typeof msg.toolCallId === 'string' && msg.toolCallId) return msg.toolCallId
+      if (typeof msg.callId === 'string' && msg.callId) return msg.callId
+      if (msg.source && typeof msg.source === 'object' && typeof msg.source.callId === 'string' && msg.source.callId) return msg.source.callId
+    }
+    return ''
   } catch { return '' }
 }
 
@@ -288,6 +366,7 @@ export function createProgressProjector(options) {
       startedAt: t,
       stepStartedAt: t,
       tool: null,
+      pendingTools: [],
       lastProgressAt: t,
       lastFeedbackAt: t,
       lastTickAt: null,
@@ -366,6 +445,7 @@ export function createProgressProjector(options) {
           startedAt: t,
           stepStartedAt: t,
           tool: null,
+          pendingTools: [],
           lastProgressAt: t,
           lastFeedbackAt: t,
           lastTickAt: null,
@@ -384,6 +464,12 @@ export function createProgressProjector(options) {
         return resultOf(st, t)
       }
 
+      // B-1：结束态（endedAt!=null 或 idle/aborted）只有 turn/start 能重新打开（上方已处理）；
+      // 其余事件（user/message、迟到的 tool/result、assistant/message 等）一律忽略，保持 elapsed 冻结与 TTL 可淘汰。
+      if (st && (st.endedAt != null || st.phase === 'idle' || st.phase === 'aborted')) {
+        return { stateChanged: false, state: null }
+      }
+
       // B-1：工具运行期（phase==='tool'）assistant/*、流式帧、finalizing 一律忽略，不得覆盖 phase/tool 或刷新静默计时；
       // 只有 tool/result、turn/end、新 turn/start 能离开 tool（step/start 仅更新 turn/step，保持 tool）。
       if (inTool && (type === 'assistant/message' || isAssistantStreamType(type)
@@ -397,11 +483,21 @@ export function createProgressProjector(options) {
         if (step != null) st.step = step
         return resultOf(st, t)
       }
-      if (type === 'user/message' && inTool) {
+      // B-1 / H-3：user/message 只接受活跃轮内的真实用户消息；注入/上下文压缩/rewind/plugin 等一律忽略
+      // （不改 phase、不改 goalGist、不刷新 feedback）；结束态（endedAt!=null 或 idle/aborted）永不因
+      // user/message 复活，只有 turn/start 能重新打开；无状态时不创建状态。
+      if (type === 'user/message') {
+        if (!st) return { stateChanged: false, state: null }
+        if (st.endedAt != null || st.phase === 'idle' || st.phase === 'aborted') return { stateChanged: false, state: null }
+        if (!isRealUserMessage(data)) return { stateChanged: false, state: null }
         const turn = finiteNumber(data.turn)
         if (turn != null) st.turn = turn
         const gist = userTextOf(data)
         if (gist) { st.goalGist = gist; st.goalTurn = turn != null ? turn : st.turn }
+        if (!inTool) {
+          st.lastFeedbackAt = t
+          st.lastProgressAt = t
+        }
         return resultOf(st, t)
       }
 
@@ -414,6 +510,7 @@ export function createProgressProjector(options) {
         if (step != null) st.step = step
         st.phase = 'thinking'
         st.tool = null
+        st.pendingTools = []
         st.endedAt = null
         st.reason = ''
         st.stepStartedAt = t
@@ -430,7 +527,10 @@ export function createProgressProjector(options) {
         if (step != null) st.step = step
         const name = toolNameOf(data)
         const category = categorizeTool(name)
+        const callId = callIdOf(data)
         st.phase = 'tool'
+        // M-2：按 callId 维护 pending 集合；当前 tool 取最新一次 call（对外仍只暴露 category/startedAt）。
+        st.pendingTools.push({ callId, category, startedAt: t })
         st.tool = { category, startedAt: t }
         st.endedAt = null
         st.reason = ''
@@ -445,32 +545,47 @@ export function createProgressProjector(options) {
         const step = finiteNumber(data.step)
         if (turn != null) st.turn = turn
         if (step != null) st.step = step
-        st.tool = null
-        st.phase = 'thinking'
+        const callId = callIdOf(data)
+        const pending = st.pendingTools
+        let idx = -1
+        if (callId) idx = pending.findIndex((x) => x.callId === callId)
+        // 无 callId 或历史 fixture 对不上时移除最早一项；仅当 pending 清空才离开 tool。
+        if (idx < 0 && pending.length > 0) idx = 0
+        if (idx >= 0) pending.splice(idx, 1)
+        if (pending.length === 0) {
+          st.tool = null
+          st.phase = 'thinking'
+        } else {
+          const latest = pending[pending.length - 1]
+          st.tool = { category: latest.category, startedAt: latest.startedAt }
+          st.phase = 'tool'
+        }
         st.lastFeedbackAt = t
         st.lastProgressAt = t
         return resultOf(st, t)
       }
 
-      if (type === 'user/message') {
-        st = activeState(sid, data, t)
-        const turn = finiteNumber(data.turn)
-        if (turn != null) st.turn = turn
-        if (st.phase === 'idle' || st.phase === 'aborted' || st.endedAt != null) {
-          st.phase = 'thinking'
-          st.startedAt = t
-          st.stepStartedAt = t
-          st.endedAt = null
-          st.reason = ''
-          st.tool = null
-        }
-        const gist = userTextOf(data)
-        if (gist) {
-          st.goalGist = gist
-          st.goalTurn = turn != null ? turn : st.turn
-        }
-        st.lastFeedbackAt = t
-        st.lastProgressAt = t
+      // H-2：PTC 内层派发只用于细化当前工具类别（只读 data.name 归一后归类，不保存 name/arguments/结果）；
+      // 不加入 pending、不改 startedAt、不刷新 feedback；tool 期外（含已结束/未知）一律忽略。
+      if (type === 'tool/ptc-dispatch-start') {
+        if (!inTool || !st.tool) return { stateChanged: false, state: null }
+        const name = toolNameOf(data)
+        if (!name) return { stateChanged: false, state: null }
+        const category = categorizeTool(name)
+        if (category !== st.tool.category) st.tool = { category, startedAt: st.tool.startedAt }
+        return resultOf(st, t)
+      }
+      if (type === 'tool/ptc-dispatch') {
+        // 内层调用结束不离开外层工具期；等外层 tool/result 才回 thinking。
+        return { stateChanged: false, state: null }
+      }
+      if (type === 'job/registered') {
+        // 只读 kind（bash/pwsh）作为 shell 信号，不读 label/命令原文；仅 tool 期且类别为 other/shell 时生效。
+        if (!inTool || !st.tool) return { stateChanged: false, state: null }
+        if (st.tool.category !== 'other' && st.tool.category !== 'shell') return { stateChanged: false, state: null }
+        const kind = typeof data.kind === 'string' ? data.kind : ''
+        if (!kind || categorizeTool(kind) !== 'shell') return { stateChanged: false, state: null }
+        if (st.tool.category !== 'shell') st.tool = { category: 'shell', startedAt: st.tool.startedAt }
         return resultOf(st, t)
       }
 
@@ -485,6 +600,7 @@ export function createProgressProjector(options) {
           if (isToolStreamSignal(meta.chunkType, meta.blockType)) {
             st.phase = 'tool'
             st.tool = { category: 'other', startedAt: t }
+            st.pendingTools = []
             st.endedAt = null
             st.reason = ''
             st.lastFeedbackAt = t
@@ -494,6 +610,7 @@ export function createProgressProjector(options) {
         }
         st.phase = 'streaming'
         st.tool = null
+        st.pendingTools = []
         st.endedAt = null
         st.reason = ''
         st.lastFeedbackAt = t
@@ -507,6 +624,7 @@ export function createProgressProjector(options) {
         if (turn != null) st.turn = turn
         st.phase = 'finalizing'
         st.tool = null
+        st.pendingTools = []
         st.lastFeedbackAt = t
         st.lastProgressAt = t
         return resultOf(st, t)
@@ -519,6 +637,7 @@ export function createProgressProjector(options) {
         const kind = reasonKindOf(data)
         st.reason = kind
         st.tool = null
+        st.pendingTools = []
         st.endedAt = t
         st.phase = (kind === 'aborted' || kind === 'interrupted') ? 'aborted' : 'idle'
         st.elapsedMs = elapsedOf(st, t)
@@ -549,6 +668,7 @@ export function createProgressProjector(options) {
       out.phase = st.phase
       if (st.tool) out.tool = { category: st.tool.category, startedAt: st.tool.startedAt }
       out.elapsedMs = elapsedOf(st, t)
+      if (st.phase === 'tool' && st.tool) out.toolElapsedMs = Math.max(0, t - st.tool.startedAt)
       out.lastProgressAt = st.lastFeedbackAt
       if (st.goalGist) out.goalGist = st.goalGist
       return out

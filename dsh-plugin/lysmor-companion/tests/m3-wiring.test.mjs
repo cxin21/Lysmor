@@ -219,7 +219,7 @@ function wait(ms) { return new Promise((r) => setTimeout(r, ms)) }
 
 test('config：M3 gate/talk/progress 默认值齐全（开关默认口径）', () => {
   const d = cfgMod.DEFAULTS
-  assert.deepEqual(d.gate, { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work' })
+  assert.deepEqual(d.gate, { enabled: true, modelEnabled: true, modelBudgetMs: 250, minConfidence: 0.6, defaultRoute: 'work', reorderWindowMs: 300 })
   assert.deepEqual(d.talk, { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 })
   assert.deepEqual(d.progress, { nudgeEnabled: false, nudgeAfterMs: 20000, nudgeEveryMs: 30000 })
 })

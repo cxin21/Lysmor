@@ -882,6 +882,141 @@ test('L-2 work/final 不依赖语音门禁：非语音会话轮末只要有 fina
   })
 })
 
+// ── 7b. M6-4 返工回归：B-1 超长写回/朗读解耦、M-1 失败轮清流式队列 ───────────
+
+voiceTest('M6-4 B-1 completed 20001 字：保留写回但不可朗读；work/final 照发；20000/8000 字仍可朗读', async () => {
+  const s = await setupSpeech({ sid: 's-m64-b1' })
+  try {
+    const textOver = '正'.repeat(20001)
+    s.events.push(userEvent(1, '写一份长报告'), assistantEvent(1, 'm-over', textOver))
+    await s.turnStopping(1)
+    assert.deepEqual(await s.queueTexts(), [], '超长 final 不入队朗读')
+    const finals = s.busEvents().filter((e) => e.type === 'work/final')
+    assert.equal(finals.length, 1, '超长 final 仍发完成观测 work/final')
+    assert.deepEqual(finals[0].payload, { turn: 1, chars: 20001 })
+    let recs = readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 1)
+    assert.equal(recs.length, 1, JSON.stringify(readOutbox(s.dir)))
+    assert.equal(recs[0].source, 'text')
+    assert.equal(recs[0].user, '写一份长报告')
+    assert.equal(recs[0].assistant, textOver, '超长 completed 正文必须完整写回（现有 32000 上限内）')
+
+    const textAt = '临'.repeat(20000)
+    s.events.push(userEvent(2, '再写一份'), assistantEvent(2, 'm-at', textAt))
+    await s.turnStopping(2)
+    const qAt = await s.queueTexts()
+    assert.ok(qAt.length > 0, '=阈值仍可朗读入队')
+    assert.ok(qAt.some((x) => x.turn === 2), '入队项属于本轮')
+    recs = readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 2)
+    assert.equal(recs.length, 1)
+    assert.equal(recs[0].assistant, textAt)
+
+    const text8k = '八千'.repeat(4000)
+    assert.equal(text8k.length, 8000)
+    s.events.push(userEvent(3, '写短报告'), assistantEvent(3, 'm-8k', text8k))
+    await s.turnStopping(3)
+    const q8k = await s.queueTexts()
+    assert.ok(q8k.length > 0, '8000 字正常长文仍入队朗读')
+    assert.ok(q8k.some((x) => x.turn === 3), '入队项属于本轮')
+    recs = readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 3)
+    assert.equal(recs.length, 1)
+    assert.equal(recs[0].assistant, text8k)
+  } finally { s.env.cleanup() }
+})
+
+voiceTest('M6-4 护栏：max-tokens 与 DSML 纯残片不朗读、不发 work/final、不写回', async () => {
+  const s = await setupSpeech({ sid: 's-m64-guards' })
+  try {
+    s.events.push(
+      userEvent(1, '被截断的一轮'),
+      assistantEvent(1, 'm-trunc', '说到一半就被截断了。'),
+      { type: 'turn/end', data: { turn: 1, reason: { kind: 'max-tokens' } } },
+    )
+    await s.turnStopping(1)
+    assert.deepEqual(await s.queueTexts(), [], 'max-tokens 不朗读')
+    assert.equal(s.busEvents().filter((e) => e.type === 'work/final').length, 0, 'final=null 不发 work/final')
+    assert.deepEqual(readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 1), [], 'max-tokens 不写回')
+
+    s.events.push(
+      userEvent(2, 'DSML 轮'),
+      assistantEvent(2, 'm-dsml', '</｜｜DSML｜｜ invoke> </｜｜DSML｜｜ calls>'),
+      { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+    )
+    await s.turnStopping(2)
+    assert.deepEqual(await s.queueTexts(), [], 'DSML 纯残片不朗读')
+    assert.equal(s.busEvents().filter((e) => e.type === 'work/final').length, 0, 'DSML 纯残片不发 work/final')
+    assert.deepEqual(readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 2), [], 'DSML 纯残片不写回')
+  } finally { s.env.cleanup() }
+})
+
+voiceTest('M6-4 M-1 流式已入队 + turn/end(max-tokens)：清未播队列/streamSpeech，已播仍写回', async () => {
+  const s = await setupSpeech({ sid: 's-m64-m1-max' })
+  try {
+    await s.start('a7', 7)
+    await s.chunk('a7', '这一句已经在流式阶段入队但还没播。然后')
+    await wait(60)
+    const queued = await s.queueTexts()
+    assert.equal(queued.length, 1, JSON.stringify(queued))
+    const sentenceId = queued[0].sentenceId
+    assert.ok(sentenceId, '入队项带 sentenceId')
+    const rp = await s.h.call('/__lysmor-companion/voice/played', {
+      method: 'POST',
+      body: { session: s.sid, lane: 'work', sentenceId, offsetChars: queued[0].text.length },
+    })
+    assert.equal(rp.status, 200, rp.body)
+    assert.ok(s.seam.spokenByTurn.has(s.sid), '已播账本已登记')
+    s.events.push(
+      userEvent(7, '长任务'),
+      assistantEvent(7, 'm-7', 'Emit. Stop. End. '.repeat(100)),
+    )
+    await s.emitEvent({ type: 'turn/end', data: { turn: 7, reason: { kind: 'max-tokens' } } })
+    assert.equal(s.seam.streamSpeech.has(s.sid), false, 'streamSpeech 在途态已清')
+    assert.deepEqual(await s.queueTexts(), [], '已入队未播句已 cut 清空')
+    const q = await s.queue()
+    assert.ok((q.items || []).some((x) => x && x.cut === true), '队列含 cut 标记')
+    assert.ok(s.busEvents().some((e) => e.type === 'speech/cut'), 'cut 事件已发布')
+    assert.ok(s.seam.spokenByTurn.has(s.sid), '已播账本保留（已播即算）')
+    await s.turnStopping(7)
+    assert.deepEqual(await s.queueTexts(), [], '轮末不再补入 max-tokens 文本')
+    assert.equal(s.busEvents().filter((e) => e.type === 'work/final').length, 0, 'max-tokens 不发 work/final')
+    const recs = readOutbox(s.dir).filter((r) => r.sid === s.sid && r.turn === 7)
+    assert.equal(recs.length, 1, JSON.stringify(readOutbox(s.dir)))
+    assert.equal(recs[0].user, '长任务')
+    assert.equal(recs[0].assistant, queued[0].text, '已播句子仍写回')
+  } finally { s.env.cleanup() }
+})
+
+voiceTest('M6-4 M-1 turn/end(error) 同样清流式队列；completed 轮不误 cut', async () => {
+  const sErr = await setupSpeech({ sid: 's-m64-m1-error' })
+  const sDone = await setupSpeech({ sid: 's-m64-m1-done' })
+  try {
+    await sErr.start('e5', 5)
+    await sErr.chunk('e5', '错误前的流式句子已经入队。然后')
+    await wait(60)
+    assert.equal((await sErr.queueTexts()).length, 1)
+    await sErr.emitEvent({ type: 'turn/end', data: { turn: 5, reason: { kind: 'error' } } })
+    assert.equal(sErr.seam.streamSpeech.has(sErr.sid), false, 'error 轮 streamSpeech 已清')
+    assert.deepEqual(await sErr.queueTexts(), [], 'error 轮未播队列已清空')
+    assert.ok(((await sErr.queue()).items || []).some((x) => x && x.cut === true), 'error 轮队列含 cut')
+    assert.ok(sErr.busEvents().some((e) => e.type === 'speech/cut'), 'error 轮发布 cut 事件')
+
+    await sDone.start('c6', 6)
+    await sDone.chunk('c6', '正常轮次的流式句子先入队。然后')
+    await wait(60)
+    assert.equal((await sDone.queueTexts()).length, 1)
+    await sDone.end('c6')
+    const beforeTurnEnd = (await sDone.queueTexts()).length
+    assert.ok(beforeTurnEnd >= 1, 'frame end 后队列有文本')
+    await sDone.emitEvent({ type: 'turn/end', data: { turn: 6, reason: { kind: 'completed' } } })
+    const kept = await sDone.queueTexts()
+    assert.equal(kept.length, beforeTurnEnd, 'completed 轮已入队句子不被误清')
+    assert.ok(!((await sDone.queue()).items || []).some((x) => x && x.cut === true), 'completed 轮不插 cut')
+  } finally {
+    // LIFO：sDone 后加载，先 cleanup 才能把 sErr 留下的旧 fetch 恢复成真实 fetch（否则会回写成 stub）
+    sDone.env.cleanup()
+    sErr.env.cleanup()
+  }
+})
+
 // ── 8. M2-6 H-1 回滚开关：voice.streamSpeak / playback.concurrency ───────────
 
 voiceTest('M2-6 回滚配置默认：playback.concurrency=2、voice.streamSpeak=true；merge/loadConfig/saveConfig 保留', () => {

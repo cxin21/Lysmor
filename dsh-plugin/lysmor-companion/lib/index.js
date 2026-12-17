@@ -2115,6 +2115,29 @@ export function apply(ctx) {
     if (streamSpeech.get(sid) === cur) streamSpeech.delete(sid)
     return cur
   }
+  /** M6-4 M-1：失败/中止轮（max-tokens/error/aborted/interrupted）清掉在途流与未播队列；
+   *  spokenByTurn（已播账本）保留不动，保证「已播即算」仍可写回。只有确实有在途/已入队
+   *  句子时才插 cut，避免空 cut 项干扰轮询游标。 */
+  function abortSpeechForFailedTurn(sid, turn) {
+    const cur = cancelSpeechStream(sid)
+    const tk = speechTurnKey(turn)
+    const qm = queuedBySession.get(sid)
+    if (qm) {
+      for (const [qid, info] of [...qm]) {
+        if (!info || speechTurnKey(info.turn) === tk) qm.delete(qid)
+      }
+      if (!qm.size) queuedBySession.delete(sid)
+    }
+    const done = spokeTurns.get(sid)
+    if (done && (done.turn == null || turn == null || sameSpeechTurn(done.turn, turn))) spokeTurns.delete(sid)
+    const list = speakQueue.get(sid) || []
+    const hadQueued = list.some((x) => x && !x.cut && x.text)
+    const hadCur = !!(cur && (cur.spoke || (Array.isArray(cur.queued) && cur.queued.length > 0)))
+    if (hadQueued || hadCur) {
+      cutSpeech(sid)
+      try { eventBus.publish({ session: sid, lane: 'work', type: 'speech/cut', payload: { lane: 'work', offsetChars: 0 } }) } catch { /* 事件发布失败不影响打断 */ }
+    }
+  }
   function markWorkTurn(sid, cur) {
     cur.work = true
     cur.pending.length = 0
@@ -2315,7 +2338,11 @@ export function apply(ctx) {
             } else if (event.type === 'turn/end') {
               workStates.delete(evSid)
               idleSessions.add(evSid)
-              const kind = data.reason && typeof data.reason.kind === 'string' ? data.reason.kind : ''
+              const rawReason = data.reason
+              const kind = typeof rawReason === 'string' ? rawReason : (rawReason && typeof rawReason.kind === 'string' ? rawReason.kind : '')
+              if (kind === 'max-tokens' || kind === 'error' || kind === 'aborted' || kind === 'interrupted') {
+                try { abortSpeechForFailedTurn(evSid, Number.isFinite(turn) ? turn : null) } catch (e) { safeLog('warn', '[lysmor] 轮末清理朗读失败：' + String((e && e.message) || e).slice(0, 160)) }
+              }
               if (kind === 'aborted' || kind === 'interrupted') {
                 try { handleAbortedTurn(evSid, Number.isFinite(turn) ? turn : null, session) } catch (e) { safeLog('warn', '[lysmor] 中止轮处理失败：' + String((e && e.message) || e).slice(0, 160)) }
               }
@@ -2460,6 +2487,8 @@ export function apply(ctx) {
           const out = { chars: finalText.length }
           if (finalTurn != null && Number.isFinite(Number(finalTurn))) out.turn = Number(finalTurn)
           try { eventBus.publish({ session: sid, lane: 'work', type: 'work/final', payload: out }) } catch { /* 事件失败不影响朗读 */ }
+          // M6-4 B-1：超长 completed final 仍算完成（work/final 照发长度观测），但不可朗读、不入队。
+          if (vis.final.speakable === false) return
         } else {
           if (!v) return
           // 分类器异常兜底：沿用旧「最后一条 assistant」提取，仍只入队剩余句。
@@ -4673,6 +4702,11 @@ export function apply(ctx) {
             text,
             utteranceId: body && typeof body.utteranceId === 'string' ? body.utteranceId : undefined,
             turnBefore: body && typeof body.turnBefore === 'number' && Number.isFinite(body.turnBefore) ? body.turnBefore : undefined,
+            // M6-1 X3/H-1：t0/seq 仅有限数字透传，字符串一律忽略（与 turnBefore 同口径）；
+            // epoch 仅非空字符串（trim 后）透传，非法值由 say 层回退 t0/同步旧路径。
+            t0: body && typeof body.t0 === 'number' && Number.isFinite(body.t0) ? body.t0 : undefined,
+            seq: body && typeof body.seq === 'number' && Number.isFinite(body.seq) ? body.seq : undefined,
+            epoch: body && typeof body.epoch === 'string' && body.epoch.trim() ? body.epoch.trim() : undefined,
           })
           if (!out || out.ok === false) {
             const err = (out && out.error) || '插话失败'
@@ -5263,7 +5297,21 @@ export function apply(ctx) {
     measure: metricsMeasure,
     classifier: routeClassifier,
     modelEnabled: () => { try { return (loadConfig().gate || {}).modelEnabled !== false } catch { return true } },
+    // M6-1 X3：每会话重排窗口，config gate.reorderWindowMs 可覆盖（默认 300ms；非法值回落默认）。
+    reorderWindowMs: () => {
+      try {
+        const g = (loadConfig() || {}).gate || {}
+        return g.reorderWindowMs
+      } catch { return undefined }
+    },
   })
+  // M6-1 L-3：插件卸载/热重载路径清理 sayService 的 pending 定时器并让未决回执收口 E_DISPOSED。
+  const ownSayService = sayService
+  try {
+    ctx.effect(() => () => {
+      try { if (ownSayService && typeof ownSayService.dispose === 'function') ownSayService.dispose() } catch { /* ignore */ }
+    }, 'lysmor-companion: say service')
+  } catch { /* 老宿主无 effect：默认定时器已 unref，随进程退出 */ }
   // storeOverride 仅供测试注入（默认走真实 store 文件，行为不变）。
   const deliverToSessions = (item, storeOverride) => {
     const text = String((item && item.text) || '').trim()

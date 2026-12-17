@@ -197,7 +197,8 @@ test('elapsedMs/silentMs 精确（注入 now）：活跃=now-startedAt；工具�
   snap = p.snapshot('s')
   assert.equal(snap.silentMs, 0)
   assert.equal(snap.category, 'shell')
-  assert.equal(snap.label, '跑命令… · 第 1 步 · 5s')
+  // M-4：tool 期 label 秒数 = 当前工具已运行时长（tool/call 在 6000 发起，此刻 6000 → 0s）
+  assert.equal(snap.label, '跑命令… · 第 1 步 · 0s')
 
   c.set(9000)
   assert.equal(p.frame('s').elapsedMs, 8000)
@@ -281,15 +282,20 @@ test('statePayload 只在 phase/turn/step/category 变化时非空；onEvent.sta
   assert.equal(p.statePayload('s'), null)
 
   c.set(2000)
-  r = p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'grep' } })
+  r = p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'grep', callId: 'c1' } })
   assert.equal(r.stateChanged, true)
   assert.deepEqual(p.statePayload('s'), { phase: 'tool', turn: 1, step: 1, category: 'fs-read', elapsedMs: 2000 })
   assert.equal(p.statePayload('s'), null)
-  assert.equal(p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'grep' } }).stateChanged, false, '同类工具重入无可见状态变化')
+  // M-2：第二个并行 call（c2）加入 pending；同类工具重入无可见状态变化
+  assert.equal(p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'grep', callId: 'c2' } }).stateChanged, false, '同类工具重入无可见状态变化')
   assert.equal(p.statePayload('s'), null)
 
   c.set(3000)
-  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 1 } })
+  // M-2：c1 result 后 c2 未完成仍保持 tool；c2 result 后才回 thinking
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 1, callId: 'c1' } })
+  assert.equal(p.frame('s').phase, 'tool')
+  assert.equal(p.statePayload('s'), null)
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 1, callId: 'c2' } })
   assert.deepEqual(p.statePayload('s'), { phase: 'thinking', turn: 1, step: 1, elapsedMs: 3000 })
   assert.equal(p.statePayload('s'), null)
   c.set(4000)
@@ -338,6 +344,7 @@ test('goalGist：user 消息前 80 字只进 digest/frame；digest 字段/≤200
   assert.ok(totalChars <= 200, 'digest 总计 ≤200 字：' + totalChars)
   // 用户消息里的 system-reminder 不进 goalGist；plugin 注入的用户消息忽略
   p.reset('s')
+  p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
   p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', content: [{ type: 'text', text: '<system-reminder>secret sys</system-reminder>真正的任务' }] } })
   assert.equal(p.frame('s').goalGist, '真正的任务')
   p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', source: { kind: 'plugin:dsh-lysmor-companion' }, content: [{ type: 'text', text: '插件注入不应覆盖' }] } })
@@ -531,7 +538,8 @@ test('B-1：tool 运行期 assistant/stream 任意帧不得覆盖 phase/tool；t
     const snap = p.snapshot('s')
     assert.equal(snap.phase, 'tool')
     assert.equal(snap.category, 'fs-read')
-    assert.equal(snap.label, '看文件… · 第 2 步 · 2s')
+    // M-4：tool 在 2000 发起、此刻 3000 → 工具已运行 1s（不再是 turn elapsed 2s）
+    assert.equal(snap.label, '看文件… · 第 2 步 · 1s')
     assert.equal(snap.silentMs, 1000, '工具期 assistant 帧不得刷新静默计时/反馈时刻')
   }
   // tool 期 step/start：只更新 step，phase 仍 tool（不离开工具）
@@ -1199,4 +1207,428 @@ test('接线 M-3：sayService 的 digest 由 progressProjector.digest 提供（g
     assert.equal(rGoal.json.route.why, '实体+digest')
     assert.equal(calls.filter((c) => c.method === 'steer').length, 2)
   } finally { env.cleanup() }
+})
+
+// ── 3. M6-3 真实日志回放回归（B-1 / H-2 / H-3 / M-1 / M-2 / M-4）─────────────
+
+test('M-1：真实工具名映射补齐（shell/fs-read/fs-write/web/subagent/other），收窄 sh 后缀误判', () => {
+  const cases = [
+    ['ops_bash', 'shell'], ['pwsh', 'shell'], ['run_code', 'shell'], ['bash', 'shell'], ['run_command', 'shell'], ['powershell', 'shell'],
+    ['read', 'fs-read'], ['glob', 'fs-read'], ['grep', 'fs-read'], ['ops_glob', 'fs-read'], ['ops_grep', 'fs-read'],
+    ['ops_inspect_local_file', 'fs-read'], ['ops_read_files', 'fs-read'], ['ops_stat', 'fs-read'], ['read_image', 'fs-read'], ['design_git_read', 'fs-read'],
+    ['write', 'fs-write'], ['edit', 'fs-write'], ['apply_patch', 'fs-write'], ['ops_remove', 'fs-write'],
+    ['web_fetch', 'web'], ['web_search', 'web'], ['read_url', 'web'],
+    ['list_agents', 'subagent'], ['wait_agent', 'subagent'], ['agent_teams_status', 'subagent'], ['subagent', 'subagent'],
+    ['todo_write', 'other'], ['create_goal', 'other'], ['update_goal', 'other'], ['job_list', 'other'], ['job_output', 'other'],
+    ['run_design_skill', 'other'], ['unlag_refresh', 'other'], ['lysmor_push', 'other'], ['lysmor_memory', 'other'],
+    ['compress', 'other'], ['decompress', 'other'], ['send_message', 'other'], ['plugin_manager', 'other'], ['progress_update', 'other'],
+    ['get_goal', 'other'], ['ask_user_question', 'other'], ['research', 'search'], ['advanced_search', 'search'], ['schedule_list', 'schedule'],
+    ['mcp__srv-e3b0c44298fc1c14__get_chrome_connect_cli', 'web'],
+  ]
+  for (const [name, want] of cases) assert.equal(categorizeTool(name), want, name + ' → ' + want)
+  // 后缀 sh 不再泛命中
+  assert.notEqual(categorizeTool('unlag_refresh'), 'shell')
+  assert.notEqual(categorizeTool('lysmor_push'), 'shell')
+})
+
+test('B-1：turn/end 后注入 user/message 不复活（idle/aborted），elapsed 冻结、不刷 feedback、tick null、TTL 可淘汰；仅 turn/start 重开', () => {
+  let t = 0
+  const p = createProgressProjector({ now: () => t, idleTtlMs: 300000 })
+  p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
+  t = 500
+  p.onEvent('s', { type: 'step/start', data: { turn: 1, step: 1 } })
+  t = 1000
+  p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'read', callId: 'c1' } })
+  t = 1500
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 1, callId: 'c1' } })
+  t = 2000
+  p.onEvent('s', { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  assert.equal(p.frame('s').phase, 'idle')
+  assert.equal(p.frame('s').elapsedMs, 2000)
+  assert.equal(p.snapshot('s').silentMs, 0)
+  assert.equal(p.digest('s').task, '')
+  assert.deepEqual(p.statePayload('s'), { phase: 'idle', turn: 1, step: 1, elapsedMs: 2000 }, '消费 turn/end 的 work/state')
+  // 结束态只有 turn/start 能重新打开：其它事件（含迟到 tool/result、assistant/message）不复活
+  for (const ev of [
+    { type: 'step/start', data: { turn: 1, step: 2 } },
+    { type: 'assistant/message', data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: 'X' }] } } },
+    { type: 'tool/call', data: { turn: 1, name: 'bash', callId: 'late' } },
+    { type: 'tool/result', data: { turn: 1, callId: 'late' } },
+    { type: 'turn/finalizing', data: { turn: 1 } },
+  ]) {
+    const rr = p.onEvent('s', ev)
+    assert.equal(rr.stateChanged, false, 'ended ignores ' + ev.type)
+    assert.equal(p.frame('s').phase, 'idle', ev.type)
+    assert.equal(p.frame('s').elapsedMs, 2000, ev.type)
+    assert.equal(p.snapshot('s').silentMs, 0, 'ended ignores 不刷新 feedback ' + ev.type)
+    assert.equal(p.statePayload('s'), null, ev.type)
+  }
+  const kinds = [
+    'dsh-context-compression', 'dsh-rewind', 'time-context', 'runtime-context', 'agent-instructions',
+    'skill-catalog', 'agent-message', 'subagent-settled', 'agent-teams', 'ptc-mode', 'compact-checkpoint',
+    'plugin:dsh-lysmor-companion/volatile',
+  ]
+  let now = 2000
+  for (const kind of kinds) {
+    now += 10
+    t = now
+    let r = p.onEvent('s', { type: 'user/message', data: { role: 'user', source: { kind }, content: [{ type: 'text', text: 'INJECTED-' + kind }] } })
+    assert.equal(r.stateChanged, false, kind)
+    r = p.onEvent('s', { type: 'user/message', data: { message: { role: 'user', source: { kind }, content: [{ type: 'text', text: 'INJECTED-NESTED-' + kind }] } } })
+    assert.equal(r.stateChanged, false, 'nested ' + kind)
+    const f = p.frame('s')
+    assert.equal(f.phase, 'idle', kind)
+    assert.equal(f.elapsedMs, 2000, 'elapsed 冻结 ' + kind)
+    const snap = p.snapshot('s')
+    assert.equal(snap.label, '空闲', kind)
+    assert.equal(snap.silentMs, now - 2000, '不刷新 feedback（lastFeedbackAt 仍为 turn/end 的 2000） ' + kind)
+    assert.equal(p.digest('s').task, '', '不写 goalGist ' + kind)
+    assert.equal(p.tick('s'), null, 'tick null ' + kind)
+    assert.equal(p.statePayload('s'), null)
+  }
+  // 结束后的真实用户消息同样不复活、不写 gist、不刷 feedback
+  t = 5000
+  const rLate = p.onEvent('s', { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'LATE-USER' }] } })
+  assert.equal(rLate.stateChanged, false)
+  assert.equal(p.frame('s').phase, 'idle')
+  assert.equal(p.frame('s').elapsedMs, 2000)
+  assert.equal(p.snapshot('s').silentMs, 3000)
+  assert.equal(p.digest('s').task, '')
+  assert.equal(p.tick('s'), null)
+  // 仅 turn/start 能重新打开
+  t = 6000
+  p.onEvent('s', { type: 'turn/start', data: { turn: 2 } })
+  assert.equal(p.frame('s').phase, 'thinking')
+  assert.equal(p.frame('s').turn, 2)
+  assert.equal(p.frame('s').elapsedMs, 0)
+  t = 7000
+  const reopened = p.tick('s')
+  assert.ok(reopened)
+  assert.equal(reopened.payload.elapsedMs, 1000)
+  // TTL：endedAt 保留 → 到期可淘汰
+  let tt = 0
+  const pt = createProgressProjector({ now: () => tt, idleTtlMs: 1000 })
+  pt.onEvent('ttl', { type: 'turn/start', data: { turn: 1 } })
+  tt = 100
+  pt.onEvent('ttl', { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  tt = 200
+  pt.onEvent('ttl', { type: 'user/message', data: { role: 'user', source: { kind: 'dsh-context-compression' }, content: [{ type: 'text', text: 'INJECTED' }] } })
+  tt = 1100
+  assert.ok(pt.sessions().includes('ttl'), '恰好 TTL 仍保留')
+  assert.equal(pt.tick('ttl'), null)
+  tt = 1101
+  assert.equal(pt.sessions().includes('ttl'), false, 'TTL 到期可淘汰')
+  assert.equal(pt.frame('ttl').phase, 'idle')
+  // aborted 结束态同样不被注入复活
+  let ta = 0
+  const pa = createProgressProjector({ now: () => ta, idleTtlMs: 300000 })
+  pa.onEvent('a', { type: 'turn/start', data: { turn: 1 } })
+  ta = 100
+  pa.onEvent('a', { type: 'turn/end', data: { turn: 1, reason: { kind: 'aborted' } } })
+  ta = 200
+  assert.equal(pa.onEvent('a', { type: 'user/message', data: { role: 'user', source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: 'X' }] } }).stateChanged, false)
+  assert.equal(pa.frame('a').phase, 'aborted')
+  assert.equal(pa.frame('a').elapsedMs, 100)
+  assert.equal(pa.tick('a', 2000), null)
+  // 无状态 user/message 不创建状态
+  const p3 = createProgressProjector({ now: () => 0 })
+  assert.equal(p3.onEvent('fresh', { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: 'HELLO' }] } }).stateChanged, false)
+  assert.deepEqual(p3.sessions(), [])
+})
+
+test('H-3：user/message 只接受真实用户（role=user 且 source.kind=user 或缺失）；注入 kind 不覆盖 goalGist/不刷 feedback', () => {
+  const c = makeClock(1000)
+  const { p } = c
+  p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
+  let r = p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '顶层真实用户目标' }] } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.frame('s').goalGist, '顶层真实用户目标')
+  assert.equal(p.digest('s').task, '顶层真实用户目标')
+  // 嵌套 msg.source.kind='user'
+  c.set(2000)
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, message: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '嵌套真实用户目标' }] } } })
+  assert.equal(p.frame('s').goalGist, '嵌套真实用户目标')
+  assert.equal(p.digest('s').task, '嵌套真实用户目标')
+  assert.equal(p.snapshot('s').silentMs, 0, '真实用户刷新 feedback')
+  // 各类注入：不覆盖 goalGist、不刷新 feedback
+  const injected = [
+    'time-context', 'runtime-context', 'agent-instructions', 'skill-catalog', 'agent-message', 'subagent-settled',
+    'agent-teams', 'ptc-mode', 'dsh-context-compression', 'dsh-rewind', 'compact-checkpoint',
+    'plugin:dsh-lysmor-companion/volatile', 'yugoo-design', 'tool-jobs', 'goal', 'model-selection',
+  ]
+  c.set(3000)
+  for (const kind of injected) {
+    r = p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', source: { kind }, content: [{ type: 'text', text: 'INJ-TOP-' + kind }] } })
+    assert.equal(r.stateChanged, false)
+    r = p.onEvent('s', { type: 'user/message', data: { turn: 1, message: { role: 'user', source: { kind }, content: [{ type: 'text', text: 'INJ-MSG-' + kind }] } } })
+    assert.equal(r.stateChanged, false)
+    assert.equal(p.frame('s').goalGist, '嵌套真实用户目标', kind)
+    assert.equal(p.digest('s').task, '嵌套真实用户目标', kind)
+    assert.equal(JSON.stringify(p.digest('s')).includes('INJ-'), false)
+  }
+  assert.equal(p.snapshot('s').silentMs, 1000, '注入不刷新 feedback（now=3000，lastFeedbackAt=2000）')
+  // kind='agent-message' 即使 role=user 也被拒
+  c.set(4000)
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', source: { kind: 'agent-message' }, content: [{ type: 'text', text: 'LEAD-MSG' }] } })
+  assert.equal(p.frame('s').goalGist, '嵌套真实用户目标')
+  // 无 source 的旧 fixture 仍接受（顶层 / 嵌套）
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', content: [{ type: 'text', text: '旧 fixture 无 source' }] } })
+  assert.equal(p.frame('s').goalGist, '旧 fixture 无 source')
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, message: { role: 'user', content: [{ type: 'text', text: '嵌套旧 fixture' }] } } })
+  assert.equal(p.frame('s').goalGist, '嵌套旧 fixture')
+  // 缺 role 的消息拒绝
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, content: [{ type: 'text', text: 'NO-ROLE' }] } })
+  assert.equal(p.frame('s').goalGist, '嵌套旧 fixture')
+  // 活跃轮内真实 user 消息只更新 goalGist/feedback，不改变 phase
+  p.onEvent('s', { type: 'assistant/message', data: { turn: 1 } })
+  assert.equal(p.frame('s').phase, 'streaming')
+  p.onEvent('s', { type: 'user/message', data: { turn: 1, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'steer 目标' }] } })
+  assert.equal(p.frame('s').phase, 'streaming')
+  assert.equal(p.frame('s').goalGist, 'steer 目标')
+  // 无状态 user/message 不创建状态
+  const p2 = createProgressProjector({ now: () => 0 })
+  p2.onEvent('x', { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'X' }] } })
+  assert.deepEqual(p2.sessions(), [])
+})
+
+test('H-2：PTC 内层派发细化当前工具类别（不离开 tool、不改 startedAt、不存 name/arguments）；job/registered 仅读 kind；外层 tool/result 才回 thinking', () => {
+  const c = makeClock(1000)
+  const { p } = c
+  const SECRET_ARGS = 'SECRET-PTC-ARGS'
+  const SECRET_RESULT = 'SECRET-PTC-RESULT'
+  const SECRET_CMD = 'SECRET-COMMAND-TEXT'
+  p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
+  c.set(1500)
+  p.onEvent('s', { type: 'step/start', data: { turn: 1, step: 46 } })
+  c.set(2000)
+  p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 46, name: 'run_code', callId: 'call_root' } })
+  assert.equal(p.frame('s').phase, 'tool')
+  assert.equal(p.frame('s').tool.category, 'shell')
+  assert.equal(p.snapshot('s').label, '跑命令… · 第 46 步 · 0s')
+  // 内层 read → fs-read（state changed、仍在 tool）
+  c.set(5000)
+  let r = p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { rootCallId: 'call_root', parentCallId: 'call_root', subCallId: 'call_root:ptc:1', name: 'read', arguments: { file_path: '/secret/' + SECRET_ARGS } } })
+  assert.equal(r.stateChanged, true)
+  assert.deepEqual(r.state, { phase: 'tool', turn: 1, step: 46, category: 'fs-read', elapsedMs: 4000 })
+  assert.deepEqual(p.statePayload('s'), { phase: 'tool', turn: 1, step: 46, category: 'fs-read', elapsedMs: 4000 })
+  let f = p.frame('s')
+  assert.equal(f.phase, 'tool')
+  assert.equal(f.tool.category, 'fs-read')
+  assert.equal(f.tool.startedAt, 2000, 'PTC 不改 startedAt（仍从外层 tool/call 计时）')
+  assert.deepEqual(Object.keys(f.tool).sort(), ['category', 'startedAt'])
+  assert.equal(p.snapshot('s').category, 'fs-read')
+  assert.equal(p.snapshot('s').label, '看文件… · 第 46 步 · 3s')
+  // 内层 dispatch 结束：不离开 tool、不改变 category、不刷新 feedback
+  c.set(8000)
+  r = p.onEvent('s', { type: 'tool/ptc-dispatch', data: { rootCallId: 'call_root', parentCallId: 'call_root', subCallId: 'call_root:ptc:1', name: 'read', arguments: { file_path: '/secret' }, isError: false, content: [{ type: 'text', text: SECRET_RESULT }] } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.frame('s').phase, 'tool')
+  assert.equal(p.frame('s').tool.category, 'fs-read')
+  assert.equal(p.snapshot('s').silentMs, 6000, 'PTC 事件不刷新 feedback')
+  // 内层 pwsh → shell
+  c.set(9000)
+  r = p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { rootCallId: 'call_root', subCallId: 'call_root:ptc:2', name: 'pwsh', arguments: { command: 'echo ' + SECRET_ARGS } } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(r.state.category, 'shell')
+  assert.equal(p.snapshot('s').label, '跑命令… · 第 46 步 · 7s')
+  // 内层 read 再回来 → fs-read
+  c.set(10000)
+  r = p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { rootCallId: 'call_root', subCallId: 'call_root:ptc:3', name: 'read', arguments: {} } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(p.snapshot('s').category, 'fs-read')
+  // job/registered：只读 kind，不读 label；类别 fs-read 时保持
+  r = p.onEvent('s', { type: 'job/registered', data: { jobId: 'j1', kind: 'pwsh', label: 'echo ' + SECRET_CMD, toolCall: { callId: 'call_root:ptc:3', rootCallId: 'call_root' } } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.snapshot('s').category, 'fs-read')
+  // 外层 tool/result（callId 在 data.message.toolCallId）才回 thinking
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 46, message: { role: 'tool', toolCallId: 'call_root', source: { kind: 'tool', callId: 'call_root' } } } })
+  assert.equal(p.frame('s').phase, 'thinking')
+  assert.equal(p.frame('s').tool, undefined)
+  // job/registered 在类别 other 时作 shell 信号
+  c.set(11000)
+  p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 47, name: 'run_code', callId: 'call_root2' } })
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 47, callId: 'call_root2' } })
+  c.set(12000)
+  p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 48, name: 'unknown_thing', callId: 'call_u' } })
+  assert.equal(p.snapshot('s').category, 'other')
+  r = p.onEvent('s', { type: 'job/registered', data: { jobId: 'j2', kind: 'bash', label: SECRET_CMD, toolCall: { callId: 'call_u' } } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(p.snapshot('s').category, 'shell')
+  assert.equal(p.snapshot('s').label.includes(SECRET_CMD), false)
+  c.set(13000)
+  p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 48, callId: 'call_u' } })
+  assert.equal(p.frame('s').phase, 'thinking')
+  // tool 期外 PTC / job 事件忽略（thinking 时、turn/end 后）
+  r = p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { rootCallId: 'x', name: 'read', arguments: {} } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.frame('s').phase, 'thinking')
+  assert.equal(p.frame('s').tool, undefined)
+  p.onEvent('s', { type: 'tool/ptc-dispatch', data: { name: 'read' } })
+  assert.equal(p.frame('s').phase, 'thinking')
+  c.set(14000)
+  p.onEvent('s', { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  r = p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { name: 'read', arguments: {} } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.frame('s').phase, 'idle')
+  r = p.onEvent('s', { type: 'job/registered', data: { kind: 'bash', label: SECRET_CMD } })
+  assert.equal(r.stateChanged, false)
+  assert.equal(p.frame('s').phase, 'idle')
+  // 泄漏：内层 name/arguments/结果/命令 label 不出现在任何投影输出
+  const p2 = makeClock(0)
+  p2.p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
+  p2.p.onEvent('s', { type: 'step/start', data: { turn: 1, step: 1 } })
+  p2.p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 1, name: 'run_code', callId: 'r1' } })
+  const outs = []
+  const snap = () => outs.push({ f: p2.p.frame('s'), sn: p2.p.snapshot('s'), d: p2.p.digest('s'), st: p2.p.statePayload('s'), t: p2.p.tick('s', 2000) })
+  snap()
+  p2.p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { rootCallId: 'r1', subCallId: 'r1:ptc:1', name: 'read', arguments: { file_path: '/secret/PTC-ARG-TOKEN' } } })
+  snap()
+  p2.p.onEvent('s', { type: 'tool/ptc-dispatch', data: { rootCallId: 'r1', subCallId: 'r1:ptc:1', name: 'read', arguments: { file_path: '/secret/PTC-ARG-TOKEN' }, content: [{ type: 'text', text: 'PTC-RESULT-TOKEN' }] } })
+  snap()
+  p2.p.onEvent('s', { type: 'job/registered', data: { kind: 'pwsh', label: 'PTC-COMMAND-TOKEN' } })
+  snap()
+  const blob = JSON.stringify(outs)
+  for (const bad of ['PTC-ARG-TOKEN', 'PTC-RESULT-TOKEN', 'PTC-COMMAND-TOKEN', 'ptc-dispatch', 'call_root', 'subCallId', 'arguments', '"name"']) {
+    assert.equal(blob.includes(bad), false, '投影输出不得含 ' + bad)
+  }
+  // 无外层 tool 的纯 PTC / job 事件不创建/改变状态
+  const p3 = createProgressProjector({ now: () => 0 })
+  p3.onEvent('q', { type: 'tool/ptc-dispatch-start', data: { name: 'read', arguments: {} } })
+  p3.onEvent('q', { type: 'tool/ptc-dispatch', data: { name: 'read', content: 'x' } })
+  p3.onEvent('q', { type: 'job/registered', data: { kind: 'bash', label: 'x' } })
+  assert.deepEqual(p3.sessions(), [])
+  // 事件缺失保持原行为：只有 run_code 时仍为 shell
+  const p4 = makeClock(0)
+  p4.p.onEvent('r', { type: 'turn/start', data: { turn: 1 } })
+  p4.p.onEvent('r', { type: 'tool/call', data: { turn: 1, name: 'run_code', callId: 'c1' } })
+  assert.equal(p4.p.snapshot('r').category, 'shell')
+  assert.equal(p4.p.snapshot('r').label.startsWith('跑命令…'), true)
+  // session header 与未知事件忽略
+  const p5 = makeClock(0)
+  assert.equal(p5.p.onEvent('h', { type: 'session', version: 4, id: 'h', createdAt: 0 }).stateChanged, false)
+  assert.deepEqual(p5.p.sessions(), [])
+})
+
+test('M-2：并行/连续 tool/call 按 callId 维护 pending；逐个 result 才离开 tool；反序也能正确；无 callId 移除最早', () => {
+  const c = makeClock(0)
+  const { p } = c
+  p.onEvent('s', { type: 'turn/start', data: { turn: 1 } })
+  p.onEvent('s', { type: 'step/start', data: { turn: 1, step: 2 } })
+  c.set(1000)
+  let r = p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 2, name: 'read', callId: 'c1' } })
+  assert.equal(r.stateChanged, true)
+  assert.deepEqual(p.statePayload('s'), { phase: 'tool', turn: 1, step: 2, category: 'fs-read', elapsedMs: 1000 })
+  c.set(2000)
+  r = p.onEvent('s', { type: 'tool/call', data: { turn: 1, step: 2, name: 'bash', callId: 'c2' } })
+  assert.equal(r.stateChanged, true)
+  assert.deepEqual(r.state, { phase: 'tool', turn: 1, step: 2, category: 'shell', elapsedMs: 2000 })
+  assert.deepEqual(p.statePayload('s'), { phase: 'tool', turn: 1, step: 2, category: 'shell', elapsedMs: 2000 })
+  let f = p.frame('s')
+  assert.deepEqual(f.tool, { category: 'shell', startedAt: 2000 }, '当前 tool 取最新 call')
+  assert.deepEqual(Object.keys(f.tool).sort(), ['category', 'startedAt'])
+  // c1 result：c2 未完成 → 仍 tool，类别仍是 c2 shell
+  c.set(3000)
+  r = p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 2, message: { role: 'tool', toolCallId: 'c1', source: { kind: 'tool', callId: 'c1' } } } })
+  assert.equal(r.stateChanged, false, '移除 c1 后仍是 tool|1|2|shell，无可见变化')
+  assert.equal(p.frame('s').phase, 'tool')
+  assert.deepEqual(p.frame('s').tool, { category: 'shell', startedAt: 2000 })
+  assert.equal(p.snapshot('s').category, 'shell')
+  // c2 result（data.callId 兼容）→ pending 清空回 thinking
+  c.set(4000)
+  r = p.onEvent('s', { type: 'tool/result', data: { turn: 1, step: 2, callId: 'c2' } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(p.frame('s').phase, 'thinking')
+  assert.equal(p.frame('s').tool, undefined)
+  assert.deepEqual(p.statePayload('s'), { phase: 'thinking', turn: 1, step: 2, elapsedMs: 4000 })
+  // 反序：c1 fs-read @1000、c2 shell @2000；c2 先 result → 回到 c1 fs-read（startedAt 1000）；c1 result 才 thinking
+  const c2 = makeClock(0)
+  const q = c2.p
+  q.onEvent('t', { type: 'turn/start', data: { turn: 1 } })
+  q.onEvent('t', { type: 'step/start', data: { turn: 1, step: 1 } })
+  c2.set(1000)
+  q.onEvent('t', { type: 'tool/call', data: { turn: 1, step: 1, name: 'read', callId: 'c1' } })
+  q.statePayload('t')
+  c2.set(2000)
+  q.onEvent('t', { type: 'tool/call', data: { turn: 1, step: 1, name: 'shell', callId: 'c2' } })
+  q.statePayload('t')
+  c2.set(3000)
+  r = q.onEvent('t', { type: 'tool/result', data: { turn: 1, step: 1, callId: 'c2' } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(q.frame('t').phase, 'tool')
+  assert.deepEqual(q.frame('t').tool, { category: 'fs-read', startedAt: 1000 }, 'c2 完成后当前 tool 回到 c1')
+  assert.equal(q.snapshot('t').category, 'fs-read')
+  assert.equal(q.snapshot('t').label, '看文件… · 第 1 步 · 2s')
+  assert.deepEqual(q.statePayload('t'), { phase: 'tool', turn: 1, step: 1, category: 'fs-read', elapsedMs: 3000 })
+  c2.set(4000)
+  r = q.onEvent('t', { type: 'tool/result', data: { turn: 1, step: 1, callId: 'c1' } })
+  assert.equal(r.stateChanged, true)
+  assert.equal(q.frame('t').phase, 'thinking')
+  assert.equal(q.frame('t').tool, undefined)
+  // 单 call 原行为不变
+  const c3 = makeClock(0)
+  const s = c3.p
+  s.onEvent('u', { type: 'turn/start', data: { turn: 1 } })
+  c3.set(100)
+  s.onEvent('u', { type: 'tool/call', data: { turn: 1, name: 'read', callId: 'x1' } })
+  assert.equal(s.snapshot('u').label, '看文件… · 0s')
+  c3.set(600)
+  s.onEvent('u', { type: 'tool/result', data: { turn: 1, callId: 'x1' } })
+  assert.equal(s.frame('u').phase, 'thinking')
+  // 无 callId 的旧 fixture：两次 call + 两次 result 依次移除最早
+  const c4 = makeClock(0)
+  const w = c4.p
+  w.onEvent('v', { type: 'turn/start', data: { turn: 1 } })
+  w.onEvent('v', { type: 'tool/call', data: { turn: 1, name: 'read' } })
+  w.onEvent('v', { type: 'tool/call', data: { turn: 1, name: 'bash' } })
+  w.onEvent('v', { type: 'tool/result', data: { turn: 1 } })
+  assert.equal(w.frame('v').phase, 'tool', '无 callId 时只移除最早一项')
+  assert.equal(w.snapshot('v').category, 'shell')
+  w.onEvent('v', { type: 'tool/result', data: { turn: 1 } })
+  assert.equal(w.frame('v').phase, 'thinking')
+  // call 无 callId、result 带 callId（旧 fixture）：唯一项可配对移除
+  const c5 = makeClock(0)
+  const z = c5.p
+  z.onEvent('z', { type: 'turn/start', data: { turn: 1 } })
+  z.onEvent('z', { type: 'tool/call', data: { turn: 1, name: 'read' } })
+  z.onEvent('z', { type: 'tool/result', data: { turn: 1, message: { toolCallId: 'legacy' } } })
+  assert.equal(z.frame('z').phase, 'thinking')
+})
+
+test('M-4：tool 期 label Ns = 当前工具已运行时长（now - tool.startedAt）；thinking 用 turn elapsed；elapsedMs/silentMs 语义不变', () => {
+  const c = makeClock(0)
+  const { p } = c
+  p.onEvent('s', { type: 'turn/start', data: { turn: 3 } })
+  c.set(100000)
+  p.onEvent('s', { type: 'step/start', data: { turn: 3, step: 46 } })
+  p.onEvent('s', { type: 'tool/call', data: { turn: 3, step: 46, name: 'run_code', callId: 'r1' } })
+  assert.equal(p.snapshot('s').label, '跑命令… · 第 46 步 · 0s')
+  c.set(145000)
+  const f = p.frame('s')
+  assert.equal(f.elapsedMs, 145000, 'elapsedMs 仍是 turn elapsed')
+  assert.equal(f.toolElapsedMs, 45000)
+  const snap = p.snapshot('s')
+  assert.equal(snap.label, '跑命令… · 第 46 步 · 45s', '工具 45s 显示 45s 而非 turn elapsed')
+  assert.equal(snap.elapsedMs, 145000, 'elapsedMs 语义不变（turn elapsed）')
+  assert.equal(snap.silentMs, 45000, 'silentMs = now - lastFeedbackAt（工具期持续增长）')
+  const tk = p.tick('s', 145000)
+  assert.ok(tk)
+  assert.deepEqual(tk.payload, { turn: 3, step: 46, elapsedMs: 145000, silentMs: 45000 })
+  assert.deepEqual(Object.keys(tk.payload).sort(), ['elapsedMs', 'silentMs', 'step', 'turn'])
+  // PTC 改类别后仍从外层 tool.startedAt 计时
+  p.onEvent('s', { type: 'tool/ptc-dispatch-start', data: { name: 'read', arguments: {} } })
+  assert.equal(p.snapshot('s').label, '看文件… · 第 46 步 · 45s')
+  c.set(146000)
+  assert.equal(p.snapshot('s').label, '看文件… · 第 46 步 · 46s')
+  // tool/result 后回 thinking：label 秒数回 turn elapsed
+  p.onEvent('s', { type: 'tool/result', data: { turn: 3, step: 46, callId: 'r1' } })
+  assert.equal(p.snapshot('s').label, '她在想… · 146s')
+  assert.equal(p.frame('s').elapsedMs, 146000)
+  assert.equal(p.snapshot('s').elapsedMs, 146000)
+  assert.equal(p.snapshot('s').silentMs, 0)
+  // thinking 用 turn elapsed
+  c.set(149000)
+  assert.equal(p.snapshot('s').label, '她在想… · 149s')
+  // 直接 labelFor 的新旧契约
+  assert.equal(labelFor({ phase: 'tool', step: 46, elapsedMs: 379887, toolElapsedMs: 41000, tool: { category: 'shell' } }), '跑命令… · 第 46 步 · 41s')
+  assert.equal(labelFor({ phase: 'tool', step: 2, elapsedMs: 8000, tool: { category: 'fs-read' } }), '看文件… · 第 2 步 · 8s', '旧帧无 toolElapsedMs 回落 elapsedMs')
 })

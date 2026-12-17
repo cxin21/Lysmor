@@ -53,6 +53,28 @@ test('normalizeConfig：合法配置零修复（不误伤正常值）', () => {
   assert.equal(config.bridge.port, 55152)
 })
 
+test('M6-1 L-2：gate.reorderWindowMs 默认 300 且严格归一（0..2000；负数/布尔/空白/非数字回落 300）', () => {
+  assert.equal(DEFAULTS.gate.reorderWindowMs, 300, 'DEFAULTS.gate 必须包含 reorderWindowMs=300')
+  const cases = [
+    [0, 0], [100, 100], [2000, 2000], [300, 300],
+    ['0', 0], ['100', 100], [' 150 ', 150], ['300', 300],
+    [-5, 300], ['-5', 300], [2001, 300], ['abc', 300], [true, 300], [false, 300],
+    ['   ', 300], ['', 300], [null, 300], [Infinity, 300], [NaN, 300],
+  ]
+  for (const [raw, want] of cases) {
+    const { config, fixes } = normalizeConfig({ gate: { reorderWindowMs: raw } })
+    assert.equal(config.gate.reorderWindowMs, want, 'raw=' + String(raw) + ' 应归一为 ' + want)
+    if (!Object.is(raw, want)) {
+      assert.ok(fixes.some((x) => x.key === 'gate.reorderWindowMs' && Object.is(x.to, want)), 'raw=' + String(raw) + ' 纠正必须留 fixes 回执')
+    } else {
+      assert.equal(fixes.some((x) => x.key === 'gate.reorderWindowMs'), false, '合法值 ' + String(raw) + ' 不应产生 fixes')
+    }
+  }
+  assert.equal(cfgMod.migrateConfig({}).config.gate.reorderWindowMs, 300, 'migrateConfig 缺省补 300')
+  assert.equal(cfgMod.migrateConfig({ gate: { reorderWindowMs: -1 } }).config.gate.reorderWindowMs, 300, 'migrateConfig 负数回落 300')
+  assert.equal(cfgMod.migrateConfig({ gate: { reorderWindowMs: '100' } }).config.gate.reorderWindowMs, 100, 'migrateConfig 数字字符串归一为 100')
+})
+
 test('saveConfig→loadConfig 往返：写盘在隔离目录、值保持、损坏文件回落默认', () => {
   const saved = saveConfig({ model: { ...DEFAULTS.model, topP: 0.5, maxTokens: 640 }, panels: { ...DEFAULTS.panels, life: 9005 } })
   assert.equal(saved.config.model.topP, 0.5)
