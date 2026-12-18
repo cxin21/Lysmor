@@ -86,6 +86,8 @@ export const DEFAULTS = {
     autoSpeak: true,
     // M2-6 §7.1 回滚开关：false = 关闭流式投机朗读（整轮静音，只在轮末朗读 final）。
     streamSpeak: true,
+    // M7 Stage 2 H-4：每个 W 线 turn 实际送入 TTS 队列的朗读文本总预算（sanitizeForSpeech 后按 Unicode 码点计）；0 = 不限制；默认 800。
+    speakMaxChars: 800,
     graceMs: 200,          // 流式首句投机窗口（毫秒）：窗口内出现工具调用则丢弃不入队
     splitMinFirst: 8,      // 首句最小字数（splitForSpeech.minFirst）
     splitMaxFirst: 60,     // 首句硬上限（splitForSpeech.maxFirst）
@@ -164,6 +166,7 @@ const NUM_RANGES = {
   'proactive.pollMs': [500, 600000, true],
   'voice.timeoutMs': [3000, 300000, true],
   'voice.tts.maxChars': [20, 2000, true],
+  'voice.speakMaxChars': [0, 20000, true],
   'voice.graceMs': [0, 5000, true],
   'voice.splitMinFirst': [2, 30, true],
   'voice.splitMaxFirst': [20, 200, true],
@@ -315,6 +318,8 @@ export function normalizeConfig(cfg) {
   const out = JSON.parse(JSON.stringify(isObj(cfg) ? cfg : {}))
   const fixes = []
   for (const [dotted, spec] of Object.entries(NUM_RANGES)) {
+    // L1：voice.speakMaxChars 单独严格归一，禁止 Number(false)=0 / Number(true)=1 把布尔脏值变成关闭/打开上限。
+    if (dotted === 'voice.speakMaxChars') continue
     const [min, max, int] = spec
     const raw = pickPath(out, dotted)
     if (raw === undefined) continue
@@ -328,6 +333,22 @@ export function normalizeConfig(cfg) {
     if (int) n = Math.round(n)
     n = Math.min(max, Math.max(min, n))
     if (n !== raw) { putPath(out, dotted, n); fixes.push({ key: dotted, from: raw, to: n }) }
+  }
+  // M7 Stage 2 L1：voice.speakMaxChars 仅接受有限数字或纯数字字符串（trim 后），布尔/对象/数组/空白/非数字字符串一律回落默认 800；
+  // 数字仍沿用值域夹取/取整规则（负数夹 0、>20000 夹 20000、小数四舍五入），0 = 不限制。
+  {
+    const raw = pickPath(out, 'voice.speakMaxChars')
+    if (raw !== undefined) {
+      let n = NaN
+      if (typeof raw === 'number') n = raw
+      else if (typeof raw === 'string' && raw.trim() !== '' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim())) n = Number(raw.trim())
+      if (!Number.isFinite(n)) n = 800
+      else {
+        n = Math.round(n)
+        n = Math.min(20000, Math.max(0, n))
+      }
+      if (n !== raw) { putPath(out, 'voice.speakMaxChars', n); fixes.push({ key: 'voice.speakMaxChars', from: raw, to: n }) }
+    }
   }
   // M6-1 L-2：gate.reorderWindowMs 严格归一：仅有限数字/非空数字字符串且在 [0,2000] 内才接受（取整毫秒）；
   // 负数/布尔/空白串/非数字/超界一律回落默认 300（不做夹取、不让 Number('   ')=0 意外关窗）。

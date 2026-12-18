@@ -147,3 +147,8 @@ ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/
 - 审查：docs/review/2026-12-18-m7-stage1-review.md（首审 needs_revision：H1 异步 /config 卡死、H2 失败路径不尊重 disabled、M1 拉整份 /config、M2 other 提前 resume、M3 测试缺口）；docs/review/2026-12-18-m7-stage1-rereview.md（复核 needs_revision 仅剩 H2-R/M3-R → 最终 PASS，H1/H2/M1/M2/M3/L1-L4 全部关闭，独立探针 99/99，负控 n1/n2/n3 真红并恢复）。
 - 测试：barge-gate 17/17；全量 node --test tests/ = 927 tests / 926 pass / 1 skip / 0 fail（约 51.5s）；lib 重建后 src↔lib 41/41 一致。
 - 遗留观察（非阻塞）：既有 /voice/status fetch 无超时；config.js 与 ADDRESSEE_DEFAULTS 默认常量双源（已加完整一致性测试）；legacy MediaRecorder 路径不在 barge 门控范围（非目标）。
+## 2026-12-18 M7 Stage 2：H-4 长回复朗读上限（已验收）
+- 设计基线：docs/research/2026-12-18-m7-improvements-design.md Stage 2。实现：新增 src/speech/speakcap.js（capSpeechText 按码点/句末标点优先/硬截/不拆代理对/不追加语音；remainingSpeechBudget）；src/config.js voice.speakMaxChars 默认 800、范围 0..20000 整数、布尔/非数值脏值回落 800（不 Number 强转）；src/index.js enqueueSentences 统一预算（queuedBySession 码点统计、流式+轮末共享、截断封口并发布 speech/truncated 无正文、speech/queued 字段兼容、T 线 lane talk 不受限、写回/rememberedText/outbox 始终完整）；轮末 enqueueTurnFinalText 前缀快速路径（含 turn=null 孤儿流条目，不重念/不重复）；clearSpeechTurn/abortSpeechForFailedTurn 清理本轮 key 与 na 孤儿；currentSpeakMaxChars 严格归一。
+- 审查：docs/review/2026-12-18-m7-stage2-review.md（首审 needs_revision：M1 turn=null 孤儿预算绕过与残留；L1 布尔强转 0/1；L2 metrics 清理过粗）；docs/review/2026-12-18-m7-stage2-rereview.md（复核 PASS：M1/L1/L2 关闭；独立 probe-w 66/66 + probe-talk 8/8 + rereview-extra 45/45；负控 3 组真红并恢复）。
+- 测试：全量 node --test tests/ = 945 tests / 944 pass / 1 skip / 0 fail（约 51s）；speak-cap 定向全绿；lib 重建后 src↔lib 41/41 一致。
+- 说明：chars 字段仍为 UTF-16 text.length（诊断口径差异，预算按码点）；filler nudge 默认关闭且非回复正文，不纳入预算。

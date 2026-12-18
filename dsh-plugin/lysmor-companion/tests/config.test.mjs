@@ -524,3 +524,70 @@ test('normalizeConfig addressee：不干扰既有字段归一（同次脏值各�
   assert.ok(clean.fixes.some((f) => f.key === 'talk.enabled'))
   assert.equal(clean.fixes.some((f) => f.key.startsWith('addressee')), false)
 })
+
+test('M7 Stage 2 voice.speakMaxChars：默认 800 / 0..20000 整数归一 / 0 不限制 / v4 兼容', () => {
+  assert.equal(DEFAULTS.voice.speakMaxChars, 800, 'DEFAULTS.voice.speakMaxChars 默认 800')
+  assert.equal(DEFAULTS.voice.tts.maxChars, 400, 'voice.tts.maxChars 保持 400 不变')
+  assert.equal(cfgMod.migrateConfig({}).config.voice.speakMaxChars, 800, '缺省配置补 800')
+
+  const clean = normalizeConfig({ voice: { speakMaxChars: 800 } })
+  assert.equal(clean.config.voice.speakMaxChars, 800)
+  assert.deepEqual(clean.fixes, [], '合法值零修复')
+
+  const zero = normalizeConfig({ voice: { speakMaxChars: 0 } })
+  assert.equal(zero.config.voice.speakMaxChars, 0, '0 保留（不限制）')
+  assert.deepEqual(zero.fixes, [], '0 在值域内不应产生 fix')
+
+  const neg = normalizeConfig({ voice: { speakMaxChars: -10 } })
+  assert.equal(neg.config.voice.speakMaxChars, 0, '负值夹到下界 0')
+  assert.ok(neg.fixes.some((f) => f.key === 'voice.speakMaxChars' && f.from === -10 && f.to === 0))
+
+  const hi = normalizeConfig({ voice: { speakMaxChars: 99999 } })
+  assert.equal(hi.config.voice.speakMaxChars, 20000, '超过 20000 夹到上界')
+  assert.ok(hi.fixes.some((f) => f.key === 'voice.speakMaxChars' && f.from === 99999 && f.to === 20000))
+
+  const dec = normalizeConfig({ voice: { speakMaxChars: 800.6 } })
+  assert.equal(dec.config.voice.speakMaxChars, 801, '小数按 NUM_RANGES 整数取整')
+  assert.ok(dec.fixes.some((f) => f.key === 'voice.speakMaxChars' && f.from === 800.6 && f.to === 801))
+
+  const str = normalizeConfig({ voice: { speakMaxChars: '1200' } })
+  assert.equal(str.config.voice.speakMaxChars, 1200, '数字字符串归一为数字')
+  const bad = normalizeConfig({ voice: { speakMaxChars: 'abc' } })
+  assert.equal(bad.config.voice.speakMaxChars, 800, '非数字回落默认 800')
+  assert.ok(bad.fixes.some((f) => f.key === 'voice.speakMaxChars' && f.from === 'abc' && f.to === 800))
+
+  const undef = normalizeConfig({ voice: { speakMaxChars: undefined } })
+  assert.equal(undef.fixes.some((f) => f.key === 'voice.speakMaxChars'), false, 'undefined 不产生 fix（由迁移补默认）')
+  assert.equal(cfgMod.migrateConfig({ voice: { speakMaxChars: undefined } }).config.voice.speakMaxChars, 800)
+
+  const v4 = cfgMod.migrateConfig({ schemaVersion: 4, voice: { speakMaxChars: 0 } })
+  assert.equal(v4.migrated, false, 'schemaVersion=4 不重复迁移')
+  assert.equal(v4.config.voice.speakMaxChars, 0, 'v4 显式 0 保留')
+  const old = cfgMod.migrateConfig({ schemaVersion: 3, voice: { enabled: false } })
+  assert.equal(old.migrated, true)
+  assert.equal(old.config.voice.speakMaxChars, 800, '旧 schema 迁移补默认 800')
+  assert.equal(old.config.voice.tts.maxChars, 400)
+})
+
+test('M7 Stage 2 L1 voice.speakMaxChars：布尔/对象/数组/非数字串回落 800，数字/数字串按既有值域规则', () => {
+  for (const raw of [false, true, {}, [], null, '', '   ', 'abc', '0x10', '1e3']) {
+    const r = normalizeConfig({ voice: { speakMaxChars: raw } })
+    assert.equal(r.config.voice.speakMaxChars, 800, 'dirty=' + JSON.stringify(raw))
+    assert.ok(r.fixes.some((f) => f.key === 'voice.speakMaxChars' && f.to === 800), '应留 fix: ' + JSON.stringify(raw))
+  }
+  const zero = normalizeConfig({ voice: { speakMaxChars: 0 } })
+  assert.equal(zero.config.voice.speakMaxChars, 0, '数字 0 仍表示不限制')
+  assert.deepEqual(zero.fixes, [])
+  const strZero = normalizeConfig({ voice: { speakMaxChars: '0' } })
+  assert.equal(strZero.config.voice.speakMaxChars, 0, '纯数字字符串 0 接受')
+  const str = normalizeConfig({ voice: { speakMaxChars: '1200' } })
+  assert.equal(str.config.voice.speakMaxChars, 1200, '纯数字字符串接受')
+  const strDec = normalizeConfig({ voice: { speakMaxChars: ' 800.6 ' } })
+  assert.equal(strDec.config.voice.speakMaxChars, 801, '纯数字字符串按取整规则')
+  const neg = normalizeConfig({ voice: { speakMaxChars: -10 } })
+  assert.equal(neg.config.voice.speakMaxChars, 0, '负数夹 0')
+  const hi = normalizeConfig({ voice: { speakMaxChars: 99999 } })
+  assert.equal(hi.config.voice.speakMaxChars, 20000, '超范围夹 20000')
+  assert.equal(cfgMod.migrateConfig({ schemaVersion: 4, voice: { speakMaxChars: true } }).config.voice.speakMaxChars, 800, 'true 不得变 1')
+  assert.equal(cfgMod.migrateConfig({ schemaVersion: 4, voice: { speakMaxChars: false } }).config.voice.speakMaxChars, 800, 'false 不得变 0 关闭上限')
+})

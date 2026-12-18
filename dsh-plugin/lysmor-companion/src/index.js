@@ -37,6 +37,7 @@ import { readMemoryContext, searchMemoryDocuments } from './memory.js'
 import { resolveVoice, synthesize, transcribe, voiceStatus, stripForSpeech, createSpeechSplitter } from './voice.js'
 import { streamSynthesize, STREAM_SAMPLE_RATE } from './voice.js'
 import { splitForSpeech } from './speech/splitter.js'
+import { capSpeechText, remainingSpeechBudget } from './speech/speakcap.js'
 import { createRequestTracker, ASR_BUDGETS } from './speech/asr.js'
 import { classifyTurnSpeech } from './turn/vis.js'
 import { createSayService } from './turn/say.js'
@@ -2046,11 +2047,29 @@ export function apply(ctx) {
   function enqueueSentences(sid, cur, sentences) {
     // H-2：T 会话的回复只由 /voice/say 的 talk 分支入 parent 的 lane talk 队列；T 自身流式/轮末不排 work 朗读。
     if (isTalkActive(sid)) return
+    const turn = cur.turn == null ? null : cur.turn
+    // M7 Stage 2 H-4：每个 W 线 turn 实际送入 TTS 队列的朗读文本总预算（实时读配置；0/非法缺省 → 默认 800，0 = 不限制）。
+    const cap = currentSpeakMaxChars()
+    const limited = cap > 0
+    let spent = limited ? speechCharsSpent(sid, turn, cap) : 0
     for (const raw of sentences || []) {
-      const text = String(raw == null ? '' : raw).replace(/^\s+/, '')
+      let text = String(raw == null ? '' : raw).replace(/^\s+/, '')
       if (!text) continue
+      let truncated = false
+      let truncInfo = null
+      if (limited) {
+        const remaining = remainingSpeechBudget(cap, spent)
+        if (!(remaining > 0)) break
+        const len = Array.from(text).length
+        if (len > remaining) {
+          const capped = capSpeechText(text, remaining)
+          if (!capped.text) break
+          text = capped.text
+          truncated = true
+          truncInfo = { originalChars: capped.originalChars, spokenChars: capped.spokenChars }
+        }
+      }
       cur.sentenceSeq = (Number(cur.sentenceSeq) || 0) + 1
-      const turn = cur.turn == null ? null : cur.turn
       const sentenceId = 's-' + (turn == null ? 'x' : turn) + '-' + cur.sentenceSeq
       const seqKey = sentenceSeqCounterKey(sid, turn)
       if (!(Number(sentenceSeqByTurn.get(seqKey)) >= cur.sentenceSeq)) sentenceSeqByTurn.set(seqKey, cur.sentenceSeq)
@@ -2066,13 +2085,14 @@ export function apply(ctx) {
         chars: text.length,
         at: Date.now(),
       }
+      if (truncated) item.truncated = true
       queueSpeak(sid, item)
       cur.spoke = true
       if (!Array.isArray(cur.queued)) cur.queued = []
       cur.queued.push({ sentenceId, text, chars: item.chars })
       let qm = queuedBySession.get(sid)
       if (!qm) { qm = new Map(); queuedBySession.set(sid, qm) }
-      qm.set(sentenceId, { turn, text, chars: item.chars })
+      qm.set(sentenceId, truncated ? { turn, text, chars: item.chars, truncated: true } : { turn, text, chars: item.chars })
       try {
         eventBus.publish({
           session: sid,
@@ -2081,7 +2101,50 @@ export function apply(ctx) {
           payload: { id: item.id, lane: 'work', kind: 'final', seq: item.seq, chars: item.chars },
         })
       } catch { /* 事件发布失败不影响入队 */ }
+      if (limited) {
+        spent += Array.from(text).length
+        if (truncated) {
+          try {
+            eventBus.publish({
+              session: sid,
+              lane: 'work',
+              type: 'speech/truncated',
+              payload: { turn, originalChars: truncInfo.originalChars, spokenChars: truncInfo.spokenChars, maxChars: cap },
+            })
+          } catch { /* 诊断事件失败不影响入队 */ }
+          break
+        }
+      }
     }
+  }
+  /** 实时读取 voice.speakMaxChars：有限数字 → floor 并夹到 [0, 20000]；缺省/非法 → 800；0 = 不限制。 */
+  function currentSpeakMaxChars() {
+    let raw
+    try { raw = loadConfig().voice.speakMaxChars } catch { raw = undefined }
+    // L1：仅接受有限数字（布尔/字符串/对象等脏值一律回落 800，避免 false→0 意外关闭上限）。
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return 800
+    let n = Math.floor(raw)
+    if (n < 0) n = 0
+    if (n > 20000) n = 20000
+    return n
+  }
+  /** 该 sid 该 turn 已入队朗读文本的码点数（queuedBySession 为唯一事实源；clearSpeechTurn/失败轮清理会同步移除）。
+   *  M1：当前 turn 为数字 turn 时，同 sid 的 na（turn=null 孤儿流）已入队条目也计入本轮预算；截断同样封口。 */
+  function speechCharsSpent(sid, turn, cap) {
+    const qm = queuedBySession.get(sid)
+    if (!qm) return 0
+    const tk = speechTurnKey(turn)
+    const includeOrphanNa = tk !== 'na'
+    let spent = 0
+    for (const [, info] of qm) {
+      if (!info) continue
+      const key = speechTurnKey(info.turn)
+      if (key !== tk && !(includeOrphanNa && key === 'na')) continue
+      // 截断发生后本轮朗读预算即封口：句末截断可能留下少量未用余量，但不得再被后续 chunk/final 使用。
+      if (info.truncated) return cap
+      spent += Array.from(String(info.text == null ? '' : info.text)).length
+    }
+    return spent
   }
   function drainPending(sid, cur) {
     if (cur.graceTimer) { clearTimeout(cur.graceTimer); cur.graceTimer = null }
@@ -2125,7 +2188,10 @@ export function apply(ctx) {
     const qm = queuedBySession.get(sid)
     if (qm) {
       for (const [qid, info] of [...qm]) {
-        if (!info || speechTurnKey(info.turn) === tk) qm.delete(qid)
+        if (!info) continue
+        const key = speechTurnKey(info.turn)
+        // M1：失败/中止轮与 clearSpeechTurn 同规则——清本轮条目与 na 孤儿条目，保留其它数字 turn。
+        if (key === tk || key === 'na') qm.delete(qid)
       }
       if (!qm.size) queuedBySession.delete(sid)
     }
@@ -2398,6 +2464,55 @@ export function apply(ctx) {
     if (!r || r.thinking) return false
     const pieces = Array.isArray(r.pieces) ? r.pieces : []
     if (!pieces.length) return false
+    const cleanPieces = []
+    for (const piece of pieces) {
+      const t = String(piece && typeof piece === 'object' ? piece.text : piece).replace(/^\s+/, '')
+      if (t) cleanPieces.push(t)
+    }
+    if (!cleanPieces.length) return false
+    // M7 Stage 2 H-4：流式已入队文本（可能因预算被截成前缀）若是本轮 final 清理文本的前缀，
+    // 只把 final 尚未入队的后缀交给 enqueueSentences（仍受同一剩余预算约束），避免分组差异/截断导致重念或重复。
+    {
+      const qmPrefix = queuedBySession.get(sid)
+      if (qmPrefix && qmPrefix.size) {
+        const tkPrefix = speechTurnKey(turn)
+        const includeOrphanNa = tkPrefix !== 'na'
+        let queuedJoined = ''
+        let hasQueued = false
+        for (const [, info] of qmPrefix) {
+          if (!info) continue
+          const key = speechTurnKey(info.turn)
+          // M1：数字 turn 的前缀匹配同时包含同 sid 的 na 孤儿条目（按入队顺序），其它数字 turn 不混入。
+          if (key !== tkPrefix && !(includeOrphanNa && key === 'na')) continue
+          queuedJoined += String(info.text == null ? '' : info.text)
+          hasQueued = true
+        }
+        if (hasQueued && queuedJoined) {
+          const piecesJoined = cleanPieces.join('')
+          if (piecesJoined.startsWith(queuedJoined)) {
+            if (piecesJoined.length === queuedJoined.length) return false
+            let offset = queuedJoined.length
+            let idx = 0
+            while (idx < cleanPieces.length && offset >= cleanPieces[idx].length) {
+              offset -= cleanPieces[idx].length
+              idx += 1
+            }
+            const remainingPieces = []
+            if (idx < cleanPieces.length) {
+              const tail = cleanPieces[idx].slice(offset)
+              if (tail) remainingPieces.push(tail)
+              for (let j = idx + 1; j < cleanPieces.length; j++) remainingPieces.push(cleanPieces[j])
+            }
+            if (!remainingPieces.length) return false
+            const curPrefix = newTurnSpeech(v, '', turn)
+            curPrefix.sentenceSeq = nextSentenceSeq(sid, turn)
+            enqueueSentences(sid, curPrefix, remainingPieces)
+            if (curPrefix.spoke && turn != null) spokeTurns.set(sid, { turn, at: Date.now(), text: (curPrefix.queued || []).map(x => x.text).join('') })
+            return curPrefix.spoke
+          }
+        }
+      }
+    }
     // 已入队（流式已切出的 sanitize 后句子，含被 cut 的旁白）与整句已播一起构成抵扣多重集：
     // final 再经 splitForSpeech(final=true) 切句后逐片抵扣，避免 Markdown/think 原文与清理文本失配导致重复入队。
     const normForDedupe = (s) => String(s == null ? '' : s).replace(/\s+/g, '')
@@ -2446,13 +2561,18 @@ export function apply(ctx) {
     const byTurn = spokenByTurn.get(sid)
     if (byTurn && byTurn instanceof Map) {
       byTurn.delete(tk)
+      if (tk !== 'na') byTurn.delete('na')
       if (!byTurn.size) spokenByTurn.delete(sid)
     }
     sentenceSeqByTurn.delete(sentenceSeqCounterKey(sid, turn))
+    if (tk !== 'na') sentenceSeqByTurn.delete(sentenceSeqCounterKey(sid, null))
     const qm = queuedBySession.get(sid)
     if (!qm) return
     for (const [qid, info] of [...qm]) {
-      if (!info || speechTurnKey(info.turn) === tk) qm.delete(qid)
+      if (!info) continue
+      const key = speechTurnKey(info.turn)
+      // M1：除本轮 key 外同时清理该 sid 的 na 孤儿条目（turn=null 调用时 tk='na' 即清理 na）；不误删其它数字 turn。
+      if (key === tk || key === 'na') qm.delete(qid)
     }
     if (!qm.size) queuedBySession.delete(sid)
   }

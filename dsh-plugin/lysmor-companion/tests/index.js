@@ -89,3 +89,4 @@ import './addressee.test.mjs' // 2026-12-18 addressee 融合/规则/模型回退
 import './voiceprint.test.mjs' // 2026-12-18 voiceprint 纯逻辑（WP-A）
 import './addressee-wiring.test.mjs' // 2026-12-18 addressee 接线：/voice/say/say.js/客户端证据（WP-B）
 import './barge-gate.test.mjs' // 2026-12-18 M7 Stage 1：播放态 barge 说话人门（旁聊不打断，owner/unknown 旧行为）
+import './speak-cap.test.mjs' // 2026-12-18 M7 Stage 2：H-4 长回复朗读上限（voice.speakMaxChars 默认 800；流式/轮末共享预算，写回不截断）
