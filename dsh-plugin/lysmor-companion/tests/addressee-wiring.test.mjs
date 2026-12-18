@@ -881,6 +881,7 @@ function loadDeliverTextVm(fetchImpl) {
     isNum: (v) => typeof v === 'number' && Number.isFinite(v),
     API: { say: '/__lysmor-companion/voice/say', voiceAsr: '/__lysmor-companion/voice/asr' },
     sid: 's-client-vm',
+    currentCallSid: () => 's-client-vm',
     HER_WORK: { currentTurn: () => 5 },
     pendingRef: { current: '' },
     deliveryTimer: { current: null },
@@ -970,12 +971,12 @@ test('e 客户端 VM：deliverText meta.addressee 白名单进入 sayBody；非�
   vm1.deliverText('数组证据', 3, { utteranceId: 'u-e1-arr', addressee: [1, 2] })
   await tick()
   assert.equal('addressee' in vm1.calls[3].body, false)
-  // ignored 响应 ok:true/ack:null → 成功分支：不 fallback、markMsg('')、清 pending
+  // ignored 响应 ok:true/ack:null → 成功分支：markMsg('')，不触发旧回退
   const vm2 = loadDeliverTextVm(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, ignored: true, addressed: false, ack: null, route: null }) }))
   vm2.deliverText('把输出存到 out.txt', 3, { utteranceId: 'u-ign', seq: 1, epoch: 'e1', addressee: { inCall: true, ownerScore: 0.1 } })
   await tick(); await tick()
-  assert.equal(vm2.counters.fallback, 0, 'ignored ok:true 不得触发草稿回退')
-  assert.equal(vm2.counters.stopped, 1)
+  assert.equal(vm2.counters.fallback, 0, 'ignored ok:true 不得触发旧回退')
+  assert.equal(vm2.counters.stopped, 0, 'ignored ok:true 不再调用已删除的 stopDelivery')
   assert.equal(vm2.sandbox.pendingRef.current, '')
   assert.equal(vm2.sandbox.msgs[vm2.sandbox.msgs.length - 1], '')
 })

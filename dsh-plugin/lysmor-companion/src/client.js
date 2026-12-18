@@ -26,11 +26,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     voiceStatus: '/__lysmor-companion/voice/status',
     voiceTts: '/__lysmor-companion/voice/tts',
     voiceAsr: '/__lysmor-companion/voice/asr',
-    voiceSpeakMessage: '/__lysmor-companion/voice/speak-message',
-    voiceQueue: '/__lysmor-companion/voice/queue',
+      voiceQueue: '/__lysmor-companion/voice/queue',
     voiceSpeakMode: '/__lysmor-companion/voice/speak-mode',
     voiceStream: '/__lysmor-companion/voice/stream',
     voiceMode: '/__lysmor-companion/voice/session-mode',
+    callState: '/__lysmor-companion/call/state',
+    callStart: '/__lysmor-companion/call/start',
+    callHeartbeat: '/__lysmor-companion/call/heartbeat',
+    callEnd: '/__lysmor-companion/call/end',
     voiceTimings: '/__lysmor-companion/voice/timings',
     say: '/__lysmor-companion/voice/say',
     played: '/__lysmor-companion/voice/played',
@@ -45,6 +48,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     live2dAction: '/__lysmor-companion/live2d/action',
     live2dActions: '/__lysmor-companion/live2d/actions',
     live2dMeta: '/__lysmor-companion/live2d/meta',
+    visionFrame: '/__lysmor-companion/vision/frame',
   }
 
   // ---------------- 基础工具 ----------------
@@ -82,11 +86,20 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'
     return (n / 1048576).toFixed(1) + ' MB'
   }
-  function fetchJson(url, opts) {
-    return fetch(url, opts || {}).then(function (r) { return r.json().catch(function () { return { ok: false, error: '响应不是 JSON（HTTP ' + r.status + '）' } }) })
+  function fetchWithTimeout(url, opts, timeoutMs) {
+    var init = Object.assign({}, opts || {})
+    var ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : 10000
+    if (typeof AbortController !== 'function' || init.signal) return fetch(url, init)
+    var ac = new AbortController()
+    var timer = setTimeout(function () { try { ac.abort() } catch (e) {} }, ms)
+    init.signal = ac.signal
+    return fetch(url, init).then(function (r) { clearTimeout(timer); return r }, function (e) { clearTimeout(timer); throw e })
   }
-  function postJson(url, body) {
-    return fetchJson(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+  function fetchJson(url, opts, timeoutMs) {
+    return fetchWithTimeout(url, opts || {}, timeoutMs).then(function (r) { return r.json().catch(function () { return { ok: false, error: '响应不是 JSON（HTTP ' + r.status + '）' } }) })
+  }
+  function postJson(url, body, timeoutMs) {
+    return fetchJson(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }, timeoutMs)
   }
   // ==== M5 inline pure logic start ====
   // 经典 bundle 不能 ESM import：以下与 src/audio/capture.js、src/speech/asr.js 同语义内联（M5 第二阶段接线）。
@@ -632,6 +645,16 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (typeof raw.ownerScore === 'number' && Number.isFinite(raw.ownerScore) && raw.ownerScore >= 0 && raw.ownerScore <= 1) out.ownerScore = raw.ownerScore
       if (raw.wakeWord === true) out.wakeWord = true
       if (typeof raw.echoRisk === 'number' && Number.isFinite(raw.echoRisk) && raw.echoRisk >= 0 && raw.echoRisk <= 1) out.echoRisk = raw.echoRisk
+      // 声纹拆分结果：说话人身份/片段归属（不改变旧字段语义；控制会话用 ownerScore 做 fail-closed 门）。
+      if (typeof raw.speakerKey === 'string' && raw.speakerKey) out.speakerKey = raw.speakerKey.slice(0, 120)
+      if (typeof raw.speakerLabel === 'string' && raw.speakerLabel) out.speakerLabel = raw.speakerLabel.slice(0, 80)
+      if (typeof raw.personId === 'string' && raw.personId) out.personId = raw.personId.slice(0, 120)
+      if (typeof raw.voiceToken === 'string' && raw.voiceToken) out.voiceToken = raw.voiceToken.slice(0, 120)
+      if (raw.profileMatched === true) out.profileMatched = true
+      if (typeof raw.owner === 'boolean') out.owner = raw.owner
+      if (raw.diarized === true) out.diarized = true
+      if (typeof raw.segmentStartMs === 'number' && Number.isFinite(raw.segmentStartMs) && raw.segmentStartMs >= 0) out.segmentStartMs = Math.round(raw.segmentStartMs)
+      if (typeof raw.segmentEndMs === 'number' && Number.isFinite(raw.segmentEndMs) && raw.segmentEndMs >= 0) out.segmentEndMs = Math.round(raw.segmentEndMs)
     }
     return out
   }
@@ -747,6 +770,85 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       return normalizeAddresseeEvidence(r, base)
     })
   }
+  // 声纹拆分探测（同源相对路径 -> 插件 /voice/speaker/diarize）：任何失败/超时返回 null，由调用方回退旧链路。
+  function probeDiarizeViaHttp(diarizeUrl, samples16k, session, timeoutMs, callId) {
+    return new Promise(function (resolve) {
+      var done = false
+      var timer = null
+      var controller = null
+      function finish(v) {
+        if (done) return
+        done = true
+        if (timer !== null) { try { clearTimeout(timer) } catch (e) {} ; timer = null }
+        try { if (controller && typeof controller.abort === 'function') controller.abort() } catch (e) {}
+        resolve(v)
+      }
+      try {
+        if (!isValidSameOriginProbePath(diarizeUrl)) { finish(null); return }
+        var raw = Number(timeoutMs)
+        var budget = (typeof timeoutMs === 'number' && Number.isFinite(raw)) ? Math.min(5000, Math.max(100, Math.round(raw))) : 1200
+        timer = setTimeout(function () { finish(null) }, budget)
+        var wav = encodeWav(samples16k, 16000)
+        var audio = bytesToBase64(wav)
+        // 当前通话 callId：显式参数优先，否则从模块级通话状态（CALL / HER_UI）取；空则不传。
+        var curCallId = ''
+        try {
+          if (typeof callId === 'string') curCallId = callId.trim()
+          else if (callId && typeof callId === 'object' && typeof callId.callId === 'string') curCallId = callId.callId.trim()
+        } catch (e) { curCallId = '' }
+        if (!curCallId) {
+          try { if (typeof CALL !== 'undefined' && CALL && typeof CALL.callId === 'string') curCallId = CALL.callId.trim() } catch (e) {}
+        }
+        if (!curCallId) {
+          try { if (typeof HER_UI !== 'undefined' && HER_UI && typeof HER_UI.callId === 'string') curCallId = HER_UI.callId.trim() } catch (e) {}
+        }
+        if (curCallId.length > 120) curCallId = curCallId.slice(0, 120)
+        var diarizeBody = { session: typeof session === 'string' ? session : '', audio: audio }
+        if (curCallId) diarizeBody.callId = curCallId
+        var payload = JSON.stringify(diarizeBody)
+        var init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload }
+        if (typeof AbortController === 'function') {
+          controller = new AbortController()
+          if (controller && controller.signal) init.signal = controller.signal
+        }
+        var p
+        try { p = fetch(diarizeUrl, init) } catch (e) { finish(null); return }
+        Promise.resolve(p).then(function (res) {
+          if (done) return
+          if (!res || !res.ok) { finish(null); return }
+          var jp
+          try { jp = res.json() } catch (e) { finish(null); return }
+          Promise.resolve(jp).then(function (data) {
+            if (done) return
+            if (!data || typeof data !== 'object' || data.ok !== true || !Array.isArray(data.segments)) { finish(null); return }
+            var out = []
+            for (var i = 0; i < data.segments.length; i++) {
+              var s = data.segments[i]
+              if (!s || typeof s !== 'object') continue
+              var st = Number(s.startMs), en = Number(s.endMs)
+              if (!isFinite(st) || !isFinite(en) || en <= st) continue
+              var sc = Number(s.ownerScore)
+              var match = Number(s.score)
+              var segObj = {
+                startMs: Math.max(0, Math.round(st)), endMs: Math.round(en),
+                kind: s.kind === 'noise' ? 'noise' : 'speech',
+                owner: s.owner === true,
+                ownerScore: isFinite(sc) ? Math.max(0, Math.min(1, sc)) : 0,
+                profileMatched: s.profileMatched === true,
+                score: isFinite(match) ? Math.max(0, Math.min(1, match)) : 0,
+                speakerKey: typeof s.speakerKey === 'string' ? s.speakerKey : null,
+                speakerLabel: typeof s.speakerLabel === 'string' ? s.speakerLabel : (s.kind === 'noise' ? '环境音/噪音' : '未知说话人'),
+                personId: typeof s.personId === 'string' ? s.personId : null,
+              }
+              if (typeof s.voiceToken === 'string' && s.voiceToken) segObj.voiceToken = s.voiceToken.slice(0, 120)
+              out.push(segObj)
+            }
+            finish({ durationMs: Number(data.durationMs) || 0, speechMs: Number(data.speechMs) || 0, noiseMs: Number(data.noiseMs) || 0, segments: out })
+          }, function () { finish(null) })
+        }, function () { finish(null) })
+      } catch (e) { finish(null) }
+    })
+  }
   // M7 Stage 1 H2：/voice/status -> barge 门配置（fail-closed：只有请求成功且明确 enabled===true 才启用；失败/错误/缺字段走旧路径不探测）。
   function resolveBargeGateStatus(st) {
     var ok = !!(st && typeof st === 'object' && st.ok !== false)
@@ -760,7 +862,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var provider = sp && sp.provider === 'http' ? 'http' : 'none'
     var probeUrl = ''
     if (provider === 'http' && sp && isValidSameOriginProbePath(sp.probeUrl)) probeUrl = sp.probeUrl
-    return { enabled: enabled, rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: probeTimeoutMs, provider: provider, probeUrl: probeUrl }
+    var diarizeUrl = ''
+    if (provider === 'http' && sp && isValidSameOriginProbePath(sp.diarizeUrl)) diarizeUrl = sp.diarizeUrl
+    var rawDiarize = sp && typeof sp.diarizeTimeoutMs === 'number' && Number.isFinite(sp.diarizeTimeoutMs) ? sp.diarizeTimeoutMs : 1200
+    var diarizeTimeoutMs = Math.min(5000, Math.max(200, Math.round(rawDiarize)))
+    var gateOut = { enabled: enabled, rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: probeTimeoutMs, provider: provider, probeUrl: probeUrl }
+    // 仅在 diarize 代理可用时附加新字段，保持旧状态形状（无 diarize 时不改变既有调用方/测试的精确对象）。
+    if (diarizeUrl) { gateOut.diarizeUrl = diarizeUrl; gateOut.diarizeTimeoutMs = diarizeTimeoutMs }
+    return gateOut
   }
   function createWorkletVadEngine(opts) {
     var o = opts || {}
@@ -801,7 +910,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     // ==== M7 Stage 1：播放态 barge 说话人门 ====
     // 仅当播放中、有可选声纹 provider 且 addressee.bargeGate.enabled !== false 时探测：
     // 旁人（ownerScore <= rejectThreshold 且 wakeWord !== true）只 duck 后恢复，不 suspend/commit；
-    // 无 provider / 关闭 / 超时 / 异常 / 非法返回 → unknown → 保持旧 barge 行为（绝不阻止阿澈打断）。
+    // 无 provider / 关闭 / 超时 / 异常 / 非法返回 → unknown → 保持旧 barge 行为（绝不阻止用户打断）。
     var GATE_MIN_VOICED_MS = 300
     var GATE_MAX_SECONDS = 4
     var GATE_DEFAULT_TIMEOUT_MS = 600
@@ -819,6 +928,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var suppressOther = false
     var ducked = false
     var suspended = false
+    // v4 通话分支模式：声纹只作为证据，不单独决定 barge 的 cancel/commit；语义结果由 /voice/say 的 Listener 分支决定。
+    var branchBargeMode = o.branchBargeMode === true
     var bargeGateEnabled = true
     var bargeGateRejectThreshold = GATE_DEFAULT_REJECT
     var bargeGateMatchThreshold = GATE_DEFAULT_MATCH
@@ -977,6 +1088,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     function maybeStartGateProbe() {
       if (closed || suppressOther || probed || gate === 'pending') return
       if (!bargeGateEnabled) return
+      if (branchBargeMode) return
       if (gateSamples <= 0 || gateDurationMs() < GATE_MIN_VOICED_MS) return
       var provider = getSpeakerProvider()
       if (!provider) return
@@ -1007,6 +1119,24 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     function handleBargeEvent(bev) {
       if (!bev || !bev.type) return
       var type = bev.type
+      if (branchBargeMode) {
+        if (type === 'duck') {
+          if (!ducked) { ducked = true; if (o.onBargeDuck) o.onBargeDuck() }
+          return
+        }
+        if (type === 'resume') {
+          if (o.onBargeResume) o.onBargeResume()
+          resetBarge()
+          resetGateSegment()
+          return
+        }
+        if (type === 'suspend' || type === 'commit') {
+          if (!ducked) { ducked = true; if (o.onBargeDuck) o.onBargeDuck() }
+          // 只 duck，不本地 suspend/commit/清队列；等 /voice/say 的语义结果再决定。
+          resetBarge()
+          return
+        }
+      }
       if (type === 'duck') {
         if (!ducked) { ducked = true; if (o.onBargeDuck) o.onBargeDuck() }
         return
@@ -1066,17 +1196,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var fin = collector.finish()
       collector.reset()
       var samples = downsampleTo16k(fin.samples, 16000)
-      var wav = encodeWav(samples, 16000)
-      var audio = bytesToBase64(wav)
-      var rid = tracker.next()
-      // M6-1b N-1：seq 不在发起 ASR 时消耗（空文本/dropped/失败 final 不占号）；
-      // 在响应有效且即将 deliverText 时按交付顺序取号，保证同页面发出的 /voice/say 序号连续无缺口。
       previewId = null
       interim = ''
       var turnBefore = typeof o.currentTurn === 'function' ? o.currentTurn() : undefined
-      // M6-1 X3：VAD 判停/发送 final ASR 请求时记下语音终点时刻 t0（回执后随交付一起传给 /voice/say）。
       var t0 = Date.now()
-      // WP-B（§4.4）：构造说话对象声学证据；可选 provider 探测与 ASR 并发，最多等 150ms，失败/超时保持 null/false。
       var addresseeBase = {
         inCall: (typeof herCallOn === 'function' ? herCallOn() === true : false),
         duringPlayback: (typeof o.isPlayback === 'function' ? o.isPlayback() === true : false),
@@ -1084,35 +1207,138 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         ownerScore: null,
         wakeWord: false,
       }
-      var addresseeP
-      try { addresseeP = collectAddresseeEvidence(samples, addresseeBase, o) } catch (e) { addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, addresseeBase)) }
-      if (typeof o.onPhase === 'function') o.onPhase('thinking')
-      markMsg('识别中…')
-      var payload = { audio: audio, isFinal: true, requestId: rid, session: session, clientMode: 'worklet' }
-      var reqP
-      try { reqP = postAsr(payload) } catch (err) { reqP = Promise.reject(err) }
-      Promise.resolve(reqP).then(function (res) {
+      function finishNoSpeech(msg) {
         if (closed) return
-        if (!res || !res.ok) {
-          markMsg(asrErrorText(res))
-          return
+        if (msg) markMsg(msg)
+        resumeBranchDuck()
+        if (typeof o.onPhase === 'function') o.onPhase('listening')
+      }
+      function evidenceFor(seg) {
+        var base2 = {
+          inCall: addresseeBase.inCall,
+          duringPlayback: addresseeBase.duringPlayback,
+          speechMs: Math.max(0, seg.endMs - seg.startMs),
         }
-        if (res.dropped) return
-        var acceptedRid = res.requestId != null ? res.requestId : rid
-        if (!tracker.accept(acceptedRid)) return
-        var t = String(res.text || '').trim()
-        if (t) {
-          // WP-B：等证据 promise（无 provider 同步 resolve；最多 150ms）；closed 后不交付。
-          // M6-1b N-1：只在真正交付 /voice/say 时消耗 seq（交付顺序自增，空/dropped/error/tracker 拒绝/closed 都不占号）。
-          Promise.resolve(addresseeP).catch(function () { return normalizeAddresseeEvidence(null, addresseeBase) }).then(function (ev) {
+        return normalizeAddresseeEvidence({
+          ownerScore: (typeof seg.ownerScore === 'number' && isFinite(seg.ownerScore)) ? seg.ownerScore : 0,
+          wakeWord: false,
+          speakerKey: seg.speakerKey, speakerLabel: seg.speakerLabel, personId: seg.personId,
+          voiceToken: seg.voiceToken,
+          profileMatched: seg.profileMatched === true, owner: seg.owner === true, diarized: true,
+          segmentStartMs: seg.startMs, segmentEndMs: seg.endMs,
+        }, base2)
+      }
+      function fallbackSingle() {
+        var wav = encodeWav(samples, 16000)
+        var audio = bytesToBase64(wav)
+        var rid = tracker.next()
+        var addresseeP
+        try { addresseeP = collectAddresseeEvidence(samples, addresseeBase, o) } catch (e) { addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, addresseeBase)) }
+        if (typeof o.onPhase === 'function') o.onPhase('thinking')
+        markMsg('识别中…')
+        var payload = { audio: audio, isFinal: true, requestId: rid, session: session, clientMode: 'worklet' }
+        var reqP
+        try { reqP = postAsr(payload) } catch (err) { reqP = Promise.reject(err) }
+        Promise.resolve(reqP).then(function (res) {
+          if (closed) return
+          if (!res || !res.ok) { markMsg(asrErrorText(res)); if (typeof o.onDegraded === 'function') o.onDegraded('识别失败，可看文字'); resumeBranchDuck(); if ((typeof herCallOn === 'function' && herCallOn()) && typeof o.onPhase === 'function') o.onPhase('listening'); return }
+          if (res.dropped) { resumeBranchDuck(); if ((typeof herCallOn === 'function' && herCallOn()) && typeof o.onPhase === 'function') o.onPhase('listening'); return }
+          var acceptedRid = res.requestId != null ? res.requestId : rid
+          if (!tracker.accept(acceptedRid)) return
+          var t = String(res.text || '').trim()
+          if (t) {
+            Promise.resolve(addresseeP).catch(function () { return normalizeAddresseeEvidence(null, addresseeBase) }).then(function (ev) {
+              if (closed) return
+              var seq = nextFinalSeq()
+              if (branchBargeMode) { try { ev.__bargeOutcome = handleBranchSayOutcome } catch (e) {} }
+              deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch, addressee: ev })
+            })
+          } else {
+            resumeBranchDuck()
+            if ((typeof herCallOn === 'function' && herCallOn()) && typeof o.onPhase === 'function') o.onPhase('listening')
+            if (res.code === 'E_TIMEOUT_UPSTREAM') markMsg(asrErrorText(res))
+          }
+        }).catch(function (e) {
+          if (closed) return
+          resumeBranchDuck()
+          if (typeof o.onDegraded === 'function') o.onDegraded('识别失败，可看文字')
+          if ((typeof herCallOn === 'function' && herCallOn()) && typeof o.onPhase === 'function') o.onPhase('listening')
+          markMsg('语音失败：' + String((e && e.message) || e))
+        })
+      }
+      var diarizeUrl = ''
+      var diarizeTimeoutMs = 1200
+      try {
+        if (o && o.addressee && o.addressee.speaker) {
+          if (typeof o.addressee.speaker.diarizeUrl === 'string') diarizeUrl = o.addressee.speaker.diarizeUrl
+          if (typeof o.addressee.speaker.diarizeTimeoutMs === 'number' && isFinite(o.addressee.speaker.diarizeTimeoutMs)) diarizeTimeoutMs = Math.min(5000, Math.max(200, Math.round(o.addressee.speaker.diarizeTimeoutMs)))
+        }
+      } catch (e) {}
+      if (!diarizeUrl || !samples || samples.length < 800) { fallbackSingle(); return }
+      var diarizeP
+      try { diarizeP = probeDiarizeViaHttp(diarizeUrl, samples, session, diarizeTimeoutMs) } catch (e) { diarizeP = Promise.resolve(null) }
+      Promise.resolve(diarizeP).then(function (diar) {
+        if (closed) return
+        if (!diar || !Array.isArray(diar.segments)) { fallbackSingle(); return }
+        var speech = []
+        for (var i = 0; i < diar.segments.length; i++) {
+          var sg = diar.segments[i]
+          if (sg && sg.kind === 'speech' && (sg.endMs - sg.startMs) >= 120) speech.push(sg)
+        }
+        if (!speech.length) { finishNoSpeech('只听到环境音/噪音，未发送'); return }
+        if (typeof o.onPhase === 'function') o.onPhase('thinking')
+        markMsg('识别中…')
+        var delivered = []
+        var hadError = null
+        var chain = Promise.resolve()
+        speech.forEach(function (seg) {
+          chain = chain.then(function () {
+            if (closed) return undefined
+            var sa = Math.max(0, Math.floor(seg.startMs * 16))
+            var sb = Math.min(samples.length, Math.ceil(seg.endMs * 16))
+            if (sb - sa < 1600) return undefined
+            var segSamples = samples.slice(sa, sb)
+            var segWav = encodeWav(segSamples, 16000)
+            var segAudio = bytesToBase64(segWav)
+            var segRid = tracker.next()
+            var reqP
+            try { reqP = postAsr({ audio: segAudio, isFinal: true, requestId: segRid, session: session, clientMode: 'worklet' }) } catch (e) { reqP = Promise.reject(e) }
+            return Promise.resolve(reqP).then(function (res) {
+              if (closed) return
+              if (!res || !res.ok) { hadError = res || { ok: false }; return }
+              if (res.dropped) return
+              var accepted = res.requestId != null ? res.requestId : segRid
+              if (!tracker.accept(accepted)) return
+              var t = String(res.text || '').trim()
+              if (!t) return
+              delivered.push({ text: t, rid: accepted, t0: t0 + Math.round(seg.startMs), ev: evidenceFor(seg) })
+            }, function (e) { hadError = { ok: false, error: String((e && e.message) || e) } })
+          })
+        })
+        chain.then(function () {
+          if (closed) return
+          if (!delivered.length) {
+            if (hadError) markMsg(asrErrorText(hadError)); else markMsg('没听清，未发送')
+            resumeBranchDuck()
+            if (typeof o.onPhase === 'function') o.onPhase('listening')
+            return
+          }
+          delivered.forEach(function (item) {
             if (closed) return
             var seq = nextFinalSeq()
-            deliverText(t, turnBefore, { t0: t0, utteranceId: 'u-' + epoch + '-' + acceptedRid, seq: seq, epoch: epoch, addressee: ev })
+            var ev = item.ev
+            if (branchBargeMode) { try { ev.__bargeOutcome = handleBranchSayOutcome } catch (e) {} }
+            deliverText(item.text, turnBefore, { t0: item.t0, utteranceId: 'u-' + epoch + '-' + item.rid, seq: seq, epoch: epoch, addressee: ev })
           })
-        } else if (res.code === 'E_TIMEOUT_UPSTREAM') markMsg(asrErrorText(res))
+        }).catch(function (e) {
+          if (closed) return
+          resumeBranchDuck()
+          if ((typeof herCallOn === 'function' && herCallOn()) && typeof o.onPhase === 'function') o.onPhase('listening')
+          markMsg('语音失败：' + String((e && e.message) || e))
+        })
       }).catch(function (e) {
         if (closed) return
-        markMsg('语音失败：' + String((e && e.message) || e))
+        fallbackSingle()
       })
     }
     function handleEvent(ev) {
@@ -1131,8 +1357,28 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         interim = ''
         if (previewId !== null) invalidatePreview()
         previewId = null
+        resumeBranchDuck()
         markMsg('')
       }
+    }
+    function handleBranchSayOutcome(kind) {
+      if (!branchBargeMode) return
+      if (kind === 'ignored') {
+        if (ducked || suspended) { if (o.onBargeResume) o.onBargeResume() }
+        resetGateSegment()
+        return
+      }
+      var playing = typeof o.isPlayback === 'function' ? o.isPlayback() === true : true
+      if (playing && o.onBargeCommit) o.onBargeCommit()
+      resetGateSegment()
+    }
+    // 分支语义裁定前保持本地 duck（已静音/冻结位置）；ASR 失败、丢弃或空文本才恢复续播。
+    function resumeBranchDuck() {
+      if (!branchBargeMode || !ducked) return
+      ducked = false
+      if (o.onBargeResume) o.onBargeResume()
+      if (typeof o.barge.reset === 'function') o.barge.reset()
+      resetGateSegment()
     }
     function onMessage(ev) {
       if (closed) return
@@ -1154,7 +1400,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               maybeStartGateProbe()
             }
             handleBargeEvent(bev)
-            if (!bargeVoiced) resetGateSegment()
+            if (!bargeVoiced) {
+              if (branchBargeMode) { if (typeof o.barge.reset === 'function') o.barge.reset() }
+              else resetGateSegment()
+            }
           }
         } else {
           resetGateSegment()
@@ -1447,6 +1696,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     '.lh-scene .lh-stagewrap{position:absolute;left:0;top:0;border:0;border-radius:0;background:none}',
     '.lh-fig{width:100%;height:100%}',
     '.lh-stage{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}',
+    '.lh-stage-host{position:relative;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}',
+    '.lh-stage-host .lh-live2d-layer{position:absolute;left:0;top:0;width:100%;height:100%}',
+    '.lh-stage-host .lh-canvas{width:100%!important;height:100%!important;display:block}',
     '.lh-stage-off{width:100%;height:100%}',
     '.lh-canvas{width:100%;height:100%;display:block}',
     '.lh-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 10px 18px}',
@@ -1488,7 +1740,29 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     '.lh-call-dot{width:7px;height:7px;border-radius:50%;background:#34c759;flex:none;animation:lh-call-pulse 1.4s ease-in-out infinite}',
     '.lh-call-dot[data-phase="thinking"]{background:#f5a524}',
     '.lh-call-dot[data-phase="speaking"]{background:#3b82f6}',
+    '@property --lh-rim-angle{syntax:"<angle>";inherits:false;initial-value:0deg}',
+    '.lh-global-pop{position:fixed;right:16px;bottom:100px;z-index:68;width:252px;display:flex;flex-direction:column;border-radius:22px;overflow:hidden;background:#f4f7ff;color:var(--dsw-alias-label-primary,#1b1f23);font-size:11px;pointer-events:auto;isolation:isolate;touch-action:none;user-select:none;cursor:grab;box-shadow:0 2px 4px rgba(15,23,42,.10),0 10px 24px -8px rgba(15,23,42,.22),0 28px 64px -18px rgba(18,32,76,.50),0 0 0 1px rgba(255,255,255,.25);animation:lh-global-enter .48s cubic-bezier(.22,1,.36,1);will-change:transform,opacity}',
+    '.lh-global-pop::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.6px;background:conic-gradient(from var(--lh-rim-angle),#f8fbff 0deg,#b7d4ff 48deg,#a99cff 96deg,#f6dcc0 150deg,#9ee5f5 208deg,#d9c6ff 264deg,#ffffff 320deg,#f8fbff 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:lh-rim-spin 14s linear infinite;z-index:4;pointer-events:none;filter:drop-shadow(0 0 5px rgba(143,180,255,.55))}',
+    '.lh-global-pop::after{content:"";position:absolute;inset:1.6px;border-radius:20.4px;background:linear-gradient(155deg,rgba(255,255,255,.96) 0%,rgba(249,251,255,.88) 36%,rgba(238,244,255,.82) 72%,rgba(245,241,255,.86) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.38),inset 0 -28px 48px rgba(160,184,255,.14);backdrop-filter:blur(18px) saturate(1.18);z-index:1;pointer-events:none}',
+    '.lh-global-pop > *{position:relative;z-index:2}',
+    '.lh-global-pop button,.lh-global-pop .lh-ico{cursor:pointer}',
+    '.lh-global-pop .lh-scene{height:236px;background-color:transparent;background-image:radial-gradient(120% 92% at 50% -6%,rgba(255,255,255,.85) 0%,transparent 58%),linear-gradient(180deg,rgba(226,236,255,.32),rgba(255,255,255,0) 70%)}',
+    '.lh-global-pop .lh-dock{padding:7px 10px 8px;gap:8px;border-top-color:rgba(178,197,235,.28);background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(247,250,255,.55))}',
+    '.lh-global-pop .lh-callbar{margin:0 10px 8px;border:1px solid rgba(180,196,232,.26);background:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 12px -8px rgba(35,52,95,.25)}',
+    '.lh-global-pop .lh-callbar .lh-call-end{box-shadow:0 4px 10px -4px rgba(229,72,77,.55),inset 0 1px 0 rgba(255,255,255,.3)}',
+    '.lh-global-pop .lh-top{background:linear-gradient(180deg,rgba(255,255,255,.85) 0%,rgba(255,255,255,.45) 55%,transparent 100%)}',
+    '.lh-global-pop[data-lysmor-global-dragging="true"]{cursor:grabbing;box-shadow:0 4px 8px rgba(15,23,42,.12),0 18px 38px -12px rgba(15,23,42,.30),0 36px 80px -20px rgba(18,32,76,.55),0 0 0 1px rgba(255,255,255,.25)}',
+    '.lh-global-stage{cursor:grab}',
+    '.lh-global-badge{margin-left:auto;font-size:9px;line-height:1;padding:3px 6px;border-radius:999px;color:#4a5b7d;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(237,243,255,.78));border:1px solid rgba(177,196,235,.42);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(30,45,80,.08);white-space:nowrap;flex:none}',
+    '.lh-global-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px 9px;font-size:9px;line-height:1.2;color:var(--dsw-alias-label-tertiary,rgba(18,20,23,.48));white-space:nowrap;overflow:hidden;border-top:1px solid rgba(180,196,232,.22)}',
+    '.lh-global-meta .lh-global-ws{font-weight:600;color:var(--dsw-alias-label-secondary,rgba(18,20,23,.68));overflow:hidden;text-overflow:ellipsis}',
+    '.lh-global-meta .lh-global-sid{overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}',
+    '.lh-global-pop .lh-toast{padding:6px 12px 8px}',
     '@keyframes lh-call-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
+    '@keyframes lh-rim-spin{to{--lh-rim-angle:360deg}}',
+    '@keyframes lh-global-enter{0%{transform:translateY(18px) scale(.88);opacity:.35;filter:blur(4px)}55%{opacity:1;filter:blur(0)}100%{transform:translateY(0) scale(1);opacity:1;filter:blur(0)}}',
+    '@media (prefers-reduced-motion:reduce){.lh-global-pop,.lh-global-pop::before{animation:none!important}}',
+    '@media (max-width:520px){.lh-global-pop{right:8px;bottom:84px;width:236px}}',
     '.lh-call-stage{position:relative;width:100%;aspect-ratio:4/5;min-height:280px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,rgba(122,170,255,.16),transparent 70%),var(--dsw-alias-bg-base,#fff)}',
     '.lh-call-stage canvas{width:100%!important;height:100%!important}',
     '.lh-call-me{position:absolute;right:10px;bottom:10px;width:88px;height:66px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.24);background:#000;z-index:2}',
@@ -2362,7 +2636,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
             jsx('div', { key: 'n', className: 'lx-note' }, '情绪：' + text(mood.emotion || '—') + ' · 愉悦 ' + nfmt(mood.valence) + ' · 孤独 ' + nfmt(mood.lonely) + ' · 悲伤 ' + nfmt(mood.sad) + ' · 愤怒 ' + nfmt(mood.anger)),
           ]),
           jsx(Card, { key: 'env', title: '房间环境' }, [
-            jsx('div', { key: 't', className: 'lx-tags' }, [jsx('span', { key: 'l', className: 'lx-tag' }, '灯 ' + (env.lamp ? '开' : '关')), jsx('span', { key: 'v', className: 'lx-tag' }, '电视 ' + (env.tv ? '开' : '关')), jsx('span', { key: 'd', className: 'lx-tag' }, '视频 ' + (env.video ? '开' : '关')), jsx('span', { key: 's', className: 'lx-tag' }, '沉默 ' + (isNum(env.silence_min) ? Math.round(env.silence_min * 10) / 10 : text(env.silence_min)) + ' 分'), jsx('span', { key: 'u', className: 'lx-tag' }, '未回 ' + text(env.unanswered)), jsx('span', { key: 'p', className: 'lx-tag' }, '爸爸在说话 ' + (env.dad_talking ? '是' : '否'))]),
+            jsx('div', { key: 't', className: 'lx-tags' }, [jsx('span', { key: 'l', className: 'lx-tag' }, '灯 ' + (env.lamp ? '开' : '关')), jsx('span', { key: 'v', className: 'lx-tag' }, '电视 ' + (env.tv ? '开' : '关')), jsx('span', { key: 'd', className: 'lx-tag' }, '视频 ' + (env.video ? '开' : '关')), jsx('span', { key: 's', className: 'lx-tag' }, '沉默 ' + (isNum(env.silence_min) ? Math.round(env.silence_min * 10) / 10 : text(env.silence_min)) + ' 分'), jsx('span', { key: 'u', className: 'lx-tag' }, '未回 ' + text(env.unanswered)), jsx('span', { key: 'p', className: 'lx-tag' }, '对方在说话 ' + (env.dad_talking ? '是' : '否'))]),
             jsx('div', { key: 'w', className: 'lx-note' }, '窗外：' + text(live.window || '—') + ' · 时钟 ' + text(live.clock || '—') + ' · 光源 lamp=' + String(env.lamp)),
             jsx('div', { key: 'bg', className: 'lx-note' }, '8007 /bg/ 当前无窗外图片素材（/bg/' + text(live.window || 'afternoon') + '.jpg 实测 404）；不伪造窗外图。'),
           ]),
@@ -2785,56 +3059,15 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   }
   // 按钮与弹窗共享的悬停状态（按钮在输入坞，弹窗在 overlay，两处用同一份状态）。
   // drag = 用户拖拽弹窗相对初始锚点的位移（null 表示初始位置）；弹窗关闭即清空。
-  var HER_UI = { open: false, hidden: false, rect: null, drag: null, dragging: false, call: false, callKind: '', callPhase: 'idle', callSince: 0, work: null, speechQueued: null, subs: [], gate: { alive: false, holder: null, mine: false, canStart: true }, talkUnavailable: false }
+  var HER_UI = { open: false, hidden: false, rect: null, drag: null, dragging: false, call: false, callKind: '', callPhase: 'idle', callSince: 0, callId: '', controlSid: '', callToken: '', callDegraded: '', queueDepth: 0, callWorkspace: null, audioInputs: [], videoInputs: [], audioDeviceId: '', videoDeviceId: '', work: null, speechQueued: null, subs: [], gate: { alive: false, holder: null, mine: false, canStart: true }, voiceFallbackFrom: '', voiceFallbackAt: 0, visionAt: 0, visionOk: false, visionError: '', visionSource: '' }
   // 工作进度类别中文表：与 src/turn/progress.js 的 CATEGORY_LABELS 逐字一致（tests/playback-client.test.mjs 比对，防双实现漂移）。
   // 只含类别中文，不含工具名/参数/结果；服务端清洗后只下发 category。
   var CATEGORY_LABELS = { 'fs-read': '看文件', 'fs-write': '写文件', shell: '跑命令', search: '查找', web: '查资料', subagent: '叫助手', schedule: '排计划', other: '忙一下' }
   function herEmit() { HER_UI.subs.slice().forEach(function (f) { try { f() } catch (e) {} }) }
   function herSub(f) { HER_UI.subs.push(f); return function () { var i = HER_UI.subs.indexOf(f); if (i >= 0) HER_UI.subs.splice(i, 1) } }
   function herSet(patch) { Object.assign(HER_UI, patch); herEmit() }
-  function herSetTalkUnavailable(v) { v = !!v; if (HER_UI.talkUnavailable === v) return; HER_UI.talkUnavailable = v; herEmit() }
-  // 会话互斥：语音 / 视频通话全进程同一时刻只允许一个会话持有（宿主全局租约是唯一事实源）。
-  // 别的会话持有时 gate.canStart=false → 弹窗禁用语音/视频按钮；本地缓存被绕过时宿主 409 兜底。
-  function herGateBlocked() {
-    var g = HER_UI.gate
-    return !!(g && g.alive === true && g.canStart === false)
-  }
-  function herGateTitle() {
-    var g = HER_UI.gate
-    if (!herGateBlocked() || !g || !g.holder) return ''
-    return (g.holder.mode === 'video' ? '另一个会话正在进行视频通话' : '另一个会话正在进行语音通话')
-  }
-  var herModeChain = Promise.resolve(true)
-  function herVoiceMode(mode) {
-    var sid = HER_UI.sid || dshCurrentId()
-    if (mode !== 'off' && herGateBlocked()) {
-      if (HER_CTL && typeof HER_CTL.notice === 'function') HER_CTL.notice(herGateTitle() + '，先结束它')
-      herEmit()
-      return Promise.resolve(false)
-    }
-    HER_CTL.mode = mode
-    if (mode !== 'off') HER_CTL.sid = sid; else if (HER_CTL.sid === sid) HER_CTL.sid = ''
-    herEmit()
-    if (!sid) return Promise.resolve(false)
-    // 串行发送：stopVoice→off 紧跟 video 时，保证宿主最终状态是后一次意图，而不是被先到的 off 释放掉租约。
-    herModeChain = herModeChain.then(function () {
-      return postJson(API.voiceMode, { session: sid, mode: mode, hb: 1 }).then(function (d) {
-        if (d && d.gate) HER_UI.gate = d.gate
-        if (d && d.ok) return true
-        if (mode !== 'off') {
-          // 宿主判定被别的会话占用：本地退回，别让两个会话同时显示在通话
-          if (HER_CTL.mode === mode) HER_CTL.mode = 'off'
-          if (mode === 'video' && HER_UI.call) herSet({ call: false, callSid: null })
-          if (HER_CTL && typeof HER_CTL.notice === 'function') HER_CTL.notice(herGateTitle() + '，先结束它')
-        }
-        herEmit()
-        return false
-      }).catch(function () { return true })
-    })
-    return herModeChain
-  }
+  // 全局通话：同一宿主进程只有一个活动通话；会话/工作区切换不释放。由模块级 CALL 控制器与 /call/* 驱动。
   function herSetHandsfreeLocal(v) { HER_UI.handsfree = !!v; herEmit() }
-  function herCallHere(sid) { return HER_UI.call === true && (!HER_UI.callSid || HER_UI.callSid === (sid || HER_UI.sid || dshCurrentId())) }
   function herCallOn() { return HER_UI.callKind === 'voice' || HER_UI.callKind === 'video' }
   function herCallIs(kind) { return HER_UI.callKind === kind }
   function herWorkSec(w) {
@@ -2843,30 +3076,18 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var ms = base + Math.max(0, Date.now() - at)
     return Math.max(0, Math.floor(ms / 1000))
   }
-  // 呼叫条文案合并（§5.5-3）：speaking 优先（callPhase==='speaking' 或 SPEECH 正在播）；
-  // 否则按 HER_UI.work.phase 映射；idle/未知回落既有 听/想 逻辑。不覆盖 callPhase。
+  // 呼叫条文案只反映当前全局通话自身的相位（不再借用当前查看会话的 work 状态）。
   function herCallLabel() {
     if (!herCallOn()) return ''
     var speaking = HER_UI.callPhase === 'speaking' || (typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.isActive === 'function' && SPEECH.isActive())
     if (speaking) return '她在说'
-    var w = HER_UI.work
-    if (w && typeof w === 'object') {
-      var phase = w.phase
-      if (phase === 'thinking') return '她在想… · ' + herWorkSec(w) + 's'
-      if (phase === 'tool') {
-        var cat = CATEGORY_LABELS[w.category] || CATEGORY_LABELS.other
-        var stepN = Number(w.step)
-        if (w.step != null && isFinite(stepN) && stepN > 0) return cat + '… · 第 ' + stepN + ' 步 · ' + herWorkSec(w) + 's'
-        return cat + '… · ' + herWorkSec(w) + 's'
-      }
-      if (phase === 'streaming') return '她在说'
-      if (phase === 'finalizing') return '她在整理…'
-      if (phase === 'aborted') return '已停止'
-    }
-    return HER_UI.callPhase === 'thinking' ? '她在想…' : '在听你说'
+    if (HER_UI.callPhase === 'thinking') return '她在想…'
+    if (HER_UI.callPhase === 'connecting') return '正在接通…'
+    if (HER_UI.callPhase === 'degraded' || HER_UI.callDegraded) return '已降级：' + (HER_UI.callDegraded || '语音受限')
+    return '在听你说'
   }
   function herCallClock(since) { var s = since ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0; return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2) }
-  function herLocked() { return herCallHere() || herCallOn() || HER_CTL.rec === true }
+  function herLocked() { return herCallOn() || HER_CTL.rec === true }
   function herClose() {
     if (herLocked()) return
     if (herCloseTimer) { clearTimeout(herCloseTimer); herCloseTimer = null }
@@ -2898,8 +3119,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }, 180)
   }
   function herKeepOpen() { if (herCloseTimer) { clearTimeout(herCloseTimer); herCloseTimer = null } if (HER_UI.open) return; HER_UI.open = true; herEmit() }
-  // 语音对话控制：由输入坞里的「她」按钮组件持有 inputActions，弹窗按钮只是调用它。
-  var HER_CTL = { call: null, hangup: null, rec: false, msg: '', mode: 'off' }
+  // 通话控制：模块级 CALL 单例持有麦克风/VAD/通话状态；弹窗、全局 HUD 只是调用它。
+  var HER_CTL = { call: null, hangup: null, rec: false, msg: '' }
   // TTS 失败文本回退：SPEECH 在模块作用域不能直接引用 HerDock 的局部 markMsg，这里经 HER_CTL.notice 转发。
   // 保留同名 markMsg，让失败回退统一为 markMsg('我说不出来，你看字')；上下文里的文本气泡仍由既有消息渲染保留。
   function markMsg(m) { try { if (HER_CTL && typeof HER_CTL.notice === 'function') HER_CTL.notice(m) } catch (e) {} }
@@ -2913,7 +3134,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   var SPEECH = (function () {
     var TTS_CONCURRENCY = 2
     var PLAYED_THROTTLE_MS = 200
-    var st = { ctx: null, gain: null, sources: [], nextAt: 0, active: false, subs: [], gen: 0, ac: null, acs: [], seen: {},
+    var st = { ctx: null, gain: null, analyser: null, levelData: null, sources: [], nextAt: 0, active: false, subs: [], gen: 0, ac: null, acs: [], seen: {},
       ducking: false, runStart: 0, played: 0, total: 0,
       items: [], metas: {}, orderSeq: 0, inflight: 0, fades: [], playedTimer: null, limit: TTS_CONCURRENCY }
     function emit() { st.subs.slice().forEach(function (f) { try { f(st.active) } catch (e) {} }) }
@@ -2930,6 +3151,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (!st.ctx) st.ctx = new C()
       if (!st.ducking) tryResume(st.ctx)
       if (!st.gain) { st.gain = st.ctx.createGain(); st.gain.gain.value = 1; st.gain.connect(st.ctx.destination) }
+      if (!st.analyser) {
+        try {
+          st.analyser = st.ctx.createAnalyser()
+          st.analyser.fftSize = 256
+          st.levelData = new Uint8Array(st.analyser.fftSize)
+          st.gain.connect(st.analyser)
+        } catch (e) { st.analyser = null }
+      }
       return st.ctx
     }
     // 必须在用户点击手势的同步栈里调用（startCall 入口）：提前创建/恢复 AudioContext。
@@ -2964,7 +3193,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       item.resolved = true
       try { if (typeof item.resolveDone === 'function') item.resolveDone(null) } catch (e) {}
     }
-    function removeItem(item) { var k = st.items.indexOf(item); if (k >= 0) st.items.splice(k, 1) }
+    function removeItem(item) { var k = st.items.indexOf(item); if (k >= 0) st.items.splice(k, 1); if (typeof HER_UI !== 'undefined') HER_UI.queueDepth = st.items.length }
     function orderKey(it) { return isNum(it.seq) ? it.seq : 1e12 }
     function compareItems(a, b) { var ka = orderKey(a), kb = orderKey(b); return ka !== kb ? ka - kb : a.order - b.order }
     function stopSources(list) { (list || []).forEach(function (s) { try { s.onended = null; s.stop(0) } catch (e) {} }) }
@@ -3052,7 +3281,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       item.chunks = []
       removeItem(item)
       if (item.gen !== st.gen) return
-      try { markMsg('我说不出来，你看字') } catch (e) {}
+      try {
+        markMsg('我说不出来，你看字')
+        if (typeof HER_UI !== 'undefined') {
+          HER_UI.callDegraded = '语音合成失败，可看文字'
+          if (typeof herCallOn === 'function' && herCallOn() && typeof herSet === 'function') herSet({ callPhase: 'degraded' })
+        }
+      } catch (e) {}
       pumpFetch()
       pumpSchedule()
     }
@@ -3142,7 +3377,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       }
       return st.limit
     }
-    function readStream(reader, item, gen) {
+    function readStream(reader, item, gen, onActivity) {
       var dec = new TextDecoder(); var carry = ''; var sawData = false; var rawTail = ''
       function handleLine(line) {
         var trimmed = String(line || '').trim()
@@ -3155,6 +3390,16 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           try { msg = JSON.parse(payload) } catch (e) { throw new Error('语音流 JSON 解析失败') }
           if (!msg || typeof msg !== 'object') return
           if (msg.error || msg.ok === false) throw new Error(String(msg.error || '语音合成失败'))
+          if (msg.done && msg.fallbackFrom) {
+            try {
+              if (st.fallbackFrom !== msg.fallbackFrom) {
+                st.fallbackFrom = msg.fallbackFrom
+                herSet({ voiceFallbackFrom: msg.fallbackFrom, voiceFallbackAt: Date.now() })
+                markMsg('自定义音色流式暂不可用，已改用预置音色朗读（可到语音页查看状态）')
+              }
+            } catch (e) {}
+            return
+          }
           if (msg.pcm && !item.failed && gen === st.gen) {
             item.chunks.push(msg.pcm)
             item.fetchDur += Math.floor(b64len(msg.pcm) / 2) / 24000
@@ -3174,6 +3419,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       }
       function pump() {
         return reader.read().then(function (step) {
+          if (typeof onActivity === 'function') onActivity()
           if (gen !== st.gen) { try { reader.cancel() } catch (e) {} return null }
           if (step.done) {
             if (carry) { var last = carry; carry = ''; try { handleLine(last) } catch (e) { return Promise.reject(e) } }
@@ -3198,9 +3444,20 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       st.ac = ctl
       st.acs.push(ctl)
       var settled = false
+      var stallTimer = null
+      function bumpStall() {
+        if (settled) return
+        if (stallTimer) { try { clearTimeout(stallTimer) } catch (e) {} }
+        stallTimer = setTimeout(function () {
+          if (settled) return
+          try { ctl.abort() } catch (e) {}
+          fail(new Error('语音流超时'))
+        }, 12000)
+      }
       function done() {
         if (settled) return
         settled = true
+        if (stallTimer) { try { clearTimeout(stallTimer) } catch (e) {} ; stallTimer = null }
         var k = st.acs.indexOf(ctl)
         if (k >= 0) { st.acs.splice(k, 1); st.inflight = Math.max(0, st.inflight - 1) }
         if (st.ac === ctl) st.ac = null
@@ -3214,6 +3471,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         done()
       }
       var req
+      bumpStall()
       try {
         req = fetch(API.voiceStream, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(item.requestBody || {}), signal: ctl.signal })
       } catch (e) { fail(e); return }
@@ -3238,7 +3496,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           if (typeof r.json === 'function') return r.json().then(function (j) { if (j && (j.ok === false || j.error)) throw new Error(String(j.error || '语音合成失败')); return null })
           return null
         }
-        return readStream(r.body.getReader(), item, gen)
+        return readStream(r.body.getReader(), item, gen, bumpStall)
       }).then(function () {
         if (gen !== st.gen) { done(); return }
         if (!item.failed) {
@@ -3289,6 +3547,19 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (st.total > 0) sec = Math.min(sec, st.total)
       return Math.max(0, Math.round(sec * 1000))
     }
+    // 当前朗读音频的响度（0..1），供 Live2D 口型同步；不在播放时归零。
+    function level() {
+      try {
+        if (!st.active || st.ducking || !st.analyser || !st.ctx || st.ctx.state !== 'running') return 0
+        st.analyser.getByteTimeDomainData(st.levelData)
+        var n = st.levelData.length
+        if (!n) return 0
+        var sum = 0
+        for (var i = 0; i < n; i++) { var v = (st.levelData[i] - 128) / 128; sum += v * v }
+        var rms = Math.sqrt(sum / n)
+        return Math.max(0, Math.min(1, (rms - 0.01) * 6))
+      } catch (e) { return 0 }
+    }
     function stop() {
       st.gen += 1
       accrue()
@@ -3301,6 +3572,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var list = st.sources.splice(0)
       var oldItems = st.items.splice(0)
       oldItems.forEach(function (it) { resolveItem(it) })
+      if (typeof HER_UI !== 'undefined') HER_UI.queueDepth = 0
       st.nextAt = 0
       st.ducking = false
       stopPlayedTicker()
@@ -3355,13 +3627,17 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (isNum(body && body.seq)) seq = body.seq
       else if (isNum(meta.seq)) seq = meta.seq
       var chars = (body && isNum(body.chars)) ? Math.max(0, Math.round(body.chars)) : txt.length
+      var reqBody = Object.assign({}, body || {}, session ? { session: session } : {})
+      if (meta.emotion != null && reqBody.emotion == null) reqBody.emotion = meta.emotion
+      if (meta.intensity != null && reqBody.intensity == null) reqBody.intensity = meta.intensity
       var item = { key: body && body._id != null ? String(body._id) : '', seq: seq, order: ++st.orderSeq,
         sentenceId: sentenceId, lane: lane, turn: turn, session: session, chars: chars, gen: gen,
-        requestBody: body || {}, started: false, received: false, failed: false, scheduledAll: false,
+        requestBody: reqBody, started: false, received: false, failed: false, scheduledAll: false,
         chunks: [], fetchDur: 0, duration: 0, audioStart: 0, audioEnd: 0, pendingSrc: 0, lastPushedSrc: null,
         lastReportAt: 0, finalReported: false, resolveDone: null, resolved: false }
       var p = new Promise(function (resolve) { item.resolveDone = resolve })
       st.items.push(item)
+      if (typeof HER_UI !== 'undefined') HER_UI.queueDepth = st.items.length
       st.items.sort(compareItems)
       pumpFetch()
       pumpSchedule()
@@ -3369,7 +3645,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }
     function speak(body) { stop(); return enqueue(body) }
     return { speak: speak, enqueue: enqueue, meta: rememberMeta, stop: stop, duck: duck, suspend: suspend, resume: resume, unlock: unlock, playedMs: playedMs,
-      offsetCharsFor: offsetCharsFor,
+      offsetCharsFor: offsetCharsFor, level: level,
       setConcurrency: setConcurrency,
       isActive: function () { return st.active }, isDucked: function () { return st.ducking },
       isAudible: function () { return st.active || st.ducking }, gen: function () { return st.gen },
@@ -3615,8 +3891,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   function reportInterrupt(sid, ms, opts) {
     try {
       var body = { session: sid, played_ms: Math.max(0, Math.round(Number(ms) || 0)) }
-      // M1-3：barge commit 只停播 + 记 played 边界，不 cancel W；旧调用缺省仍 cancel（兼容旧宿主）。
+      // 打断默认只停播并记 played 边界；全局通话的 barge 显式传 cancel:true 时真正取消服务端 turn。
       if (opts && opts.cancel === false) body.cancel = false
+      if (opts && opts.cancel === true) body.cancel = true
       postJson(API.interrupt, body).then(function (r) {
         if (r && r.ok && r.cut) return
       }).catch(function () {})
@@ -3668,6 +3945,38 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       { id: 'ParamEyeBallX', keys: [[0, 0], [0.3, 0.85], [0.75, 0.85], [1, 0]] },
       { id: 'ParamAngleX', keys: [[0, 0], [0.3, 10], [0.75, 10], [1, 0]] },
     ] },
+    angry: { ms: 1400, tracks: [
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.25, -0.55], [0.75, -0.55], [1, 0]] },
+      { id: 'ParamBrowLY', keys: [[0, 0], [0.25, -0.35], [0.75, -0.35], [1, 0]] },
+      { id: 'ParamBrowRY', keys: [[0, 0], [0.25, -0.35], [0.75, -0.35], [1, 0]] },
+      { id: 'ParamAngleZ', keys: [[0, 0], [0.25, -5], [0.75, -5], [1, 0]] },
+    ] },
+    think: { ms: 1600, tracks: [
+      { id: 'ParamAngleX', keys: [[0, 0], [0.3, 8], [0.8, 8], [1, 0]] },
+      { id: 'ParamAngleY', keys: [[0, 0], [0.3, -5], [0.8, -5], [1, 0]] },
+      { id: 'ParamEyeBallX', keys: [[0, 0], [0.3, 0.35], [0.8, 0.35], [1, 0]] },
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.3, -0.2], [0.8, -0.2], [1, 0]] },
+    ] },
+    wink: { ms: 1000, tracks: [
+      { id: 'ParamEyeLOpen', keys: [[0, 1], [0.25, 0.05], [0.7, 0.05], [1, 1]] },
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.25, 0.75], [0.75, 0.75], [1, 0]] },
+    ] },
+    sleepy: { ms: 1800, tracks: [
+      { id: 'ParamEyeLOpen', keys: [[0, 1], [0.3, 0.15], [0.8, 0.15], [1, 1]] },
+      { id: 'ParamEyeROpen', keys: [[0, 1], [0.3, 0.15], [0.8, 0.15], [1, 1]] },
+      { id: 'ParamAngleY', keys: [[0, 0], [0.3, 7], [0.8, 7], [1, 0]] },
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.3, 0.25], [0.8, 0.25], [1, 0]] },
+    ] },
+    heart: { ms: 1600, tracks: [
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.25, 0.85], [0.8, 0.85], [1, 0]] },
+      { id: 'ParamEyeLOpen', keys: [[0, 1], [0.25, 0.82], [0.8, 0.82], [1, 1]] },
+      { id: 'ParamEyeROpen', keys: [[0, 1], [0.25, 0.82], [0.8, 0.82], [1, 1]] },
+      { id: 'ParamAngleZ', keys: [[0, 0], [0.3, 6], [0.75, 6], [1, 0]] },
+    ] },
+    pout: { ms: 1400, tracks: [
+      { id: 'ParamMouthForm', keys: [[0, 0], [0.25, -0.5], [0.75, -0.5], [1, 0]] },
+      { id: 'ParamAngleX', keys: [[0, 0], [0.3, -5], [0.75, -5], [1, 0]] },
+    ] },
   }
   function live2dSample(keys, t) {
     if (!keys || !keys.length) return 0
@@ -3705,6 +4014,16 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var cm = live2dCoreModel(model)
       if (!cm) return
       var now = Date.now()
+      // 视线/跟随作为基线先写；之后的预设、hold 与参数动画可以显式覆盖头眼参数。
+      var lk = LIVE2D_CTL.follow ? LIVE2D_CTL.mouse : LIVE2D_CTL.look
+      if (lk) {
+        try {
+          cm.setParameterValueById('ParamAngleX', (Number(lk.x) || 0) * 30)
+          cm.setParameterValueById('ParamAngleY', -(Number(lk.y) || 0) * 30)
+          cm.setParameterValueById('ParamEyeBallX', Number(lk.x) || 0)
+          cm.setParameterValueById('ParamEyeBallY', -(Number(lk.y) || 0))
+        } catch (e) {}
+      }
       var cur = model.__lxPreset
       if (cur) {
         var pt = (now - cur.start) / cur.ms
@@ -3717,7 +4036,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         }
       }
       for (var k in LIVE2D_CTL.hold) { try { cm.setParameterValueById(k, LIVE2D_CTL.hold[k]) } catch (e) {} }
-      for (var a = LIVE2D_CTL.anims.length - 1; a >= 0; a--) {
+      for (var a = 0; a < LIVE2D_CTL.anims.length;) {
         var an = LIVE2D_CTL.anims[a]
         var t = an.durationMs > 0 ? Math.min(1, (now - an.at) / an.durationMs) : 1
         var e = live2dEase(an.easing, t)
@@ -3729,19 +4048,49 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         if (t >= 1) {
           if (an.hold) { for (var p2 in an.params) LIVE2D_CTL.hold[p2] = Number(an.params[p2]) }
           LIVE2D_CTL.anims.splice(a, 1)
+        } else a++
+      }
+      // 口型同步：只在正在发声（或刚停下的那一帧归零）时覆盖 ParamMouthOpenY；静音时不压掉表情/参数预设的嘴型。
+      try {
+        var lv = (typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.level === 'function') ? Number(SPEECH.level()) || 0 : 0
+        lv = Math.max(0, Math.min(1, lv))
+        var audible = false
+        try { audible = !!(typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.isAudible === 'function' && SPEECH.isAudible()) } catch (e2) {}
+        if (lv > 0.001 || audible || model.__lxMouthActive) {
+          cm.setParameterValueById('ParamMouthOpenY', lv)
+          model.__lxMouth = lv
+          model.__lxMouthActive = lv > 0.001
         }
-      }
-      var lk = LIVE2D_CTL.follow ? LIVE2D_CTL.mouse : LIVE2D_CTL.look
-      if (lk) {
-        try {
-          cm.setParameterValueById('ParamAngleX', (Number(lk.x) || 0) * 30)
-          cm.setParameterValueById('ParamAngleY', -(Number(lk.y) || 0) * 30)
-          cm.setParameterValueById('ParamEyeBallX', Number(lk.x) || 0)
-          cm.setParameterValueById('ParamEyeBallY', -(Number(lk.y) || 0))
-        } catch (e) {}
-      }
+      } catch (e) {}
     })
     model.__lxHook = true
+  }
+  function live2dApplyExpression(model, name) {
+    if (!model || !name) return false
+    try {
+      if (typeof model.expression !== 'function') return false
+      var im = model.internalModel || {}
+      var mm = im.motionManager || {}
+      var em = mm.expressionManager || null
+      var defs = em && Array.isArray(em.definitions) ? em.definitions : []
+      var idx = -1
+      for (var i = 0; i < defs.length; i++) {
+        var nm = defs[i] && (defs[i].Name || defs[i].name)
+        if (typeof nm === 'string' && nm.toLowerCase() === String(name).toLowerCase()) { idx = i; break }
+      }
+      if (defs.length && idx < 0) return false
+      model.expression(idx >= 0 ? idx : name)
+      return true
+    } catch (e) { return false }
+  }
+  function live2dClearExpression(model) {
+    try {
+      var im = model && model.internalModel || {}
+      var mm = im.motionManager || {}
+      var em = mm.expressionManager || null
+      if (em && typeof em.resetExpression === 'function') { em.resetExpression(); return true }
+    } catch (e) {}
+    return false
   }
   function live2dApplyPreset(model, name) {
     var p = LIVE2D_PRESETS[name]
@@ -3759,8 +4108,20 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     for (var id in p) {
       try { from[id] = Number(live2dCoreModel(model).getParameterValueById(id)) } catch (e) { from[id] = Number(p[id]) }
     }
+    // 新动画接管同参数，避免旧的长动画在之后继续把参数拉回去。
+    LIVE2D_CTL.anims = (LIVE2D_CTL.anims || []).filter(function (a) {
+      if (!a || !a.params) return true
+      for (var id in p) if (Object.prototype.hasOwnProperty.call(a.params, id)) return false
+      return true
+    })
     LIVE2D_CTL.anims.push({ at: Date.now(), durationMs: Number(item.durationMs) || 0, easing: String(item.easing || 'easeOut'), params: p, from: from, hold: !!item.hold })
     return true
+  }
+  function live2dCancelPerform() {
+    var list = LIVE2D_CTL.performTimers || []
+    for (var i = 0; i < list.length; i++) { try { clearTimeout(list[i]) } catch (e) {} }
+    LIVE2D_CTL.performTimers = []
+    LIVE2D_CTL.performGen = (Number(LIVE2D_CTL.performGen) || 0) + 1
   }
   // M4-5 §5.9 第 1 条 / S-32：优先 2（NORMAL），显式 0 不得被 || 吞掉；库拒绝要有可见记录。
   var live2dMotionRejected = (typeof window !== 'undefined' && Array.isArray(window.__lysmorMotionRejected)) ? window.__lysmorMotionRejected : []
@@ -3803,7 +4164,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   function live2dCommand(model, item) {
     if (!model || !item) return 'unknown'
     var op = String(item.op || '')
-    if (op === 'reset') { LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false; model.__lxPreset = null; return 'reset' }
+    if (op === 'reset') { live2dCancelPerform(); LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false; model.__lxPreset = null; model.__lxMouthActive = false; live2dClearExpression(model); return 'reset' }
     if (op === 'look') {
       if (item.follow === true) LIVE2D_CTL.follow = true
       else { LIVE2D_CTL.follow = false; LIVE2D_CTL.look = { x: Number(item.x) || 0, y: Number(item.y) || 0 } }
@@ -3811,6 +4172,35 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       return 'look'
     }
     if (op === 'params') return live2dPushParams(model, item) ? 'params' : 'unknown'
+    if (op === 'expression') return live2dApplyExpression(model, String(item.name || '')) ? 'expression' : 'unknown'
+    if (op === 'emotion') {
+      var okE = false
+      if (item.preset && live2dApplyPreset(model, String(item.preset))) okE = true
+      var exprOk = false
+      if (item.expression) { try { exprOk = live2dApplyExpression(model, String(item.expression)) } catch (e) {} if (exprOk) okE = true }
+      // 情绪没有表情或表情不可用时，清掉上一个情绪残留的 expression（如 heart 的眼睛）。
+      if (!item.expression || !exprOk) { try { live2dClearExpression(model) } catch (e) {} }
+      LIVE2D_CTL.emotion = String(item.emotion || '')
+      return okE ? 'emotion' : 'unknown'
+    }
+    if (op === 'perform') {
+      var steps = Array.isArray(item.steps) ? item.steps : []
+      if (!steps.length) return 'unknown'
+      live2dCancelPerform()
+      var gen = LIVE2D_CTL.performGen
+      var timers = []
+      LIVE2D_CTL.performTimers = timers
+      for (var si = 0; si < steps.length; si++) {
+        (function (step) {
+          var delay = Math.max(0, Math.min(5000, Number(step && step.delayMs) || 0))
+          var tm = setTimeout(function () {
+            try { if (gen === LIVE2D_CTL.performGen && LIVE2D_STAGE.model === model && step) live2dCommand(model, step) } catch (e) {}
+          }, delay)
+          timers.push(tm)
+        })(steps[si])
+      }
+      return 'perform'
+    }
     if (op === 'motion') {
       var group = String(item.group || 'idle')
       var index = Number(item.index) || 0
@@ -3823,9 +4213,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   function live2dDispatch(model, action, priority) {
     if (!model || !action) return 'unknown'
     var defs = (model.internalModel && model.internalModel.motionManager && model.internalModel.motionManager.definitions) || null
-    if (defs && defs[action] && typeof model.motion === 'function') {
+    var groupKey = ''
+    if (defs) {
+      if (defs[action]) groupKey = action
+      else { for (var k in defs) { if (k && k.toLowerCase() === String(action).toLowerCase()) { groupKey = k; break } } }
+    }
+    if (groupKey && typeof model.motion === 'function') {
       var pr = Number.isFinite(Number(priority)) ? Number(priority) : 2
-      return live2dInvokeMotion(model, action, 0, pr)
+      return live2dInvokeMotion(model, groupKey, 0, pr)
     }
     if (LIVE2D_PRESETS[action] && live2dApplyPreset(model, action)) return 'preset'
     return 'unknown'
@@ -3849,131 +4244,247 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     LIVE2D.loading.catch(function () { LIVE2D.loading = null })
     return LIVE2D.loading
   }
-  function Live2DView(props) {
-    var s = react.useState('loading'); var st = s[0]; var setSt = s[1]
-    var s2 = react.useState(''); var err = s2[0]; var setErr = s2[1]
-    var hostRef = react.useRef(null)
-    react.useEffect(function () {
-      var alive = true
-      var app = null
-      var model = null
-      var pollTimer = null
-      var ro = null
-      var W = 0
-      var H = 0
-      function fit() {
-        if (!model || !W || !H) return
-        var im = model.internalModel || {}
-        var iw = Number(im.width) || 1
-        var ih = Number(im.height) || 1
-        // 用模型恒定的画布尺寸算缩放（不用随动作变化的 bounds），四周留 14% 余量避免动作抬高时裁掉头顶。
-        var sc = Math.min(W / iw, H / ih) * 0.86
-        try { model.anchor.set(0.5, 0.5) } catch (e) {}
-        try { model.scale.set(sc) } catch (e) {}
-        try { model.position.set(W / 2, H * 0.47) } catch (e) {}
+  // 临时测试形象：DeepSeek-chan（大肥鱼，来源/许可见 assets/live2d/NOTICE.md）；
+  // 加载失败时回退到随包自带的 c_0120，避免素材缺失让弹窗直接白屏。
+  function live2dLoadModel(l2d) {
+    var urls = [
+      API.live2d + '/model/deepseek-chan/model.model3.json',
+      API.live2d + '/model/c_0120.model3.json',
+    ]
+    function tryAt(i) {
+      return l2d.Live2DModel.from(urls[i]).catch(function (err) {
+        if (i + 1 < urls.length) return tryAt(i + 1)
+        throw err
+      })
+    }
+    return tryAt(0)
+  }
+  // Live2D 单例舞台：形象(PIXI app/model/canvas)不随 DSH 会话切换、overlay 重挂或弹窗卸载销毁。
+  // 多个 Live2DView（会话弹窗 / 全局通话弹窗 / 视频窗）同时挂载时，只有一个 active 且优先级最高的 host 拥有 canvas；
+  // host 变化时只重挂同一个 canvas 并强制重新量尺寸 + 适配，避免切会话后模型丢失或顶部被裁。
+  var LIVE2D_STAGE = {
+    started: false, ready: false, failed: false, err: '', wrap: null, canvas: null, app: null, model: null,
+    host: null, hostEntry: null, ro: null, W: 0, H: 0, subs: new Set(), pointerBound: false, pollTimer: null,
+    hosts: new Map(), hostSeq: 0, resizeTimer: null,
+  }
+  function live2dStageNotify() {
+    try { LIVE2D_STAGE.subs.forEach(function (fn) { try { fn() } catch (e) {} }) } catch (e) {}
+  }
+  function live2dStageMakeWrap() {
+    var S = LIVE2D_STAGE
+    if (S.wrap) return S.wrap
+    var wrap = document.createElement('div')
+    wrap.className = 'lh-fig lh-live2d-layer'
+    wrap.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'
+    var canvas = document.createElement('canvas')
+    canvas.className = 'lh-canvas'
+    wrap.appendChild(canvas)
+    S.wrap = wrap; S.canvas = canvas
+    return wrap
+  }
+  function live2dStageScheduleResize() {
+    var S = LIVE2D_STAGE
+    try { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { live2dStageResize() }) } catch (e) {}
+    try {
+      if (S.resizeTimer) clearTimeout(S.resizeTimer)
+      S.resizeTimer = setTimeout(function () { S.resizeTimer = null; live2dStageResize() }, 90)
+    } catch (e) {}
+  }
+  function live2dStageResize() {
+    var S = LIVE2D_STAGE
+    var host = S.host
+    if (!host || !S.app) return
+    var w = Math.round(host.clientWidth || 0)
+    var h = Math.round(host.clientHeight || 0)
+    if (!w || !h) return
+    if (w !== S.W || h !== S.H) {
+      S.W = w; S.H = h
+      try { S.app.renderer.resize(w, h) } catch (e) {}
+      try { S.canvas.style.width = w + 'px'; S.canvas.style.height = h + 'px' } catch (e) {}
+    }
+    live2dStageFit()
+  }
+  function live2dStageFit() {
+    var S = LIVE2D_STAGE
+    var model = S.model
+    if (!model || !S.W || !S.H) return
+    var im = model.internalModel || {}
+    var iw = Number(im.width) || 1
+    var ih = Number(im.height) || 1
+    // 用模型恒定画布尺寸算缩放；四周留 14% 余量避免动作抬高时裁掉头顶。
+    var sc = Math.min(S.W / iw, S.H / ih) * 0.86
+    try { model.anchor.set(0.5, 0.5) } catch (e) {}
+    try { model.scale.set(sc) } catch (e) {}
+    try { model.position.set(S.W / 2, S.H * 0.47) } catch (e) {}
+  }
+  function live2dStagePointer(e) {
+    var S = LIVE2D_STAGE
+    var host = S.host
+    if (!host || !document.body || !document.body.contains(host)) return
+    var r = host.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    var x = ((e.clientX - r.left) / r.width) * 2 - 1
+    var y = ((e.clientY - r.top) / r.height) * 2 - 1
+    LIVE2D_CTL.mouse = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }
+  }
+  function live2dStagePick() {
+    var S = LIVE2D_STAGE
+    var best = null
+    S.hosts.forEach(function (entry) {
+      if (!entry || !entry.active || !entry.el || !entry.el.isConnected) return
+      if (!best || entry.priority > best.priority || (entry.priority === best.priority && entry.seq > best.seq)) best = entry
+    })
+    return best
+  }
+  function live2dStageDetachHost() {
+    var S = LIVE2D_STAGE
+    if (S.wrap && S.wrap.parentNode) { try { S.wrap.parentNode.removeChild(S.wrap) } catch (e) {} }
+    if (S.ro) { try { S.ro.disconnect() } catch (e) {} ; S.ro = null }
+    S.hostEntry = null; S.host = null; S.W = 0; S.H = 0
+  }
+  function live2dStageApplyOwner() {
+    var S = LIVE2D_STAGE
+    var next = live2dStagePick()
+    if (S.hostEntry && next && S.hostEntry.el === next.el) {
+      S.hostEntry = next; S.host = next.el
+      return
+    }
+    live2dStageDetachHost()
+    if (!next) { live2dStageNotify(); return }
+    var wrap = live2dStageMakeWrap()
+    S.hostEntry = next; S.host = next.el; S.W = 0; S.H = 0
+    try { next.el.appendChild(wrap); next.el.setAttribute('data-live2d-owner', next.tag || '1') } catch (e) {}
+    try {
+      if (typeof window.ResizeObserver === 'function') {
+        S.ro = new window.ResizeObserver(function () { live2dStageResize() })
+        S.ro.observe(next.el)
       }
-      function onPointerMove(e) {
-        var host = hostRef.current
-        if (!host) return
-        var r = host.getBoundingClientRect()
-        if (!r.width || !r.height) return
-        var x = ((e.clientX - r.left) / r.width) * 2 - 1
-        var y = ((e.clientY - r.top) / r.height) * 2 - 1
-        LIVE2D_CTL.mouse = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }
-      }
-      function resize() {
-        var host = hostRef.current
-        if (!host || !app) return
-        var w = Math.round(host.clientWidth || 0)
-        var h = Math.round(host.clientHeight || 0)
-        if (!w || !h || (w === W && h === H)) return
-        W = w; H = h
-        try { app.renderer.resize(W, H) } catch (e) {}
-        fit()
-      }
-      function reportParams() {
+    } catch (e) {}
+    live2dStageScheduleResize()
+    live2dStageNotify()
+  }
+  function live2dStageRegister(host, opts) {
+    var S = LIVE2D_STAGE
+    if (!host) return
+    var o = opts || {}
+    var prev = S.hosts.get(host)
+    if (prev) {
+      prev.active = o.active !== false; prev.priority = Number(o.priority) || 0; prev.tag = String(o.tag || '')
+    } else {
+      S.hostSeq += 1
+      S.hosts.set(host, { el: host, seq: S.hostSeq, active: o.active !== false, priority: Number(o.priority) || 0, tag: String(o.tag || '') })
+    }
+    live2dStageApplyOwner()
+  }
+  function live2dStageUnregister(host) {
+    var S = LIVE2D_STAGE
+    var entry = S.hosts.get(host)
+    if (!entry) return
+    var wasOwner = S.hostEntry === entry
+    S.hosts.delete(host)
+    try { host.removeAttribute('data-live2d-owner') } catch (e) {}
+    if (wasOwner) { live2dStageDetachHost(); live2dStageApplyOwner() } else live2dStageNotify()
+  }
+  function live2dStageEnsure() {
+    var S = LIVE2D_STAGE
+    if (S.started || S.ready) return
+    S.started = true; S.failed = false; S.err = ''
+    live2dStageNotify()
+    var wrap = null
+    try { wrap = live2dStageMakeWrap() } catch (e) { wrap = null }
+    ensureLive2d().then(function (l2d) {
+      if (!S.canvas) throw new Error('Live2D canvas 未创建')
+      var host = S.host
+      var w = Math.round((host && host.clientWidth) || 244)
+      var h = Math.round((host && host.clientHeight) || 236)
+      S.W = w; S.H = h
+      S.app = new window.PIXI.Application({ view: S.canvas, width: w, height: h, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2) })
+      if (!S.pointerBound) { S.pointerBound = true; try { window.addEventListener('pointermove', live2dStagePointer, { passive: true }) } catch (e) {} }
+      return live2dLoadModel(l2d).then(function (m) {
+        S.model = m
+        try { S.app.stage.addChild(m) } catch (e) {}
+        live2dAttachHook(m)
+        live2dStageFit()
+        try { if (m.motion) m.motion('idle') } catch (e) {}
         try {
-          var cm = live2dCoreModel(model)
+          var cm = live2dCoreModel(m)
           var raw = cm && typeof cm.getModel === 'function' ? cm.getModel() : null
           var p = raw && raw.parameters
-          if (!p || !p.ids || !p.minimumValues || !p.maximumValues) return
-          var out = []
-          for (var i = 0; i < p.ids.length; i++) out.push({ id: String(p.ids[i]), min: p.minimumValues[i], max: p.maximumValues[i], def: (p.defaultValues || [])[i] })
-          postJson(API.live2dMeta, { params: out }).catch(function () {})
-        } catch (e) { /* 上报失败不影响渲染 */ }
-      }
-      ensureLive2d().then(function (l2d) {
-        if (!alive) return null
-        var host = hostRef.current
-        if (!host) return null
-        var w = Math.round(host.clientWidth || 0)
-        var h = Math.round(host.clientHeight || 0)
-        if (!w || !h) return null
-        W = w; H = h
-        var canvas = host.querySelector('canvas')
-        if (!canvas) return null
-        app = new window.PIXI.Application({ view: canvas, width: W, height: H, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2) })
-        window.addEventListener('pointermove', onPointerMove, { passive: true })
-        if (typeof window.ResizeObserver === 'function') {
-          ro = new window.ResizeObserver(function () { resize() })
-          ro.observe(host)
-        }
-        return l2d.Live2DModel.from(API.live2d + '/model/c_0120.model3.json').then(function (m) {
-          if (!alive) { try { m.destroy() } catch (e) {} return }
-          model = m
-          app.stage.addChild(m)
-          live2dAttachHook(m)
-          fit()
-          try { if (m.motion) m.motion('idle') } catch (e) {}
-          reportParams()
-          // LLM（lysmor_live2d 工具）下发命令：弹窗关闭时形象仍挂着轮询（弹窗只是隐藏），
-          // 取到新命令立刻执行；5s 内到达的新命令还会把弹窗打开，让用户看见她在动。
-          var seen = 0
-          function pollActions() {
-            if (!alive || !model) return
-            fetchJson(API.live2dActions + '?since=' + seen).then(function (r) {
-              if (!alive || !model || !r || !r.ok) return
-              var items = Array.isArray(r.items) ? r.items.slice() : []
-              items.sort(function (a, b) { return Number(a.seq) - Number(b.seq) })
-              var applied = 0
-              for (var i = 0; i < items.length; i++) {
-                if (Number(items[i].seq) > seen) { seen = Number(items[i].seq); live2dCommand(model, items[i]); applied++ }
-              }
-              if (!items.length && Number(r.latest) > seen) seen = Number(r.latest)
-              if (applied && !HER_UI.hidden && !HER_UI.open && !herCallHere()) {
-                var now = Date.now()
-                var fresh = items.some(function (it) { return it && it.at && (now - Number(it.at)) < 5000 })
-                if (fresh) herSet({ open: true })
-              }
-            }).catch(function () {})
+          if (p && p.ids && p.minimumValues && p.maximumValues) {
+            var out = []
+            for (var i = 0; i < p.ids.length; i++) out.push({ id: String(p.ids[i]), min: p.minimumValues[i], max: p.maximumValues[i], def: (p.defaultValues || [])[i] })
+            postJson(API.live2dMeta, { params: out }).catch(function () {})
           }
-          pollActions()
-          if (pollTimer) clearInterval(pollTimer)
-          pollTimer = setInterval(pollActions, 800)
-          if (alive) setSt('ready')
-        })
-      }).catch(function (e) {
-        if (!alive) return
-        setSt('fallback')
-        setErr(String((e && e.message) || e))
+        } catch (e) {}
+        var seen = null
+        function pollActions() {
+          var model = S.model
+          if (!model) return
+          fetchJson(API.live2dActions + (seen == null ? '' : '?since=' + seen)).then(function (r) {
+            if (!S.model || !r || !r.ok) return
+            if (seen == null) { seen = Number(r.latest) || 0; return }
+            var items = Array.isArray(r.items) ? r.items.slice() : []
+            items.sort(function (a, b) { return Number(a.seq) - Number(b.seq) })
+            var applied = 0
+            for (var i = 0; i < items.length; i++) {
+              if (Number(items[i].seq) > seen) { seen = Number(items[i].seq); live2dCommand(model, items[i]); applied++ }
+            }
+            if (!items.length && Number(r.latest) > seen) seen = Number(r.latest)
+            if (applied && !HER_UI.hidden && !HER_UI.open && !herCallOn()) {
+              var now = Date.now()
+              var fresh = items.some(function (it) { return it && it.at && (now - Number(it.at)) < 5000 })
+              if (fresh) herSet({ open: true })
+            }
+          }).catch(function () {})
+        }
+        pollActions()
+        if (S.pollTimer) clearInterval(S.pollTimer)
+        S.pollTimer = setInterval(pollActions, 800)
+        S.ready = true; S.failed = false; S.err = ''
+        live2dStageResize(); live2dStageScheduleResize(); live2dStageNotify()
       })
-      return function () {
-        alive = false
-        if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
-        try { window.removeEventListener('pointermove', onPointerMove) } catch (e) {}
-        if (ro) { try { ro.disconnect() } catch (e) {} ro = null }
-        try { if (model) model.destroy() } catch (e) {}
-        try { if (app) app.destroy(true, { children: true }) } catch (e) {}
+    }).catch(function (e) {
+      S.ready = false; S.failed = true; S.err = String((e && e.message) || e)
+      try { if (S.ro) { S.ro.disconnect(); S.ro = null } } catch (e2) {}
+      try { if (S.app) { S.app.destroy(true, { children: true }); S.app = null } } catch (e3) {}
+      S.model = null; S.started = false
+      live2dStageNotify()
+    })
+  }
+  function Live2DView(props) {
+    var active = props.active !== false
+    var priority = Number(props.priority) || 0
+    var tag = String(props.tag || '')
+    var quiet = props.quiet === true
+    var s = react.useState({ st: LIVE2D_STAGE.failed ? 'fallback' : (LIVE2D_STAGE.ready ? 'ready' : 'loading'), err: LIVE2D_STAGE.err, owned: false })
+    var view = s[0]; var setView = s[1]
+    var hostRef = react.useRef(null)
+    react.useEffect(function () {
+      var host = hostRef.current
+      if (!host) return undefined
+      function sync() {
+        var owned = !!(LIVE2D_STAGE.hostEntry && LIVE2D_STAGE.hostEntry.el === host)
+        setView({ st: LIVE2D_STAGE.failed ? 'fallback' : (LIVE2D_STAGE.ready ? 'ready' : 'loading'), err: LIVE2D_STAGE.err, owned: owned })
       }
-    }, [])
-    return jsx('div', { ref: hostRef, className: 'lh-stage' }, [
-      jsx('canvas', { key: 'c', className: 'lh-canvas' }),
-      st === 'ready' ? null : jsx('div', { key: 'f', className: 'lh-fallback' }, [
+      LIVE2D_STAGE.subs.add(sync)
+      live2dStageRegister(host, { active: active, priority: priority, tag: tag })
+      live2dStageEnsure()
+      sync()
+      return function () {
+        LIVE2D_STAGE.subs.delete(sync)
+        live2dStageUnregister(host)
+      }
+    }, [active, priority, tag])
+    var showFallback = !view.owned || view.st !== 'ready'
+    return jsx('div', { className: 'lh-stage lh-live2d-view', 'data-live2d-tag': tag, 'data-live2d-state': view.st }, [
+      jsx('div', { key: 'host', ref: hostRef, className: 'lh-stage-host' }),
+      (showFallback && !quiet) ? jsx('div', { key: 'f', className: 'lh-fallback' }, [
         jsx(CooFigure, { key: 'coo', skin: props.skin || {}, theme: 'dark' }),
-        jsx('div', { key: 'n', className: 'lh-note' }, st === 'fallback' ? ('Live2D 不可用，占位形象：' + text(err).slice(0, 70)) : 'Live2D 形象加载中…'),
-      ]),
+        jsx('div', { key: 'n', className: 'lh-note' }, view.st === 'fallback' ? ('Live2D 不可用，占位形象：' + text(view.err).slice(0, 70)) : (view.st === 'loading' ? 'Live2D 形象加载中…' : '')),
+      ]) : null,
     ])
   }
+
   // 舞台：拖拽整个弹窗（模型相对弹窗固定，不被拖动）、单击戳一戳、双击打开视频对话。
   function HerStage(props) {
     var s2 = react.useState(''); var say = s2[0]; var setSay = s2[1]
@@ -4020,199 +4531,177 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }
     react.useEffect(function () { return function () { if (sayTimer.current) clearTimeout(sayTimer.current); if (clickTimer.current) clearTimeout(clickTimer.current) } }, [])
     return jsx('div', { className: 'lh-stagewrap', onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onUp, onContextMenu: function (e) { e.preventDefault() }, title: '拖动弹窗 / 单击戳一戳 / 双击视频对话' }, [
-      jsx('div', { key: 'f', className: 'lh-fig' }, jsx(Live2DView, { key: 'v', skin: props.skin })),
+      jsx('div', { key: 'f', className: 'lh-fig' }, jsx(Live2DView, { key: 'v', skin: props.skin, active: props.active !== false, priority: 1, tag: 'session' })),
       say ? jsx('div', { key: 'b', className: 'lh-bubble' }, say) : null,
       note ? jsx('div', { key: 'n', className: 'lh-note' }, note) : null,
     ])
   }
   // JavaScript 的键名与 DSH 输入坞一致：只注册「她」一个按钮。
-  // 通话：麦克风常开（本地 RMS VAD，默认静音 1.8s 自动断句，可用 voice.asr.silenceMs 调整）→ ASR → 写进 DSH 输入框并提交；
+  // 只保留语音通话 / 视频通话两个入口：麦克风常开（本地 RMS VAD，默认静音 1.8s 自动断句，可用 voice.asr.silenceMs 调整）
+  // → ASR → POST /voice/say 由通话路由/admission 处理；不再把语音写进当前会话输入框（旧的「用语音给这个会话发消息」入口已删除）。
   // 她的回复按句流式朗读，播放中检测到用户说话立即打断并回到聆听。挂断才算结束。
-  var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 1800, minSpeechMs: 350, maxSegmentMs: 30000, intervalMs: 80 }
-  function HerDock(props) {
-    var sid = sessionIdOf(props)
-    var sBound = react.useState(null); var bound = sBound[0]; var setBound = sBound[1]
-    var sTick = react.useState(0); var setTick = sTick[1]
-    var sRec = react.useState(false); var rec = sRec[0]; var setRec = sRec[1]
-    var sMsg = react.useState(''); var msg = sMsg[0]; var setMsg = sMsg[1]
-    var mediaRef = react.useRef(null)
-    var chunksRef = react.useRef([])
-    var recRef = react.useRef(false)
-    var pendingRef = react.useRef('')
-    var deliveryTimer = react.useRef(null)
-    var deliverRef = react.useRef({ state: 'writing', at: 0, tries: 0 })
-    var handsRef = react.useRef(false)
-    var vadRef = react.useRef(null)
-    var toastTimer = react.useRef(null)
-    // 输入状态（phase / draft）通过宿主给的 useInput 选择器拿：只取一个字符串签名，避免每次按键都整树重渲染。
-    var useInputFn = (props && typeof props.useInput === 'function') ? props.useInput : null
-    var inputSig = useInputFn ? useInputFn(function (s) { return s ? (String(s.phase || 'plain') + '\u0001' + String(s.draft == null ? '' : s.draft)) : '' }) : ''
-    var phaseRef = react.useRef('plain')
-    var draftRef = react.useRef('')
-    if (inputSig) {
-      var ip = String(inputSig).split('\u0001')
-      phaseRef.current = ip[0] || 'plain'
-      draftRef.current = ip.length > 1 ? ip.slice(1).join('\u0001') : ''
+  var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 800, minSpeechMs: 350, maxSegmentMs: 30000, intervalMs: 80 }
+  // ================= 全局通话控制器（模块级单例，不随 HerDock 挂载/卸载） =================
+  // 同一页面只有一个麦克风/VAD/ASR 引擎；控制会话由服务端 /call/* 管理（固定属于内置工作区 Lysmor-Sessions）。
+  // 切换 DSH 会话或工作区时 HerDock 会卸载，但这里的麦克风、流式播放、心跳不会停止；挂断只由用户/服务端结束触发。
+  var CALL = (function () {
+    var st = {
+      callId: '', callToken: '', controlSid: '', startedAt: 0, local: false, starting: false, switching: false, hbFails: 0,
+      media: null, chunks: [], rec: false, hands: false, vad: null, toastTimer: null,
+      hbTimer: null, monitorTimer: null, speechSub: null, monitorStarted: false, thinkAt: 0,
+      visionRequest: 0, visionBusy: false, visionLastly: 0,
+      visionPending: 0, visionUploaded: 0,
     }
-    recRef.current = rec
-    function markRec(v) { recRef.current = v; HER_CTL.rec = v; setRec(v); herEmit() }
-    function markMsg(m) {
-      if (toastTimer.current) { clearTimeout(toastTimer.current); toastTimer.current = null }
-      HER_CTL.msg = m || ''
-      setMsg(HER_CTL.msg); herEmit()
-      // 识别文本与瞬时状态只显示 1.5s；错误类（失败/不可用/忙）留着不自动消失。
-      if (m && !/失败|不可用|不支持|忙|已有别的字/.test(String(m))) {
-        toastTimer.current = setTimeout(function () { toastTimer.current = null; HER_CTL.msg = ''; setMsg(''); herEmit() }, 1500)
-      }
-    }
-    react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
-    // 会话互斥门禁：轮询宿主全局租约（别的会话是否正在语音/视频通话），弹窗据此禁用语音/视频按钮。
-    react.useEffect(function () {
-      if (!sid) return undefined
-      var alive = true
-      function sameGate(a, b) {
-        return a && b && a.alive === b.alive && a.mine === b.mine && a.canStart === b.canStart && JSON.stringify(a.holder) === JSON.stringify(b.holder)
-      }
-      function readGate() {
-        fetchJson(API.voiceMode + '?session=' + encodeURIComponent(sid)).then(function (d) {
-          if (!alive || !d || !d.ok || !d.gate) return
-          var g = d.gate
-          // 本会话不是持有者却还留着 voice/video 本地模式（被别的会话抢走/切会话）：退回 off
-          if (g.alive && !g.mine && HER_CTL.mode !== 'off') HER_CTL.mode = 'off'
-          if (sameGate(HER_UI.gate, g)) return
-          HER_UI.gate = g
-          herEmit()
-        }).catch(function () {})
-      }
-      readGate()
-      var t = setInterval(readGate, 2500)
-      return function () { alive = false; clearInterval(t) }
-    }, [sid])
-    // 播放状态（说话中）广播给弹窗与输入坞按钮；卸载时收掉 VAD / 录音 / 重试定时器。
-    react.useEffect(function () {
-      var unSp = SPEECH.subscribe(function (on) {
-        if (HER_UI.speaking !== on) { HER_UI.speaking = on; herEmit() }
-        if (herCallOn()) { var ph = on ? 'speaking' : 'listening'; if (HER_UI.callPhase !== ph) herSet({ callPhase: ph }); return }
-        if (!on && !recRef.current && !handsRef.current && HER_CTL.mode === 'voice') herVoiceMode('off')
-      })
-      return function () {
-        unSp()
-        stopVad()
-        // 离开本会话（切会话/卸载）：它持有的语音通话一并释放，别的会话才能开。
-        if ((HER_CTL.mode === 'voice' || HER_CTL.mode === 'video') && HER_CTL.sid === sid) { HER_UI.handsfree = false; herSet({ call: false, callSid: null, callKind: '', callPhase: 'idle', callSince: 0 }); herVoiceMode('off') }
-        stopDelivery()
-        if (toastTimer.current) clearTimeout(toastTimer.current)
-        if (mediaRef.current && mediaRef.current.stream) finishTracks(mediaRef.current.stream)
-      }
-    }, [])
-    // 弹窗在 overlay 里拿不到会话作用域 props：由按钮把 sid/bound 发布出去（同源，不猜）。
-    react.useEffect(function () {
-      if (HER_UI.sid === sid && HER_UI.bound === bound) return
-      HER_UI.sid = sid; HER_UI.bound = bound
+
+    function markRec(v) {
+      st.rec = !!v
+      HER_CTL.rec = st.rec
       herEmit()
-    }, [sid, bound])
-    react.useEffect(function () {
-      if (!sid) { setBound(false); return undefined }
-      var alive = true
-      function read() { fetch(API.rational + '?session=' + encodeURIComponent(sid)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) { if (alive) setBound(!!(d && d.ok && d.bound)) }).catch(function () {}) }
-      read(); var t = setInterval(read, 3000)
-      return function () { alive = false; clearInterval(t) }
-    }, [sid])
-    // M2-5：绑定会话/通话期间订阅进度 SSE（无 EventSource 或断线时 3s 轮询 /turn/state）；切会话/卸载清理。
-    react.useEffect(function () {
-      if (sid && bound) HER_WORK.open(sid)
-      else if (!herCallOn()) HER_WORK.close()
-      return function () { HER_WORK.close() }
-    }, [sid, bound])
-    if (!sid) return null
-    function toggleBind() {
-      var next = !bound
-      setBound(next)
-      postJson(API.rational, { session: sid, bound: next }).then(function (d) { if (d && d.ok) setBound(!!d.bound) }).catch(function () { setBound(!next) })
+    }
+    function markMsg(m) {
+      if (st.toastTimer) { clearTimeout(st.toastTimer); st.toastTimer = null }
+      HER_CTL.msg = m || ''
+      herEmit()
+      if (m && !/失败|不可用|不支持|忙|已有别的字/.test(String(m))) {
+        st.toastTimer = setTimeout(function () { st.toastTimer = null; HER_CTL.msg = ''; herEmit() }, 1500)
+      }
     }
     function finishTracks(stream) {
       if (!stream) return
       try { stream.getTracks().forEach(function (t) { t.stop() }) } catch (e) {}
     }
-    // ---- 提交：ASR 文本 → 输入框草稿 → submit()；输入框忙就排队重试，绝不丢话 ----
-    function stopDelivery() { if (deliveryTimer.current) { clearInterval(deliveryTimer.current); deliveryTimer.current = null } }
-    function stepDelivery() {
-      var text = pendingRef.current
-      if (!text) { stopDelivery(); return }
-      var actions = (props && props.inputActions) || null
-      if (!actions) { pendingRef.current = ''; stopDelivery(); markMsg('宿主没有提供输入框接口'); return }
-      var d = deliverRef.current
-      var phase = phaseRef.current || 'plain'
-      var draft = draftRef.current || ''
-      if (phase !== 'plain') {
-        // 输入框在忙：只有「这句已经在草稿里/已提交」才算进了发送管线；
-        // 若是用户在忙别的消息，等它回到 plain 再写，绝不把识别结果丢掉。
-        if (d.state === 'submitted' || draft === text) { pendingRef.current = ''; stopDelivery(); markMsg(''); return }
-        if (!d.waitAt) d.waitAt = Date.now()
-        if (Date.now() - d.waitAt > 30000) { pendingRef.current = ''; stopDelivery(); markMsg('发送失败：输入框一直忙，话没有发出去') }
-        return
-      }
-      d.waitAt = 0
-      if (!useInputFn) {
-        // 老宿主不暴露 useInput：写一次草稿就直接提交，不反复写。
-        var ok = false
-        try { if (typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function') ok = actions.insertText(text, actions.captureInsertion()) } catch (e) {}
-        if (!ok && typeof actions.setDraft === 'function') { try { actions.setDraft(text) } catch (e2) {} }
-        try { actions.submit() } catch (e3) { markMsg('发送失败：' + String((e3 && e3.message) || e3)) }
-        pendingRef.current = ''
-        stopDelivery()
-        return
-      }
-      if (d.state === 'submitted') {
-        if (draft !== text) { pendingRef.current = ''; stopDelivery(); markMsg(''); return }
-        if (Date.now() - d.at > 1800) {
-          d.tries += 1
-          if (d.tries > 6) { pendingRef.current = ''; stopDelivery(); markMsg('发送失败：未提交成功，话留在草稿里'); return }
-          try { actions.submit() } catch (e) {}
-          d.at = Date.now()
-        }
-        return
-      }
-      if (draft === text) {
-        try { actions.submit() } catch (e) { markMsg('发送失败：' + String((e && e.message) || e)) }
-        d.state = 'submitted'; d.at = Date.now(); d.tries = 0
-        return
-      }
-      if (draft !== '') { pendingRef.current = ''; stopDelivery(); markMsg('输入框里已有别的字，语音没有覆盖它'); return }
-      // 草稿快照有延迟：刚写过要等一拍确认，别在同一次写没回流前重复写（会拼出重复文本）
-      if (d.wrote && Date.now() - d.wrote < 400) return
-      var inserted = false
-      try { if (typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function') inserted = actions.insertText(text, actions.captureInsertion()) } catch (e) {}
-      if (!inserted && typeof actions.setDraft === 'function') { try { actions.setDraft(text) } catch (e) {} }
-      d.wrote = Date.now()
+    function currentCallSid() { return st.controlSid || HER_UI.controlSid || '' }
+    function markDegraded(reason) {
+      HER_UI.callDegraded = String(reason || '语音受限')
+      if (herCallOn()) herSet({ callPhase: 'degraded' })
+      else herEmit()
     }
+    function clearDegraded() {
+      if (!HER_UI.callDegraded) return
+      HER_UI.callDegraded = ''
+      if (herCallOn() && HER_UI.callPhase === 'degraded') herSet({ callPhase: 'listening' })
+      else herEmit()
+    }
+    function refreshDevices() {
+      try {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return Promise.resolve([])
+        return navigator.mediaDevices.enumerateDevices().then(function (list) {
+          var ais = [], vis = []
+          ;(list || []).forEach(function (d) {
+            if (!d || !d.kind) return
+            var row = { deviceId: String(d.deviceId || ''), label: String(d.label || (d.kind === 'audioinput' ? '麦克风' : '摄像头')) }
+            if (d.kind === 'audioinput') ais.push(row)
+            else if (d.kind === 'videoinput') vis.push(row)
+          })
+          HER_UI.audioInputs = ais
+          HER_UI.videoInputs = vis
+          if (HER_UI.audioDeviceId && !ais.some(function (x) { return x.deviceId === HER_UI.audioDeviceId })) HER_UI.audioDeviceId = ''
+          if (HER_UI.videoDeviceId && !vis.some(function (x) { return x.deviceId === HER_UI.videoDeviceId })) HER_UI.videoDeviceId = ''
+          herEmit()
+          return list || []
+        }).catch(function () { return [] })
+      } catch (e) { return Promise.resolve([]) }
+    }
+
+    function clearHeartbeat() {
+      if (st.hbTimer) { clearInterval(st.hbTimer); st.hbTimer = null }
+    }
+    function startHeartbeat() {
+      clearHeartbeat()
+      if (!st.callId) return
+      st.hbTimer = setInterval(function () {
+        var cid = st.callId
+        if (!cid) return
+        postJson(API.callHeartbeat, { callId: cid, callToken: st.callToken }, 5000).then(function (d) {
+          if (!d || !d.ok) { st.hbFails += 1; if (st.hbFails >= 2) markDegraded('网络不稳定'); return }
+          st.hbFails = 0
+          if (HER_UI.callDegraded === '网络不稳定') clearDegraded()
+          if (!d.active || (d.callId && d.callId !== st.callId)) remoteEnded()
+        }).catch(function () { st.hbFails += 1; if (st.hbFails >= 2) markDegraded('网络不稳定') })
+      }, 8000)
+    }
+
+    function resetUiCall() {
+      HER_UI.callOrigin = null
+      HER_UI.callToken = ''; HER_UI.callDegraded = ''; HER_UI.queueDepth = 0
+      HER_UI.visionAt = 0; HER_UI.visionOk = false; HER_UI.visionError = ''; HER_UI.visionSource = ''
+      st.visionRequest = 0; st.visionPending = 0; st.visionUploaded = 0; st.visionBusy = false; st.visionLastly = 0
+      herSet({ call: false, callKind: '', callPhase: 'idle', callSince: 0, callSid: null, callId: '', controlSid: '', callWorkspace: null, handsfree: false })
+    }
+
+    function applyCallState(d) {
+      if (!d || d.ok !== true) return false
+      if (!d.active) {
+        st.callId = ''; st.callToken = ''; st.controlSid = ''
+        if (herCallOn() || HER_UI.callId || HER_UI.controlSid) resetUiCall()
+        return false
+      }
+      var prevId = st.callId
+      var sameCall = !!prevId && d.callId === prevId
+      st.callId = String(d.callId || '')
+      st.controlSid = String(d.controlSid || '')
+      if (typeof d.callToken === 'string' && d.callToken) { st.callToken = d.callToken; HER_UI.callToken = d.callToken }
+      st.startedAt = Number(d.startedAt) || st.startedAt || Date.now()
+      var kind = d.mode === 'video' ? 'video' : 'voice'
+      var patch = {
+        callKind: kind, call: kind === 'video', callSid: st.callId,
+        callId: st.callId, controlSid: st.controlSid,
+        callWorkspace: d.workspace || null,
+      }
+      if (!sameCall) {
+        patch.callSince = Number(d.startedAt) || Date.now()
+        if (!st.local) patch.callPhase = 'listening'
+        st.visionRequest = 0; st.visionPending = 0; st.visionUploaded = 0; st.visionBusy = false
+        HER_UI.visionAt = 0; HER_UI.visionOk = false; HER_UI.visionError = ''; HER_UI.visionSource = ''
+      }
+      herSet(patch)
+      return true
+    }
+
+    function remoteEnded() {
+      clearHeartbeat()
+      var had = herCallOn() || !!st.callId
+      stopVad()
+      SPEECH.stop()
+      st.local = false
+      st.callId = ''; st.callToken = ''; st.controlSid = ''; st.startedAt = 0; st.hbFails = 0
+      if (st.rec) markRec(false)
+      herSetHandsfreeLocal(false)
+      if (had) resetUiCall()
+    }
+
+    // ---- 通话语音入口：ASR 文本 → /voice/say（session = 控制会话，不再回退/写入当前会话输入框）----
     function deliverText(text) {
       var turnBefore = arguments.length > 1 ? arguments[1] : undefined
       var meta = arguments.length > 2 && arguments[2] && typeof arguments[2] === 'object' ? arguments[2] : {}
       var txt = String(text || '')
-      pendingRef.current = txt
-      // M1-3：优先走 /voice/say（gate 规则 → admission 动作）；成功后不再写草稿/提交输入框。
-      // 旧宿主（404/网络错/非 2xx/!ok）回退现有输入框提交路径，pending 不清空，绝不丢话。
+      var sid = currentCallSid()
       var sayUrl = API.say || '/__lysmor-companion/voice/say'
-      var fallback = function () {
-        pendingRef.current = txt
-        deliverRef.current = { state: 'writing', at: Date.now(), tries: 0, waitAt: 0, wrote: 0 }
-        if (!deliveryTimer.current) deliveryTimer.current = setInterval(stepDelivery, 200)
-        stepDelivery()
+      function notifyBargeOutcome(kind) {
+        try {
+          var cb = meta && typeof meta.bargeOutcome === 'function'
+            ? meta.bargeOutcome
+            : (meta && meta.addressee && typeof meta.addressee.__bargeOutcome === 'function' ? meta.addressee.__bargeOutcome : null)
+          if (cb) cb(kind)
+        } catch (e) {}
       }
-      // M6-1 H-1/X3：幂等键优先用 meta.utteranceId（final 用 u-<epoch>-<ASR requestId>）；旧调用无 meta 时保持原随机键。
+      function failDelivery(reason) {
+        if (typeof herCallOn === 'function' && herCallOn()) herSet({ callPhase: 'degraded' })
+        if (typeof HER_UI !== 'undefined') HER_UI.callDegraded = reason || '发送失败'
+        markMsg(reason || '发送失败：通话服务不可用')
+        notifyBargeOutcome('fallback')
+      }
+      if (!sid) { failDelivery('发送失败：通话已结束'); return }
       var utteranceId = typeof meta.utteranceId === 'string' && meta.utteranceId
         ? meta.utteranceId
         : ('u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10))
-      // M2-5：语音起点轮号（最近一次 work/state 的 turn 或 /turn/state 的 state.turn）；仅有限数字才放进 body。
-      var tb = isNum(turnBefore) ? turnBefore : (HER_WORK && HER_WORK.currentTurn ? HER_WORK.currentTurn() : null)
+      var tb = isNum(turnBefore) ? turnBefore : null
       var sayBody = { session: sid, text: txt, utteranceId: utteranceId }
+      if (typeof st === 'object' && st && st.callToken) sayBody.callToken = st.callToken
       if (isNum(tb)) sayBody.turnBefore = tb
-      // M6-1 X3/H-1：语音终点时刻 t0、final 序号 seq（仅有限数字才放进 body）；页面 epoch（非空字符串才放）。
       if (isNum(meta.t0)) sayBody.t0 = meta.t0
       if (isNum(meta.seq)) sayBody.seq = meta.seq
       if (typeof meta.epoch === 'string' && meta.epoch.trim() !== '') sayBody.epoch = meta.epoch.trim()
-      // WP-B（§4.4）：addressee 证据白名单透传；仅 meta.addressee 为对象时才带。
       if (meta.addressee && typeof meta.addressee === 'object' && !Array.isArray(meta.addressee)) {
         var ma = meta.addressee
         var ev = {
@@ -4223,54 +4712,75 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           speechMs: isNum(ma.speechMs) && ma.speechMs >= 0 ? ma.speechMs : 0,
         }
         if (isNum(ma.echoRisk) && ma.echoRisk >= 0 && ma.echoRisk <= 1) ev.echoRisk = ma.echoRisk
+        if (typeof ma.speakerKey === 'string' && ma.speakerKey) ev.speakerKey = ma.speakerKey.slice(0, 120)
+        if (typeof ma.speakerLabel === 'string' && ma.speakerLabel) ev.speakerLabel = ma.speakerLabel.slice(0, 80)
+        if (typeof ma.personId === 'string' && ma.personId) ev.personId = ma.personId.slice(0, 120)
+        if (typeof ma.voiceToken === 'string' && ma.voiceToken) ev.voiceToken = ma.voiceToken.slice(0, 120)
+        if (ma.profileMatched === true) ev.profileMatched = true
+        if (typeof ma.owner === 'boolean') ev.owner = ma.owner
+        if (ma.diarized === true) ev.diarized = true
+        if (isNum(ma.segmentStartMs) && ma.segmentStartMs >= 0) ev.segmentStartMs = Math.round(ma.segmentStartMs)
+        if (isNum(ma.segmentEndMs) && ma.segmentEndMs >= 0) ev.segmentEndMs = Math.round(ma.segmentEndMs)
         sayBody.addressee = ev
       }
       try {
-        fetch(sayUrl, {
+        var sayFetch = typeof fetchWithTimeout === 'function' ? fetchWithTimeout : function (u, o) { return fetch(u, o) }
+        sayFetch(sayUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(sayBody),
-        }).then(function (r) {
+        }, 15000).then(function (r) {
           if (!r || !r.ok) return null
           return r.json().catch(function () { return null })
         }).then(function (d) {
           if (d && d.ok) {
-            // WP-B：ignored 响应 ok:true/ack:null 同样走成功分支（markMsg('')，不触发草稿回退）。
-            stopDelivery()
-            pendingRef.current = ''
             markMsg(d.ack || '')
+            var routeName = d.route && typeof d.route === 'object' ? String(d.route.route || '') : ''
+            var keepPlaying = d.ignored === true || routeName === 'backchannel' || routeName === 'none'
+            if (keepPlaying) {
+              // 被声纹门/附和过滤或服务端忽略时不能永远停在「她在想…」：回到聆听并说明原因。
+              if ((typeof herCallOn === 'function' && herCallOn()) && !(typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.isAudible === 'function' && SPEECH.isAudible())) herSet({ callPhase: 'listening' })
+              if (routeName === 'none') {
+                var rs = d.route && typeof d.route === 'object' ? String(d.route.reason || '') : ''
+                var im = ''
+                if (/other/.test(rs)) im = '已忽略：听见的是别人的声音'
+                else if (/uncertain|unknown|unavailable|error/.test(rs)) im = '已忽略：声纹还没确认说话人身份'
+                if (im) markMsg(im)
+              }
+            }
+            notifyBargeOutcome(keepPlaying ? 'ignored' : 'accepted')
             return
           }
-          fallback()
-        }).catch(function () { fallback() })
-      } catch (e) { fallback() }
+          failDelivery(d && d.error ? ('发送失败：' + d.error) : '发送失败：通话服务不可用')
+        }).catch(function () { failDelivery('发送失败：网络不可用') })
+      } catch (e) { failDelivery('发送失败：' + String((e && e.message) || e)) }
     }
-    // ---- 录音：一段音频 → ASR → 提交 ----
+
+    // ---- 录音：一段音频 → ASR → 提交给通话控制会话 ----
     function startRecorder(stream, opts) {
       var o = opts || {}
-      // 旧路径（无 AudioWorklet / addModule 失败回退）：仍走 MediaRecorder 整段 + decodeAudioData + raw audio body。
       window.__lysmorAsrMode = 'mediarecorder'
       var mr = new MediaRecorder(stream, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : undefined)
       mr.stream = stream
-      chunksRef.current = []
-      mr.ondataavailable = function (e) { if (e.data && e.data.size) chunksRef.current.push(e.data) }
+      st.chunks = []
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) st.chunks.push(e.data) }
       mr.onstop = function () {
         if (!o.keepStream) finishTracks(stream)
-        var blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' })
-        chunksRef.current = []
-        if (blob.size < 600) { if (!o.silent) markMsg('录音太短'); return }
+        var sid = currentCallSid()
+        var blob = new Blob(st.chunks, { type: mr.mimeType || 'audio/webm' })
+        st.chunks = []
+        if (blob.size < 600) {
+          if (!o.silent) markMsg('录音太短')
+          if (typeof o.bargeOutcome === 'function') { try { o.bargeOutcome('ignored') } catch (e) {} }
+          return
+        }
         markMsg('识别中…')
-        // 语音起点（ASR 开始提交时）记下当前轮号，随 /voice/say 的 turnBefore 传给服务端判 expired。
-        var turnBefore = HER_WORK.currentTurn()
-        // M6-1 X3/H-1：语音终点时刻 t0（本段录音判停/提交 ASR 时）、页面 epoch、final 序号；
-        // 旧路径没有协议 requestId，用本次生成的 mrRid 做幂等键的一部分。
+        var turnBefore = null
         var t0 = Date.now()
         var mrRid = 'mr-' + t0.toString(36) + '-' + Math.random().toString(36).slice(2, 10)
         var epoch = PAGE_EPOCH
-        // M6-1b N-1：seq 不在发起 ASR 时消耗；有效文本即将 deliverText 时按交付顺序取号。
         if (herCallOn()) herSet({ callPhase: 'thinking' })
         blobToWav16k(blob).then(function (wav) {
-          // 旧回退路径也必须做声纹证据（不能 ownerScore:null 直接放行）；与 ASR 并发，最多等 speakerProbeTimeoutMs。
           var baseEv = { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false }
           var addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, baseEv))
           try {
@@ -4278,30 +4788,42 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
             baseEv.speechMs = Math.round((samples16k.length / 16000) * 1000)
             addresseeP = collectAddresseeEvidence(samples16k, baseEv, { addressee: o.addressee, speakerProbeTimeoutMs: o.speakerProbeTimeoutMs, session: sid })
           } catch (e) { addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, baseEv)) }
-          return fetch(API.voiceAsr + '?session=' + encodeURIComponent(sid), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).then(function (r) { return r.json() }).then(function (r) { return { r: r, addresseeP: addresseeP } })
+          var asrHeaders = { 'content-type': 'audio/wav' }
+          if (typeof st === 'object' && st && st.callToken) asrHeaders['x-lysmor-call-token'] = st.callToken
+          return fetchWithTimeout(API.voiceAsr + '?session=' + encodeURIComponent(sid), { method: 'POST', headers: asrHeaders, body: wav }, 15000).then(function (r) { return r.json() }).then(function (r) { return { r: r, addresseeP: addresseeP } })
         }).then(function (x) {
           var r = x && x.r
-          if (!(r && r.ok && r.text)) { markMsg(asrErrorText(r)); return }
+          if (!(r && r.ok && r.text)) {
+            markMsg(asrErrorText(r))
+            if (typeof markDegraded === 'function') markDegraded('识别失败，看文字')
+            if (typeof o.bargeOutcome === 'function') { try { o.bargeOutcome('ignored') } catch (e) {} }
+            return
+          }
           return Promise.resolve(x.addresseeP).catch(function () { return normalizeAddresseeEvidence(null, { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0 }) }).then(function (ev) {
             var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)
             var seq = nextPageFinalSeq()
+            if (typeof o.bargeOutcome === 'function' && ev && typeof ev === 'object') { try { ev.__bargeOutcome = o.bargeOutcome } catch (e) {} }
             deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: ev })
           })
-        }).catch(function (e) { markMsg('语音失败：' + String((e && e.message) || e)) })
+        }).catch(function (e) {
+          markMsg('语音失败：' + String((e && e.message) || e))
+          if (typeof o.bargeOutcome === 'function') { try { o.bargeOutcome('ignored') } catch (e2) {} }
+        })
       }
       mr.start()
       return mr
     }
-    // ---- 通话（VAD）：麦克风常开，默认静音 1.8s 自动断句；她说话时提高门限并支持语音打断 ----
+
     function stopVad() {
-      var v = vadRef.current
-      vadRef.current = null
-      handsRef.current = false
-      if (!v) return
+      var v = st.vad
+      st.vad = null
+      st.hands = false
+      if (!v) { if (st.rec) markRec(false); herEmit(); return }
       v.closed = true
       if (v.timer) clearInterval(v.timer)
+      try { if (v.onDeviceChange && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) navigator.mediaDevices.removeEventListener('devicechange', v.onDeviceChange) } catch (e) {}
+      if (v.stream) { try { v.stream.getTracks().forEach(function (t) { t.onended = null }) } catch (e) {} }
       if (v.rec) { try { if (v.rec.state !== 'inactive') v.rec.stop() } catch (e) {} }
-      // M5：释放 AudioWorklet 采集（断开 node / 撤 Blob URL / 关闭 AudioContext 由下面统一 close）。
       if (v.engine) { try { if (typeof v.engine.close === 'function') v.engine.close() } catch (e) {} ; v.engine = null }
       if (v.workletNode) {
         try { if (v.workletNode.port) v.workletNode.port.onmessage = null } catch (e) {}
@@ -4312,72 +4834,93 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (v.srcNode) { try { v.srcNode.disconnect() } catch (e) {} ; v.srcNode = null }
       finishTracks(v.stream)
       try { if (v.actx && v.actx.close) v.actx.close() } catch (e) {}
-      if (HER_CTL.rec) { recRef.current = false; HER_CTL.rec = false; setRec(false) }
+      if (st.rec) markRec(false)
       herEmit()
     }
+
+    // ---- 通话（VAD）：麦克风常开，静音自动断句；她说话时提高门限并支持语音打断 ----
     function startVad(callKind) {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { markMsg('浏览器不支持录音'); return }
-      if (handsRef.current) return
-      if (herGateBlocked()) { markMsg(herGateTitle() + '，先结束它'); return }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { markMsg('浏览器不支持录音'); return Promise.resolve(false) }
+      if (st.hands) return Promise.resolve(true)
+      var sid = currentCallSid()
+      if (!sid) { markMsg('通话尚未开始，请重试'); return Promise.resolve(false) }
       var ck = callKind === 'video' ? 'video' : 'voice'
-      stopDelivery()
-      if (mediaRef.current && mediaRef.current.stream) { try { if (mediaRef.current.state !== 'inactive') mediaRef.current.stop() } catch (e) {} finishTracks(mediaRef.current.stream); mediaRef.current = null }
-      // M-1：在 /voice/mode、/voice/status、getUserMedia 任何 await 之前同步占位（单飞）。
-      // 重复点击在入口被 handsRef 挡住；stopVad/endCall 通过 v.closed + vadRef 取消 pending，
-      // 晚到的 stream/engine 会被释放，避免双麦克风与 AudioStream/AudioContext 泄漏。
+      if (st.vad && st.vad.stream) {
+        try { if (st.vad.rec && st.vad.rec.state !== 'inactive') st.vad.rec.stop() } catch (e) {}
+        finishTracks(st.vad.stream)
+      }
       var v = { stream: null, actx: null, analyser: null, buf: null, rec: null, recording: false, startedAt: 0, lastVoiceAt: 0, timer: null, barge: null, engine: null, closed: false, asrCfg: null }
-      vadRef.current = v
-      handsRef.current = true
+      st.vad = v
+      st.hands = true
+      st.local = true
       function abortPending() {
         v.closed = true
-        if (vadRef.current === v) { vadRef.current = null; handsRef.current = false }
+        if (st.vad === v) { st.vad = null; st.hands = false }
+        st.local = false
         herEmit()
       }
-      var modeP
-      try { modeP = Promise.resolve(herVoiceMode(ck)) } catch (e) { modeP = Promise.resolve(true) }
-      HER_WORK.open(sid)
       SPEECH.stop()
-      // M5：先从 /voice/status 读 asr 端点/两级配置（preview 仅配置为 true 时启用；默认 400/800ms）。
-      return modeP.then(function (modeOk) {
-        if (v.closed || vadRef.current !== v) return
-        if (modeOk === false) { abortPending(); return }
-        return fetchJson(API.voiceStatus).catch(function () { return null }).then(function (st) {
-        if (v.closed || vadRef.current !== v) return
-        // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。H2 fail-closed：status 失败/错误/缺字段一律 enabled=false（旧路径不探测）。
-        var gateCfg = resolveBargeGateStatus(st)
-        var asrCfg = (st && st.asr) || {}
+      return fetchJson(API.voiceStatus).catch(function () { return null }).then(function (stResp) {
+        if (v.closed || st.vad !== v) return false
+        if (stResp && stResp.ready === false) {
+          if (typeof stopVad === 'function') stopVad()
+          else { st.vad = null; st.hands = false }
+          var why = stResp && Array.isArray(stResp.blockers) && stResp.blockers.length ? String(stResp.blockers[0]) : '语音服务未启用或缺少 API Key'
+          markMsg('语音未就绪：' + why)
+          endCall()
+          return false
+        }
+        var gateCfg = resolveBargeGateStatus(stResp)
+        var asrCfg = (stResp && stResp.asr) || {}
         var speakerProbeTimeoutMs = gateCfg.probeTimeoutMs
         var rejectThreshold = gateCfg.rejectThreshold
         var matchThreshold = gateCfg.matchThreshold
         var bargeGateEnabled = gateCfg.enabled
+        var branchBargeMode = false // 全局通话控制会话永远不走旧 Listener 分支
+        var activeSpeakerCfg = { rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: speakerProbeTimeoutMs, provider: gateCfg.provider, probeUrl: gateCfg.probeUrl }
+        if (gateCfg.diarizeUrl) { activeSpeakerCfg.diarizeUrl = gateCfg.diarizeUrl; activeSpeakerCfg.diarizeTimeoutMs = gateCfg.diarizeTimeoutMs }
         var acfg = {
           preview: asrCfg.preview === true,
           previewMinMs: isNum(asrCfg.previewMinMs) && asrCfg.previewMinMs >= 0 ? asrCfg.previewMinMs : 400,
           reopenMs: isNum(asrCfg.reopenMs) && asrCfg.reopenMs >= 0 ? asrCfg.reopenMs : 800,
-          silenceMs: isNum(asrCfg.silenceMs) && asrCfg.silenceMs >= 300 ? asrCfg.silenceMs : 1800,
+          silenceMs: isNum(asrCfg.silenceMs) && asrCfg.silenceMs >= 300 ? asrCfg.silenceMs : 800,
           maxSegmentMs: isNum(asrCfg.maxSegmentMs) && asrCfg.maxSegmentMs >= 3000 ? asrCfg.maxSegmentMs : 30000,
           speakerProbeTimeoutMs: speakerProbeTimeoutMs,
-          // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。
           addressee: {
             bargeGate: { enabled: bargeGateEnabled },
-            // M7 Stage 3：/voice/status 下发 provider 与同源相对 probeUrl，随 addressee 一并注入引擎。
-            speaker: { rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: speakerProbeTimeoutMs, provider: gateCfg.provider, probeUrl: gateCfg.probeUrl },
+            speaker: activeSpeakerCfg,
           },
         }
-        return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
-          if (v.closed || vadRef.current !== v) { finishTracks(stream); return }
+        var audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        var preferredAudioDeviceId = (typeof HER_UI !== 'undefined' && HER_UI.audioDeviceId) ? HER_UI.audioDeviceId : ''
+        if (preferredAudioDeviceId) audioConstraints.deviceId = { exact: preferredAudioDeviceId }
+        return navigator.mediaDevices.getUserMedia({ audio: audioConstraints }).then(function (stream) {
+          if (v.closed || st.vad !== v) { finishTracks(stream); return false }
+          try {
+            var atrack = stream.getAudioTracks && stream.getAudioTracks()[0]
+            if (atrack) atrack.onended = function () {
+              if (v.closed || st.vad !== v) return
+              markMsg('麦克风已断开，正在重连…')
+              if (typeof markDegraded === 'function') markDegraded('麦克风已断开')
+              try { stopVad() } catch (e) {}
+              setTimeout(function () { if (herCallOn() && currentCallSid()) startVad(ck) }, 400)
+            }
+            v.onDeviceChange = function () { if (typeof refreshDevices === 'function') refreshDevices() }
+            if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', v.onDeviceChange)
+            if (typeof refreshDevices === 'function') refreshDevices()
+          } catch (e) {}
           var AC = window.AudioContext || window.webkitAudioContext
           var actx = new AC()
           v.stream = stream; v.actx = actx; v.barge = createBargeLocal(); v.asrCfg = acfg
           v.barge.begin(Date.now())
+          st.local = true
           herSetHandsfreeLocal(true)
-          recRef.current = true; markRec(true)
-          herSet({ callKind: ck, callPhase: 'listening', callSince: Date.now(), callSid: sid, call: ck === 'video' })
+          markRec(true)
+          if (typeof clearDegraded === 'function') clearDegraded()
+          herSet({ callKind: ck, callPhase: 'listening', callSince: st.startedAt || Date.now(), callSid: st.callId, callId: st.callId, controlSid: sid, call: ck === 'video' })
           markMsg('')
-          // 旧路径（无 AudioWorklet / addModule 失败）：保持 MediaRecorder 整段 + analyser VAD 行为不变。
-          // M7 Stage 1 非目标：barge 说话人门只覆盖下方 AudioWorklet 引擎，此 legacy 路径不门控。
           function startLegacy() {
-            if (v.closed || vadRef.current !== v) return
+            if (v.closed || st.vad !== v) return
             window.__lysmorAsrMode = 'mediarecorder'
             var srcNode = actx.createMediaStreamSource(stream)
             var an = actx.createAnalyser()
@@ -4387,7 +4930,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
             v.analyser = an
             v.srcNode = srcNode
             v.timer = setInterval(function () {
-              if (vadRef.current !== v) return
+              if (st.vad !== v) return
               var n = an.fftSize
               if (!v.buf || v.buf.length !== n) v.buf = new Uint8Array(n)
               an.getByteTimeDomainData(v.buf)
@@ -4397,23 +4940,21 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               var now = Date.now()
               var playback = SPEECH.isAudible()
               var voiced = rms >= (playback ? VAD.duringSpeech : VAD.threshold)
-              // P0-8 L1：播放中按 §3.4.5 三段式判打断；AEC 热身 3s 内一律不判（防被自己回声打断）。
               if (playback) {
                 if (v.barge.warmingUp(now)) return
                 var ev = v.barge.frame({ now: now, voiced: voiced, speaking: true })
                 if (ev && ev.type === 'duck') SPEECH.duck()
-                else if (ev && ev.type === 'suspend') SPEECH.suspend()
                 else if (ev && ev.type === 'resume') { SPEECH.resume(); v.barge.reset() }
-                else if (ev && ev.type === 'commit') {
-                  var ms = SPEECH.playedMs()
-                  SPEECH.stop()
-                  v.barge.reset()
-                  // 截断语义：只记「实际听到多少」，不删消息、不改上下文。
-                  // M1-3：不再 cancel W（旧调用 reportInterrupt(sid, ms) 会取消整轮、工作作废）；
-                  // 只停播 + 上报 played 边界（cancel:false，宿主只记 played_ms/清未播）。
-                  reportInterrupt(sid, ms, { cancel: false })
-                  markMsg('已打断（只念到 ' + (ms / 1000).toFixed(1) + 's）')
-                  if (herCallOn()) herSet({ callPhase: 'listening' })
+                else if (ev && (ev.type === 'suspend' || ev.type === 'commit')) {
+                  if (ev.type === 'suspend') SPEECH.suspend()
+                  else {
+                    var ms = SPEECH.playedMs()
+                    SPEECH.stop()
+                    v.barge.reset()
+                    reportInterrupt(sid, ms, { cancel: true })
+                    markMsg('已打断（只念到 ' + (ms / 1000).toFixed(1) + 's）')
+                    if (herCallOn()) herSet({ callPhase: 'listening' })
+                  }
                 }
               } else v.barge.reset()
               if (!v.recording) {
@@ -4435,11 +4976,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               }
             }, VAD.intervalMs)
           }
-          // M5：getUserMedia 后能力探测（AudioWorkletNode + audioContext.audioWorklet）→ worklet；否则旧 MediaRecorder 路径。
           var workletNodeCtor = (typeof AudioWorkletNode !== 'undefined') ? AudioWorkletNode : null
           var captureMode = chooseCaptureMode({ AudioWorkletNode: workletNodeCtor, audioContext: actx, AudioContext: AC })
           if (captureMode === 'worklet') {
-            createWorkletVadEngine({
+            return createWorkletVadEngine({
               actx: actx,
               stream: stream,
               session: sid,
@@ -4454,11 +4994,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               silenceMs: acfg.silenceMs,
               maxSegmentMs: acfg.maxSegmentMs,
               barge: v.barge,
+              branchBargeMode: branchBargeMode,
               isPlayback: function () { return SPEECH.isAudible() },
               markMsg: markMsg,
               deliverText: deliverText,
-              currentTurn: function () { return HER_WORK.currentTurn() },
-              onPhase: function (ph) { if (herCallOn()) herSet({ callPhase: ph }) },
+              currentTurn: function () { return null },
+              onPhase: function (ph) { if (herCallOn()) herSet({ callPhase: (ph === 'listening' && typeof HER_UI !== 'undefined' && HER_UI.callDegraded) ? 'degraded' : ph }) },
+              onDegraded: function (m) { markDegraded(m || '识别失败，看文字') },
               onBargeDuck: function () { SPEECH.duck() },
               onBargeSuspend: function () { SPEECH.suspend() },
               onBargeResume: function () { SPEECH.resume() },
@@ -4466,19 +5008,19 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
                 var ms = SPEECH.playedMs()
                 SPEECH.stop()
                 v.barge.reset()
-                reportInterrupt(sid, ms, { cancel: false })
+                reportInterrupt(sid, ms, { cancel: true })
                 markMsg('已打断（只念到 ' + (ms / 1000).toFixed(1) + 's）')
                 if (herCallOn()) herSet({ callPhase: 'listening' })
               },
               postAsr: function (payload) {
-                // 新 JSON 协议：只发 base64 WAV + isFinal + requestId + session；不做意图判断。
-                // preview 带 ?preview=1 与 x-lysmor-asr-kind:preview，走独立限流桶（30/min，不挤占 final 10/min）。
                 var isPrev = payload && payload.isFinal === false
-                return fetch(API.voiceAsr + '?session=' + encodeURIComponent(sid) + (isPrev ? '&preview=1' : ''), {
+                var asrHeaders = { 'content-type': 'application/json', 'x-lysmor-asr-kind': isPrev ? 'preview' : 'final' }
+                if (typeof st === 'object' && st && st.callToken) asrHeaders['x-lysmor-call-token'] = st.callToken
+                return fetchWithTimeout(API.voiceAsr + '?session=' + encodeURIComponent(sid) + (isPrev ? '&preview=1' : ''), {
                   method: 'POST',
-                  headers: { 'content-type': 'application/json', 'x-lysmor-asr-kind': isPrev ? 'preview' : 'final' },
+                  headers: asrHeaders,
                   body: JSON.stringify(payload),
-                }).then(function (r) {
+                }, 15000).then(function (r) {
                   return r.json().catch(function () {
                     return { ok: false, status: r.status, code: r.status === 429 ? 'RATE_LIMITED' : (r.status === 504 ? 'E_TIMEOUT_UPSTREAM' : 'E_HTTP_' + r.status), error: '' }
                   }).then(function (d) {
@@ -4488,79 +5030,258 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
                 })
               },
             }).then(function (ctrl) {
-              if (v.closed || vadRef.current !== v) { try { if (ctrl && ctrl.close) ctrl.close() } catch (e) {} ; return }
+              if (v.closed || st.vad !== v) { try { if (ctrl && ctrl.close) ctrl.close() } catch (e) {} ; return false }
               v.engine = ctrl
+              return true
             }).catch(function () {
-              // addModule / 初始化失败：回退旧 MediaRecorder 路径（不静默；错误由旧路径提示）。
-              if (v.closed || vadRef.current !== v) return
+              if (v.closed || st.vad !== v) return false
               startLegacy()
+              return true
             })
           } else {
             startLegacy()
+            return true
           }
         })
-        })
       }).catch(function (e) {
-        if (v.closed || vadRef.current !== v) return
+        if (v.closed || st.vad !== v) return false
         stopVad()
         markMsg('麦克风不可用：' + String((e && e.message) || e))
+        endCall()
+        return false
       })
     }
+
     function endCall() {
+      var cid = st.callId
+      var tok = st.callToken
+      clearHeartbeat()
       stopVad()
-      if (mediaRef.current) {
-        try { if (mediaRef.current.state && mediaRef.current.state !== 'inactive') mediaRef.current.stop() } catch (e) {}
-        finishTracks(mediaRef.current.stream)
-        mediaRef.current = null
-      }
       SPEECH.stop()
-      // M2-5：通话结束清理 EventSource、轮询定时器与 work 状态。
-      HER_WORK.close()
-      if (recRef.current) { recRef.current = false; HER_CTL.rec = false; setRec(false) }
-      herSetHandsfreeLocal(false); markMsg('')
-      if (herCallOn()) herSet({ call: false, callSid: null, callKind: '', callPhase: 'idle', callSince: 0 })
-      if (HER_CTL.mode !== 'off') herVoiceMode('off')
+      st.local = false
+      st.callId = ''; st.callToken = ''; st.controlSid = ''; st.hbFails = 0
+      if (st.rec) markRec(false)
+      markMsg('')
+      herSetHandsfreeLocal(false)
+      if (herCallOn() || HER_UI.callId || HER_UI.controlSid) resetUiCall()
+      if (cid) { postJson(API.callEnd, { callId: cid, callToken: tok }, 6000).catch(function () {}) }
     }
+
     function startCall(kind) {
       try { SPEECH.unlock() } catch (e) {}
       var k = kind === 'video' ? 'video' : 'voice'
-      if (herGateBlocked()) { markMsg(herGateTitle() + '，先结束它'); return }
-      if (herCallOn()) { if (herCallIs(k)) { endCall(); return } endCall() }
-      if (herCallHere(sid)) herSet({ call: false, callSid: null })
-      startVad(k)
+      if (herCallOn()) {
+        if (st.local && herCallIs(k)) { endCall(); return }
+        if (!st.local && herCallIs(k)) {
+          // 另一标签页发起的通话不允许静默加入开麦，避免双麦/回声；由原页面继续或挂断。
+          markMsg('通话已在其他标签页进行，请在发起页面继续或挂断')
+          return
+        }
+        if (st.switching || st.starting) return
+        st.switching = true
+        postJson(API.callStart, { mode: k, callId: st.callId, callToken: st.callToken }, 15000).then(function (d) {
+          st.switching = false
+          if (!d || !d.ok) { markMsg((d && d.error) || '切换通话模式失败'); return }
+          applyCallState(d)
+          startHeartbeat()
+          if (!st.hands) startVad(k)
+        }).catch(function (e) { st.switching = false; markMsg('切换通话模式失败：' + String((e && e.message) || e)) })
+        return
+      }
+      if (st.starting) return
+      // 记录按会话弹窗升级到全局弹窗的起点（FLIP 动效：全局弹窗从旧弹窗矩形展开）。
+      try {
+        var org = null
+        if (typeof document !== 'undefined' && document.querySelector) {
+          var pel = document.querySelector('[data-lysmor-her-popup="open"]')
+          if (pel && pel.getBoundingClientRect) {
+            var pr = pel.getBoundingClientRect()
+            if (pr.width > 0 && pr.height > 0) org = { left: pr.left, top: pr.top, width: pr.width, height: pr.height }
+          }
+        }
+        if (!org && HER_UI.rect) org = { left: HER_UI.rect.left, top: HER_UI.rect.top, width: HER_UI.rect.width || 244, height: HER_UI.rect.height || 320 }
+        HER_UI.callOrigin = org
+      } catch (e) {}
+      st.starting = true
+      var originSid = ''
+      try { originSid = String(HER_UI.sid || (typeof dshCurrentId === 'function' ? dshCurrentId() : '') || '') } catch (e) { originSid = '' }
+      var startBody = { mode: k }
+      if (originSid) startBody.originSid = originSid
+      postJson(API.callStart, startBody, 15000).then(function (d) {
+        st.starting = false
+        if (!d || !d.ok) { if (HER_UI.callPhase === 'connecting') herSet({ callPhase: 'idle' }); markMsg((d && d.error) || '无法启动通话：服务不可用'); return }
+        applyCallState(d)
+        if (!d.active) { markMsg('通话未能启动'); return }
+        startHeartbeat()
+        herSet({ callPhase: 'connecting' })
+        startVad(k)
+      }).catch(function (e) { st.starting = false; if (HER_UI.callPhase === 'connecting') herSet({ callPhase: 'idle' }); markMsg('无法启动通话：' + String((e && e.message) || e)) })
     }
+
+    // 全局状态监控（任意会话/工作区都在跑）：页面刷新/重连发现别处已有通话则显示 HUD；服务端结束/TTL 过期则本地静默收尾。
+    // 摄像头画面上行：只由用户主动发起的视频通话（本标签页）采集当前 video 元素的一帧；
+    // 不落盘、不进浏览器存储，只交给服务端视觉模型生成当轮观察。
+    function captureFrame() {
+      if (!st.local || !herCallOn() || st.visionBusy) return
+      var vseq = Number(st.visionPending || st.visionRequest || 0) || 0
+      if (!vseq) return
+      // 用户正在共享屏幕时优先把屏幕帧交给视觉；否则用摄像头。画面来自用户明确授权的视频通话/屏幕共享，不落盘。
+      var vid = null
+      var source = 'camera'
+      try {
+        var sv = document.querySelector('video[data-lysmor-screen-video="true"]')
+        if (sv && sv.videoWidth > 0 && sv.videoHeight > 0) { vid = sv; source = 'screen' }
+      } catch (e) {}
+      if (!vid) {
+        try { var cv = document.querySelector('video[data-lysmor-self-video="true"]'); if (cv && cv.videoWidth > 0 && cv.videoHeight > 0) vid = cv } catch (e) { vid = null }
+      }
+      if (!vid || !vid.videoWidth || !vid.videoHeight) { try { herSet({ visionOk: false, visionError: '没有可用画面（摄像头/屏幕未就绪）' }) } catch (e) {}; return }
+      var cid = String(HER_UI.callId || st.callId || '')
+      var tok = String(HER_UI.callToken || st.callToken || '')
+      if (!cid || !tok) return
+      var dataUrl = ''
+      try {
+        var c = document.createElement('canvas')
+        c.width = 320; c.height = 240
+        var g = c.getContext('2d')
+        g.drawImage(vid, 0, 0, c.width, c.height)
+        dataUrl = c.toDataURL('image/jpeg', 0.7)
+      } catch (e) { return }
+      st.visionBusy = true
+      postJson(API.visionFrame, { callId: cid, callToken: tok, source: source, seq: vseq, image: dataUrl }, 9000).then(function (r) {
+        st.visionBusy = false; st.visionLastly = Date.now()
+        st.visionUploaded = Math.max(Number(st.visionUploaded || 0), vseq)
+        if (r && r.ok) { try { herSet({ visionAt: r.at || Date.now(), visionOk: true, visionError: '', visionSource: r.source || source }) } catch (e) {} }
+        else if (r && r.error) { try { herSet({ visionOk: false, visionError: String(r.error).slice(0, 120) }) } catch (e) {} }
+        if (Number(st.visionPending || 0) > Number(st.visionUploaded || 0)) setTimeout(captureFrame, 50)
+      }, function (e) {
+        st.visionBusy = false
+        try { herSet({ visionOk: false, visionError: String((e && e.message) || e).slice(0, 120) }) } catch (e2) {}
+      })
+    }
+    function ensureMonitor() {
+      if (st.monitorStarted) return
+      st.monitorStarted = true
+      if (!st.speechSub) {
+        try {
+          st.speechSub = SPEECH.subscribe(function (on) {
+            if (HER_UI.speaking !== on) { HER_UI.speaking = on; herEmit() }
+        if (herCallOn()) { var ph = on ? 'speaking' : (HER_UI.callDegraded ? 'degraded' : 'listening'); if (HER_UI.callPhase !== ph) herSet({ callPhase: ph }) }
+          })
+        } catch (e) {}
+      }
+      function poll() {
+        fetchJson(API.callState).then(function (d) {
+          if (!d || !d.ok) return
+          if (d.active) {
+            if (st.local && herCallOn() && d.callId !== st.callId) {
+              stopVad(); SPEECH.stop(); st.local = false
+            }
+            if (st.local && d.callId && st.callId && d.callId !== st.callId) st.visionRequest = 0
+            var wasLocal = st.local
+            if (!st.local) applyCallState(d)
+            else if (herCallOn() && d.mode !== HER_UI.callKind) applyCallState(d)
+            if (!wasLocal && !st.local && HER_UI.callDegraded !== '另一标签页正在通话') markDegraded('另一标签页正在通话')
+            // 思考相位看门狗：被服务端忽略/回复丢失/回执异常时不能在「她在想…」上卡死。
+            if (herCallOn() && HER_UI.callPhase === 'thinking' && !d.busy && !(typeof HER_UI !== 'undefined' && HER_UI.queueDepth > 0) && !(typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.isAudible === 'function' && SPEECH.isAudible())) {
+              if (!st.thinkAt) st.thinkAt = Date.now()
+              else if (Date.now() - st.thinkAt > 25000) { st.thinkAt = 0; herSet({ callPhase: 'listening' }) }
+            } else st.thinkAt = d.busy ? 0 : 0
+            // 服务端 lysmor_see 请求新画面：本地视频通话页立刻抓一帧上行。
+            var vr = Number(d.visionRequest || 0)
+            if (st.local && herCallOn() && vr > 0) {
+              if (vr > (st.visionRequest || 0)) { st.visionRequest = vr; st.visionPending = vr }
+              if ((st.visionPending || 0) > (st.visionUploaded || 0)) captureFrame()
+            }
+          } else if (herCallOn() || st.callId) {
+            remoteEnded()
+            st.thinkAt = 0
+          }
+        }).catch(function () {})
+      }
+      poll()
+      refreshDevices()
+      st.monitorTimer = setInterval(poll, 2500)
+      try { if (st.monitorTimer && typeof st.monitorTimer.unref === 'function') st.monitorTimer.unref() } catch (e) {}
+    }
+
     HER_CTL.call = startCall
     HER_CTL.hangup = endCall
     HER_CTL.notice = markMsg
-    HER_CTL.stopVoice = function () { if (herCallOn() || handsRef.current || HER_CTL.rec) endCall() }
+    HER_CTL.refreshDevices = refreshDevices
+    function setAudioDevice(id) {
+      HER_UI.audioDeviceId = String(id || '')
+      herEmit()
+      if (st.local && st.vad && herCallOn()) { var ck = HER_UI.callKind; stopVad(); startVad(ck) }
+    }
+    function setVideoDevice(id) { HER_UI.videoDeviceId = String(id || ''); herEmit() }
+    HER_CTL.setAudioDevice = setAudioDevice
+    HER_CTL.setVideoDevice = setVideoDevice
+    HER_CTL.captureFrame = captureFrame
+    return {
+      startCall: startCall, endCall: endCall, hangup: endCall, notice: markMsg, ensureMonitor: ensureMonitor,
+      deliverText: deliverText, startRecorder: startRecorder, stopVad: stopVad, startVad: startVad,
+      refreshDevices: refreshDevices, setAudioDevice: setAudioDevice, setVideoDevice: setVideoDevice, captureFrame: captureFrame,
+      isLocal: function () { return st.local }, _state: st,
+      get callId() { return st.callId },
+    }
+  })()
+
+  function HerDock(props) {
+    var sid = sessionIdOf(props)
+    var sBound = react.useState(null); var bound = sBound[0]; var setBound = sBound[1]
+    var sCtrl = react.useState(false); var control = sCtrl[0]; var setControl = sCtrl[1]
+    var sTick = react.useState(0); var setTick = sTick[1]
+    react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
+    // 弹窗在 overlay 里拿不到会话作用域 props：由按钮把 sid/bound 发布出去（同源，不猜）。
+    react.useEffect(function () {
+      if (HER_UI.sid === sid && HER_UI.bound === bound) return
+      HER_UI.sid = sid; HER_UI.bound = bound
+      herEmit()
+    }, [sid, bound])
+    // 绑定/理智只读本会话（/rational）；control 会话由插件托管，不能解绑。卸载不再触碰全局通话。
+    react.useEffect(function () {
+      if (!sid) { setBound(false); setControl(false); return undefined }
+      var alive = true
+      function read() {
+        fetch(API.rational + '?session=' + encodeURIComponent(sid)).then(function (r) { return r.ok ? r.json() : null }).then(function (d) {
+          if (alive && d && d.ok) { setBound(!!d.bound); setControl(d.control === true) }
+        }).catch(function () {})
+      }
+      read(); var t = setInterval(read, 3000)
+      return function () { alive = false; clearInterval(t) }
+    }, [sid])
+    if (!sid) return null
+    function toggleBind() {
+      if (control) { herSet({ open: true }); return }
+      var next = !bound
+      setBound(next)
+      postJson(API.rational, { session: sid, bound: next }).then(function (d) { if (d && d.ok) setBound(!!d.bound); else setBound(!next) }).catch(function () { setBound(!next) })
+    }
+    var rec = HER_CTL.rec === true
     var speaking = HER_UI.speaking === true
     var stateName = !bound ? 'off' : (rec ? 'listening' : (speaking ? 'speaking' : 'idle'))
     var label = HER_UI.hidden ? '她·藏' : (bound ? '她' : '她·开')
-    var dockTitle = bound
-      ? (rec ? '正在听你说话（再点一下停止）' : (speaking ? '她正在说话（点麦克风可打断）' : '悬停打开「她」的弹窗；点击解绑本会话'))
-      : '把她接到本会话：身份+此刻+记忆注入，并把这一轮写回鱼脑'
+    var dockTitle = control
+      ? '通话控制会话（Lysmor-Sessions）：点击打开弹窗'
+      : (bound
+        ? (herCallOn() ? '通话中；在全局通话条挂断' : (speaking ? '她正在朗读' : '悬停打开「她」的弹窗；点击解绑本会话'))
+        : '把她接到本会话：身份+此刻+记忆注入，并把这一轮写回鱼脑')
     return jsx('button', { type: 'button', className: 'lysmor-trigger', 'data-on': bound === true, 'data-lysmor-bind': bound === true ? 'on' : 'off', 'data-lysmor-her': 'dock', 'data-state': stateName, title: dockTitle,
       onClick: function () { if (HER_UI.hidden) { herSetHidden(false); return } toggleBind() },
       onMouseEnter: function (e) { if (bound) herHoverOpen(e.currentTarget) },
       onMouseLeave: function () { herHoverCloseSoon() },
     }, label)
   }
-  // 精简图标（弹窗底部圆形按钮用）：mic / video / bolt / dots，统一 24 网格描边。
+
+  // 精简图标（弹窗底部圆形按钮用）：phone / video / bolt / hangup，统一 24 网格描边。
   function HerIcon(props) {
     var n = text(props && props.name)
     var base = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
-    if (n === 'mic') return jsx('svg', base, [jsx('path', { key: 'a', d: 'M12 3.4a2.8 2.8 0 0 1 2.8 2.8v5.2a2.8 2.8 0 0 1-5.6 0V6.2A2.8 2.8 0 0 1 12 3.4z' }), jsx('path', { key: 'b', d: 'M5.7 11.2a6.3 6.3 0 0 0 12.6 0' }), jsx('path', { key: 'c', d: 'M12 17.5V21' })])
     if (n === 'video') return jsx('svg', base, [jsx('rect', { key: 'a', x: 2.6, y: 6.6, width: 12.2, height: 10.8, rx: 2.4 }), jsx('path', { key: 'b', d: 'M15.2 11.1l5.6-3.1v8l-5.6-3.1z' })])
     if (n === 'bolt') return jsx('svg', base, jsx('path', { key: 'a', d: 'M13.2 2.6 5.2 13.4h5.4l-1 8 8.2-11h-5.4z' }))
     if (n === 'phone') return jsx('svg', base, jsx('path', { key: 'a', d: 'M7.2 4.2 9.6 6.6l-1.8 2.2a11.6 11.6 0 0 0 7.4 7.4L17.4 14.4l2.4 2.4c.4.4.4 1 0 1.4l-1 1c-1.1 1.1-2.7 1.6-4.3 1.3C8.1 19.5 4.5 15.9 3.5 9.5c-.3-1.6.2-3.2 1.3-4.3l1-1c.4-.4 1-.4 1.4 0z' }))
     if (n === 'hangup') return jsx('svg', base, [jsx('path', { key: 'a', d: 'M3.8 14.8c5-4.5 11.4-4.5 16.4 0' }), jsx('path', { key: 'b', d: 'M6.2 15.2l1.9-2.4' }), jsx('path', { key: 'c', d: 'M17.8 15.2l-1.9-2.4' })])
-    if (n === 'wave') return jsx('svg', base, [
-      jsx('path', { key: 'a', d: 'M4 10v4' }),
-      jsx('path', { key: 'b', d: 'M8 7v10' }),
-      jsx('path', { key: 'c', d: 'M12 4v16' }),
-      jsx('path', { key: 'd', d: 'M16 7v10' }),
-      jsx('path', { key: 'e', d: 'M20 10v4' }),
-    ])
     return jsx('svg', { viewBox: '0 0 24 24', fill: 'currentColor' }, [jsx('circle', { key: 'a', cx: 5.4, cy: 12, r: 1.7 }), jsx('circle', { key: 'b', cx: 12, cy: 12, r: 1.7 }), jsx('circle', { key: 'c', cx: 18.6, cy: 12, r: 1.7 })])
   }
   // 极简微型指标：只有小标签 + 3px 细线，不做卡片分栏。v 传入 0~1。
@@ -4572,9 +5293,11 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       jsx('span', { key: 't', className: 't' }, jsx('i', { key: 'f', className: 'f', style: { width: w + '%' } })),
     ])
   }
-  // 绝对理智模式的图标形态（弹窗底部一行只放圆形按钮）。
+  // 绝对理智模式的图标形态（弹窗底部一行只放圆形按钮）。scopeLabel 用于标明只作用于哪个会话/控制会话。
   function RationalIcon(props) {
-    var sid = sessionIdOf(props)
+    var sid = (props && props.sessionId) ? String(props.sessionId) : sessionIdOf(props)
+    var scope = (props && props.scopeLabel) ? String(props.scopeLabel) : '本会话'
+    var surface = (props && props.surface) ? String(props.surface) : 'popup'
     var s = react.useState(null); var rational = s[0]; var setRational = s[1]
     react.useEffect(function () {
       if (!sid) return undefined
@@ -4586,53 +5309,16 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     if (!sid) return null
     function toggle() { var next = !rational; setRational(next); postJson(API.rational, { session: sid, rational: next }).then(function (d) { if (d && d.ok) setRational(!!d.rational) }).catch(function () { setRational(!next) }) }
     var title = rational == null ? '绝对理智模式：状态未知' : (rational ? '绝对理智模式：开（点击关闭）' : '绝对理智模式：关（点击开启）')
-    return jsx('button', { type: 'button', className: 'lh-ico', title: title + ' · 仅本会话', 'data-on': rational === true, 'data-lysmor-rational-toggle': 'popup', disabled: rational == null, onClick: toggle }, jsx(HerIcon, { key: 'i', name: 'bolt' }))
+    return jsx('button', { type: 'button', className: 'lh-ico', title: title + ' · ' + scope, 'data-on': rational === true, 'data-lysmor-rational-toggle': surface, disabled: rational == null, onClick: toggle }, jsx(HerIcon, { key: 'i', name: 'bolt' }))
   }
   function HerPopup() {
     var sTick = react.useState(0); var setTick = sTick[1]
     var bound = HER_UI.bound === true
     var rec = HER_CTL.rec === true
-    var calling = herCallHere()
     var msgOfTalk = HER_CTL.msg || ''
     react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
-    // M4-5 S-17 / F-10 最小 UI 明示：轮询 /talk/state；请求失败或 Talk 探针不可用时通话条显示「通话线不可用」。
-    react.useEffect(function () {
-      if (!bound) { herSetTalkUnavailable(false); return undefined }
-      var alive = true
-      function readTalk() {
-        fetchJson(API.talkState).then(function (td) {
-          if (alive) herSetTalkUnavailable(talkStateUnavailable(td))
-        }).catch(function () {
-          if (alive) herSetTalkUnavailable(true)
-        })
-      }
-      readTalk()
-      var talkTimer = setInterval(readTalk, 10000)
-      return function () { alive = false; clearInterval(talkTimer) }
-    }, [bound])
-    // 持有通话时续租：宿主租约 60s 过期，每 8s 续一次；只有持有通话的会话才续，绝不抢别人的。
-    // 续租被宿主 409 拒绝（租约已被别的会话拿走）时，本地退回并关闭本会话的通话窗。
-    react.useEffect(function () {
-      var t = setInterval(function () {
-        var sid = HER_UI.sid || dshCurrentId()
-        if (!sid) return
-        var m = HER_CTL.mode !== 'off' ? HER_CTL.mode : (herCallHere(sid) ? 'video' : 'off')
-        if (m === 'off') return
-        if (HER_CTL.sid !== sid && HER_UI.callSid !== sid) return
-        postJson(API.voiceMode, { session: sid, mode: m, hb: 1 }).then(function (d) {
-          if (!d) return
-          if (d.gate) { HER_UI.gate = d.gate; herEmit() }
-          if (!d.ok && m !== 'off') {
-            if (HER_CTL.mode === m) HER_CTL.mode = 'off'
-            if (m === 'video' && HER_UI.call) herSet({ call: false, callSid: null })
-            if (typeof HER_CTL.notice === 'function') HER_CTL.notice(herGateTitle() + '，先结束它')
-          }
-        }).catch(function () {})
-      }, 8000)
-      return function () { clearInterval(t) }
-    }, [])
-    // 语音 / 视频通话期间弹窗固定打开；其余时候由悬停与拖拽状态决定。
-    var open = bound && !HER_UI.hidden && (HER_UI.open === true || calling || rec || herCallOn())
+    // 按会话悬停弹窗：只在当前会话已绑定且悬停打开时显示；通话状态由全局 HUD 负责，不再强制打开本会话弹窗。
+    var open = bound && !HER_UI.hidden && HER_UI.open === true && !herCallOn()
     var f = useFetch(API.studio + '?view=now', open ? 10000 : 0)
     react.useEffect(function () {
       if (!herCallOn()) return undefined
@@ -4665,7 +5351,6 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var bottom = Math.max(8, Math.min(winH - 80, winH - rect.top + 10 - drag.y))
     var style = { position: 'fixed', left: left + 'px', bottom: bottom + 'px', width: W + 'px', display: 'flex', visibility: open ? 'visible' : 'hidden', pointerEvents: open ? 'auto' : 'none' }
     function openCall() {
-      if (herGateBlocked() && !herCallOn()) { if (typeof HER_CTL.notice === 'function') HER_CTL.notice(herGateTitle() + '，先结束它'); return }
       herSet({ open: true })
       if (HER_CTL.call) HER_CTL.call('video')
     }
@@ -4676,17 +5361,14 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var valV = isNum(lifeHer.valence) ? (lifeHer.valence + 1) / 2 : null
     var liveOn = life.kind === 'endpoint'
     var toast = msgOfTalk
-    // 会话互斥：别的会话正在语音/视频通话时，本会话的语音与视频按钮禁用（只读提示，不给点）。
-    var gateBlocked = herGateBlocked()
-    var gateTitle = gateBlocked ? (herGateTitle() + '，本会话暂不可用') : ''
     return jsx('div', { className: 'lh-pop', style: style, 'data-lysmor-her-popup': open ? 'open' : 'closed', onMouseEnter: herKeepOpen, onMouseLeave: herHoverCloseSoon }, [
       jsx('div', { key: 'scene', className: 'lh-scene' }, [
-        jsx(HerStage, { key: 'st', onDouble: openCall }),
+        jsx(HerStage, { key: 'st', onDouble: openCall, active: !herCallOn() }),
         jsx('div', { key: 'top', className: 'lh-top' }, [
           jsx('i', { key: 'd', className: liveOn ? 'lh-dot' : 'lh-dot off', title: liveOn ? '生命面板在线' : '生命面板不可达' }),
           jsx('b', { key: 'n', className: 'lh-name' }, '小满'),
           jsx('span', { key: 's', className: 'lh-sub' }, subText),
-          (rec || calling || herCallOn()) ? null : jsx('button', { key: 'x', type: 'button', className: 'lh-x', title: '收起', onClick: herClose }, '✕'),
+          (rec || herCallOn()) ? null : jsx('button', { key: 'x', type: 'button', className: 'lh-x', title: '收起', onClick: herClose }, '✕'),
         ]),
         jsx('div', { key: 'cap', className: 'lh-caption' }, [
           jsx('div', { key: 'a', className: 'lh-act', title: lifeHer.activity || '当前活动未上报' }, lifeHer.activity || '当前活动未上报'),
@@ -4700,36 +5382,59 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       herCallOn() ? jsx('div', { key: 'callbar', className: 'lh-callbar', 'data-lysmor-callbar': HER_UI.callPhase }, [
         jsx('i', { key: 'd', className: 'lh-call-dot', 'data-phase': HER_UI.callPhase }),
         jsx('span', { key: 't', className: 'lh-call-txt' }, herCallLabel()),
-        HER_UI.talkUnavailable ? jsx('span', { key: 'talk', className: 'lh-call-warn', 'data-lysmor-talk': 'unavailable', title: '通话线 T 不可用，已退回 O4 单线' }, '通话线不可用') : null,
         jsx('span', { key: 'k', className: 'lh-call-time' }, herCallClock(HER_UI.callSince)),
+        HER_UI.visionError ? jsx('span', { key: 've', className: 'lh-call-ws', 'data-lysmor-vision-error': 'true' }, String(HER_UI.visionError).slice(0, 80)) : null,
         jsx('button', { key: 'h', type: 'button', className: 'lh-call-end', title: '挂断', onClick: function () { if (HER_CTL.hangup) HER_CTL.hangup() } }, jsx(HerIcon, { key: 'i', name: 'hangup' })),
       ]) : null,
       jsx('div', { key: 'dock', className: 'lh-dock' }, [
-        jsx('button', { key: 'vcall', type: 'button', className: 'lh-ico', 'data-on': herCallIs('voice'), 'data-lysmor-call': 'voice', disabled: gateBlocked && !herCallOn(), title: (gateBlocked && !herCallOn()) ? gateTitle : (herCallIs('voice') ? '挂断语音通话（Esc）' : '语音通话：麦克风常开，静音自动断句，她说话时可直接打断'), onClick: function () { if (gateBlocked && !herCallOn()) return; if (HER_CTL.call) HER_CTL.call('voice') } }, jsx(HerIcon, { key: 'i', name: herCallIs('voice') ? 'hangup' : 'phone' })),
-        jsx('button', { key: 'vvid', type: 'button', className: 'lh-ico', 'data-on': herCallIs('video'), 'data-lysmor-call': 'video', disabled: gateBlocked && !herCallOn(), title: (gateBlocked && !herCallOn()) ? gateTitle : (herCallIs('video') ? '挂断视频通话（Esc）' : '视频通话：她的形象 + 你的摄像头，连续通话，即点即开'), onClick: function () { if (gateBlocked && !herCallOn()) return; if (HER_CTL.call) HER_CTL.call('video') } }, jsx(HerIcon, { key: 'i', name: 'video' })),
-        jsx(RationalIcon, { key: 'rat', sessionId: sidOfNow() }),
+        jsx('button', { key: 'vcall', type: 'button', className: 'lh-ico', 'data-on': herCallIs('voice'), 'data-lysmor-call': 'voice', title: herCallIs('voice') ? '挂断语音通话（Esc）' : '语音通话：全局独立控制会话，切换工作区/会话不挂断', onClick: function () { if (HER_CTL.call) HER_CTL.call('voice') } }, jsx(HerIcon, { key: 'i', name: herCallIs('voice') ? 'hangup' : 'phone' })),
+        jsx('button', { key: 'vvid', type: 'button', className: 'lh-ico', 'data-on': herCallIs('video'), 'data-lysmor-call': 'video', title: herCallIs('video') ? '挂断视频通话（Esc）' : '视频通话：全局独立控制会话，切换工作区/会话不挂断', onClick: function () { if (HER_CTL.call) HER_CTL.call('video') } }, jsx(HerIcon, { key: 'i', name: 'video' })),
+        jsx(RationalIcon, { key: 'rat', sessionId: sidOfNow(), scopeLabel: '本会话', surface: 'popup' }),
       ]),
-      gateBlocked ? jsx('div', { key: 'gate', className: 'lh-toast', 'data-lysmor-gate': 'blocked' }, gateTitle) : null,
       toast ? jsx('div', { key: 'toast', className: 'lh-toast' }, toast) : null,
     ])
   }
-  // 视频通话窗：插件内实现（不再依赖旧 8003 服务）。
-  // 她的 Live2D 大画面 + 你的摄像头画中画；声音走同一条通话链路（麦克风常开 + VAD 断句 + 按句流式朗读）。
+  // 视频通话窗：以全局通话模式为准显示，不要求当前会话绑定或匹配旧 callSid。
+  // 她的 Live2D 大画面 + 你的摄像头画中画；声音走同一条全局通话链路。
   function HerVideoCall() {
     var sTick = react.useState(0); var setTick = sTick[1]
-    var open = herCallIs('video') && HER_UI.bound === true && herCallHere()
+    var sErr = react.useState(''); var camErr = sErr[0]; var setCamErr = sErr[1]
+    var open = herCallIs('video') && herCallOn() && HER_UI.call === true && (!CALL.isLocal || CALL.isLocal())
     var vidRef = react.useRef(null)
     var streamRef = react.useRef(null)
+    var sScreen = react.useState(false); var screenOn = sScreen[0]; var setScreenOn = sScreen[1]
+    var screenVidRef = react.useRef(null)
+    var screenStreamRef = react.useRef(null)
     react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
     react.useEffect(function () {
       if (!open) return undefined
       var alive = true
+      setCamErr('')
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false }).then(function (st) {
+        var vc = { width: 320, height: 240 }
+        if (HER_UI.videoDeviceId) vc.deviceId = { exact: HER_UI.videoDeviceId }
+        navigator.mediaDevices.getUserMedia({ video: vc, audio: false }).then(function (st) {
           if (!alive) { try { st.getTracks().forEach(function (t) { t.stop() }) } catch (e) {} return }
           streamRef.current = st
           if (vidRef.current) { try { vidRef.current.srcObject = st; vidRef.current.play() } catch (e) {} }
-        }).catch(function () {})
+          try {
+            var vt = st.getVideoTracks && st.getVideoTracks()[0]
+            if (vt) vt.onended = function () {
+              if (!alive) return
+              setCamErr('摄像头已断开，请重新选择设备')
+              markMsg('摄像头已断开，请重新选择设备')
+              streamRef.current = null
+              try { st.getTracks().forEach(function (t) { t.stop() }) } catch (e) {}
+              if (HER_CTL.refreshDevices) HER_CTL.refreshDevices()
+            }
+          } catch (e) {}
+          if (HER_CTL.refreshDevices) HER_CTL.refreshDevices()
+        }).catch(function (e) {
+          if (!alive) return
+          var msg = '摄像头不可用：' + String((e && e.message) || e || '权限被拒或设备被占用')
+          setCamErr(msg); markMsg(msg)
+          if (HER_CTL.refreshDevices) HER_CTL.refreshDevices()
+        })
       }
       return function () {
         alive = false
@@ -4737,12 +5442,44 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         if (st) { try { st.getTracks().forEach(function (t) { t.stop() }) } catch (e) {} }
         if (vidRef.current) { try { vidRef.current.srcObject = null } catch (e) {} }
       }
-    }, [open])
+    }, [open, HER_UI.videoDeviceId])
     react.useEffect(function () {
       if (!open) return undefined
       var t = setInterval(function () { setTick(function (x) { return x + 1 }) }, 1000)
       return function () { clearInterval(t) }
     }, [open])
+    // 实时视觉：仅在控制会话调用 lysmor_see 后由服务端 visionRequest 触发抓帧（不再未经请求定时上传）。
+    react.useEffect(function () {
+      if (!open) return undefined
+      return function () {
+        var ss = screenStreamRef.current; screenStreamRef.current = null
+        if (ss) { try { ss.getTracks().forEach(function (t) { t.stop() }) } catch (e) {} }
+        if (screenVidRef.current) { try { screenVidRef.current.srcObject = null } catch (e) {} }
+        try { setScreenOn(false) } catch (e) {}
+      }
+    }, [open])
+    function stopScreen() {
+      var ss = screenStreamRef.current; screenStreamRef.current = null
+      if (ss) { try { ss.getTracks().forEach(function (t) { t.stop() }) } catch (e) {} }
+      if (screenVidRef.current) { try { screenVidRef.current.srcObject = null } catch (e) {} }
+      try { setScreenOn(false); herSet({ visionSource: '' }) } catch (e) {}
+    }
+    function toggleScreen() {
+      if (screenOn) { stopScreen(); markMsg('已停止屏幕共享'); return }
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { markMsg('当前浏览器不支持屏幕共享'); return }
+      } catch (e) { markMsg('当前浏览器不支持屏幕共享'); return }
+      navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }).then(function (ss) {
+        if (!open) { try { ss.getTracks().forEach(function (t) { t.stop() }) } catch (e) {} return }
+        screenStreamRef.current = ss
+        try { if (screenVidRef.current) { screenVidRef.current.srcObject = ss; screenVidRef.current.play() } } catch (e) {}
+        try { setScreenOn(true); herSet({ visionSource: 'screen' }) } catch (e) {}
+        try { var vt = ss.getVideoTracks && ss.getVideoTracks()[0]; if (vt) vt.onended = function () { stopScreen(); markMsg('屏幕共享已停止') } } catch (e) {}
+        markMsg('正在共享屏幕：通话中的她可以看到你授权共享的屏幕画面')
+      }).catch(function (e) {
+        markMsg('屏幕共享未开启：' + String((e && e.message) || e || '已取消'))
+      })
+    }
     if (!open) return null
     var winW = (typeof window !== 'undefined' && window.innerWidth) || 1200
     var winH = (typeof window !== 'undefined' && window.innerHeight) || 800
@@ -4752,8 +5489,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var style = { left: left + 'px', top: top + 'px', width: W + 'px' }
     function end() { if (HER_CTL.hangup) HER_CTL.hangup() }
     return jsx('div', { className: 'lh-call', style: style, 'data-lysmor-her-call': 'open' }, [
-      jsx('div', { key: 'stage', className: 'lh-call-stage' }, jsx(Live2DView, { key: 'l2d' })),
-      jsx('video', { key: 'me', ref: vidRef, className: 'lh-call-me', autoPlay: true, muted: true, playsInline: true }),
+      jsx('div', { key: 'stage', className: 'lh-call-stage' }, jsx(Live2DView, { key: 'l2d', active: true, priority: 20, tag: 'video' })),
+      jsx('video', { key: 'me', ref: vidRef, className: 'lh-call-me', autoPlay: true, muted: true, playsInline: true, 'data-lysmor-self-video': 'true' }),
+      jsx('video', { key: 'screen', ref: screenVidRef, autoPlay: true, muted: true, playsInline: true, 'data-lysmor-screen-video': 'true', style: { position: 'absolute', width: '1px', height: '1px', opacity: 0, pointerEvents: 'none' } }),
+      camErr ? jsx('div', { key: 'camerr', className: 'lh-toast', 'data-lysmor-video-error': 'true' }, camErr) : null,
       jsx('div', { key: 'h', className: 'lh-call-head' }, [
         jsx('i', { key: 'd', className: 'lh-call-dot', 'data-phase': HER_UI.callPhase }),
         jsx('b', { key: 't', className: 'lh-call-title' }, '视频通话'),
@@ -4762,11 +5501,188 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       ]),
       jsx('div', { key: 'bar', className: 'lh-callbar', 'data-lysmor-callbar': HER_UI.callPhase }, [
         jsx('span', { key: 't', className: 'lh-call-txt' }, herCallLabel()),
-        HER_UI.talkUnavailable ? jsx('span', { key: 'talk', className: 'lh-call-warn', 'data-lysmor-talk': 'unavailable', title: '通话线 T 不可用，已退回 O4 单线' }, '通话线不可用') : null,
+        jsx('span', { key: 'w', className: 'lh-call-ws' }, (HER_UI.callWorkspace && HER_UI.callWorkspace.title) || 'Lysmor-Sessions'),
+        HER_UI.voiceFallbackFrom ? jsx('span', { key: 'fb', className: 'lh-call-ws', 'data-lysmor-voice-fallback': HER_UI.voiceFallbackFrom }, '预置音色回退') : null,
+        HER_UI.visionAt ? jsx('span', { key: 'vis', className: 'lh-call-ws', 'data-lysmor-vision': HER_UI.visionSource || 'camera' }, '她在看') : null,
         jsx('button', { key: 'h', type: 'button', className: 'lh-call-end', title: '挂断', onClick: end }, jsx(HerIcon, { key: 'i', name: 'hangup' })),
+      ]),
+      jsx('div', { key: 'dev', className: 'lh-call-devices', style: { display: 'flex', gap: '6px', padding: '6px 10px', flexWrap: 'wrap' } }, [
+        jsx('select', { key: 'cam', value: HER_UI.videoDeviceId || '', 'aria-label': '选择摄像头', onChange: function (e) { if (HER_CTL.setVideoDevice) HER_CTL.setVideoDevice(e.target.value) } }, [
+          jsx('option', { key: 'd', value: '' }, '默认摄像头'),
+        ].concat((HER_UI.videoInputs || []).map(function (d, i) { return jsx('option', { key: 'v' + i, value: d.deviceId }, d.label || ('摄像头 ' + (i + 1))) }))),
+        jsx('button', { key: 'scr', type: 'button', className: 'lh-call-screen', 'data-lysmor-screen-share': screenOn ? 'on' : 'off', onClick: toggleScreen }, screenOn ? '停止共享屏幕' : '共享屏幕'),
+        jsx('select', { key: 'mic', value: HER_UI.audioDeviceId || '', 'aria-label': '选择麦克风', onChange: function (e) { if (HER_CTL.setAudioDevice) HER_CTL.setAudioDevice(e.target.value) } }, [
+          jsx('option', { key: 'd', value: '' }, '默认麦克风'),
+        ].concat((HER_UI.audioInputs || []).map(function (d, i) { return jsx('option', { key: 'a' + i, value: d.deviceId }, d.label || ('麦克风 ' + (i + 1))) }))),
       ]),
     ])
   }
+  // 全局通话 HUD（shell.overlay 常驻，不随当前会话挂载）：任何工作区/会话都能看到通话并挂断；理智开关只作用于通话控制会话。
+  // 全局通话弹窗：通话期间常驻在任意 DSH 会话/工作区之上，绑定内置工作区 Lysmor-Sessions 的控制会话。
+  // 从按会话弹窗升级到大弹窗时 CALL.startCall 记录旧弹窗矩形，这里用 Web Animations 做 FLIP 式展开动效。
+  function readGlobalPopPos() {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return null
+      var raw = window.localStorage.getItem('lysmor-global-pop-pos')
+      if (!raw) return null
+      var p = JSON.parse(raw)
+      if (p && typeof p.left === 'number' && Number.isFinite(p.left) && typeof p.top === 'number' && Number.isFinite(p.top)) return { left: p.left, top: p.top }
+    } catch (e) {}
+    return null
+  }
+  function saveGlobalPopPos(p) {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return
+      if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) window.localStorage.setItem('lysmor-global-pop-pos', JSON.stringify({ left: Math.round(p.left), top: Math.round(p.top) }))
+      else window.localStorage.removeItem('lysmor-global-pop-pos')
+    } catch (e) {}
+  }
+  function HerCallHUD() {
+    var sTick = react.useState(0); var setTick = sTick[1]
+    react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
+    var active = herCallOn()
+    var f = useFetch(API.studio + '?view=now', active ? 10000 : 0)
+    var popRef = react.useRef(null)
+    var animCallRef = react.useRef('')
+    var sPos = react.useState(function () { return readGlobalPopPos() }); var pos = sPos[0]; var setPos = sPos[1]
+    var sDrag = react.useState(false); var dragging = sDrag[0]; var setDragging = sDrag[1]
+    var dragRef = react.useRef(null)
+    react.useEffect(function () {
+      if (!active) { animCallRef.current = ''; return }
+      var cid = String(HER_UI.callId || HER_UI.callKind || 'call')
+      if (animCallRef.current === cid) return
+      animCallRef.current = cid
+      var el = popRef.current
+      var origin = HER_UI.callOrigin
+      if (!el || !origin || typeof el.animate !== 'function') return
+      try {
+        if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        var to = el.getBoundingClientRect()
+        if (!to || !to.width || !to.height) return
+        var sx = Math.max(0.35, Math.min(1.8, origin.width / to.width))
+        var sy = Math.max(0.35, Math.min(1.8, origin.height / to.height))
+        var dx = origin.left - to.left
+        var dy = origin.top - to.top
+        el.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')', opacity: 0.42, borderRadius: '28px', filter: 'blur(3px)' },
+          { opacity: 1, borderRadius: '22px', filter: 'blur(0px)', offset: 0.58 },
+          { transform: 'translate(0px,0px) scale(1)', opacity: 1, borderRadius: '22px', filter: 'blur(0px)' },
+        ], { duration: 620, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+      } catch (e) {}
+    }, [active, HER_UI.callId])
+    if (!active) return null
+    function onDragDown(e) {
+      if (e.button != null && e.button !== 0) return
+      var t = e.target
+      if (t && t.closest && t.closest('button,a,input,video,textarea,select,[data-no-drag]')) return
+      var el = popRef.current
+      if (!el || !el.getBoundingClientRect) return
+      var r = el.getBoundingClientRect()
+      dragRef.current = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height, moved: false }
+    }
+    function onDragMove(e) {
+      var d = dragRef.current
+      if (!d) return
+      if (!d.moved) {
+        if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 3) return
+        d.moved = true
+        setDragging(true)
+        try { if (popRef.current && popRef.current.setPointerCapture && e.pointerId != null) popRef.current.setPointerCapture(e.pointerId) } catch (err) {}
+      }
+      var winW = (typeof window !== 'undefined' && window.innerWidth) || 1200
+      var winH = (typeof window !== 'undefined' && window.innerHeight) || 800
+      var left = Math.min(Math.max(8, e.clientX - d.dx), Math.max(8, winW - d.w - 8))
+      var top = Math.min(Math.max(8, e.clientY - d.dy), Math.max(8, winH - 64))
+      setPos({ left: Math.round(left), top: Math.round(top) })
+    }
+    function onDragUp(e) {
+      var d = dragRef.current
+      if (!d) return
+      dragRef.current = null
+      try { if (popRef.current && popRef.current.releasePointerCapture && e && e.pointerId != null) popRef.current.releasePointerCapture(e.pointerId) } catch (err) {}
+      if (d.moved) {
+        var el = popRef.current
+        if (el && el.getBoundingClientRect) { var r = el.getBoundingClientRect(); saveGlobalPopPos({ left: r.left, top: r.top }) }
+      }
+      setDragging(false)
+    }
+    var d = f.data || {}
+    var wb = d.workbench || {}
+    var hub = (d.hub && d.hub.status && d.hub.status.data) || {}
+    var her = hub.her || {}
+    var life = wb.life || {}
+    var ld = life.data || {}
+    var lifeHer = {
+      emotion: her.emotion_level || ld.emotion_level,
+      energy: her.energy != null ? her.energy : ld.energy,
+      thirst: her.thirst != null ? her.thirst : ld.thirst,
+      valence: her.valence != null ? her.valence : ld.valence,
+      activity: her.activity || ld.activity || '',
+      asleep: her.asleep != null ? her.asleep : ld.asleep,
+    }
+    var wsName = (HER_UI.callWorkspace && HER_UI.callWorkspace.title) ? String(HER_UI.callWorkspace.title) : 'Lysmor-Sessions'
+    var ctrlSid = HER_UI.controlSid || ''
+    var ctrlShort = ctrlSid ? String(ctrlSid).slice(-10) : '等待分配'
+    var subParts = []
+    if (lifeHer.emotion) subParts.push(String(lifeHer.emotion))
+    if (lifeHer.asleep) subParts.push('睡着')
+    var subText = subParts.length ? subParts.join(' · ') : '控制会话已连接'
+    var valV = isNum(lifeHer.valence) ? (lifeHer.valence + 1) / 2 : null
+    var liveOn = life.kind === 'endpoint'
+    var toast = HER_CTL.msg || ''
+    var placedStyle = null
+    if (pos) {
+      var pw = (typeof window !== 'undefined' && window.innerWidth) || 1200
+      var ph = (typeof window !== 'undefined' && window.innerHeight) || 800
+      var px = Math.min(Math.max(8, Number(pos.left) || 8), Math.max(8, pw - 260))
+      var py = Math.min(Math.max(8, Number(pos.top) || 8), Math.max(8, ph - 64))
+      placedStyle = { position: 'fixed', left: px + 'px', top: py + 'px', right: 'auto', bottom: 'auto', width: '252px', display: 'flex', flexDirection: 'column' }
+    }
+    return jsx('div', {
+      ref: popRef, className: 'lh-global-pop', style: placedStyle || undefined, role: 'dialog', 'aria-label': '全局通话弹窗 · ' + wsName,
+      'data-lysmor-call-hud': HER_UI.callKind, 'data-lysmor-global-popup': 'open', 'data-lysmor-control-sid': HER_UI.controlSid || '', 'data-lysmor-callbar': HER_UI.callPhase,
+      'data-lysmor-global-drag': 'true', 'data-lysmor-global-dragging': dragging ? 'true' : 'false', title: '按住弹窗拖动位置',
+      onPointerDown: onDragDown, onPointerMove: onDragMove, onPointerUp: onDragUp, onPointerCancel: onDragUp,
+    }, [
+      jsx('div', { key: 'scene', className: 'lh-scene' }, [
+        jsx('div', { key: 'stage', className: 'lh-stagewrap lh-global-stage', title: '拖动弹窗 / 双击切换视频通话', onDoubleClick: function () { if (HER_CTL.call) HER_CTL.call('video') } }, jsx('div', { key: 'f', className: 'lh-fig' }, jsx(Live2DView, { key: 'v', active: !herCallIs('video'), priority: 10, tag: 'global', quiet: true }))),
+        jsx('div', { key: 'top', className: 'lh-top' }, [
+          jsx('i', { key: 'd', className: liveOn ? 'lh-dot' : 'lh-dot off', title: liveOn ? '生命面板在线' : '生命面板不可达' }),
+          jsx('b', { key: 'n', className: 'lh-name' }, '小满'),
+          jsx('span', { key: 's', className: 'lh-sub' }, subText),
+          jsx('span', { key: 'b', className: 'lh-global-badge' }, herCallIs('video') ? '全局视频' : '全局语音'),
+        ]),
+        jsx('div', { key: 'cap', className: 'lh-caption' }, [
+          jsx('div', { key: 'a', className: 'lh-act', title: lifeHer.activity || '当前活动未上报' }, lifeHer.activity || '控制会话运行中'),
+          jsx('div', { key: 's', className: 'lh-stats' }, [
+            jsx(HerStat, { key: 'e', label: '精力', value: lifeHer.energy }),
+            jsx(HerStat, { key: 't', label: '口渴', value: lifeHer.thirst }),
+            jsx(HerStat, { key: 'v', label: '情绪', value: valV }),
+          ]),
+        ]),
+      ]),
+      jsx('div', { key: 'callbar', className: 'lh-callbar', 'data-lysmor-callbar': HER_UI.callPhase }, [
+        jsx('i', { key: 'd', className: 'lh-call-dot', 'data-phase': HER_UI.callPhase }),
+        jsx('span', { key: 't', className: 'lh-call-txt' }, herCallLabel()),
+        jsx('span', { key: 'c', className: 'lh-call-time' }, herCallClock(HER_UI.callSince)),
+        jsx('button', { key: 'h', type: 'button', className: 'lh-call-end', title: '挂断', 'data-lysmor-call-hangup': 'hud', onClick: function () { if (HER_CTL.hangup) HER_CTL.hangup() } }, jsx(HerIcon, { key: 'i', name: 'hangup' })),
+      ]),
+      jsx('div', { key: 'dock', className: 'lh-dock' }, [
+        jsx('button', { key: 'vcall', type: 'button', className: 'lh-ico', 'data-on': herCallIs('voice'), 'data-lysmor-call': 'voice', title: herCallIs('voice') ? '语音通话中（点击挂断）' : '切换语音通话', onClick: function () { if (HER_CTL.call) HER_CTL.call('voice') } }, jsx(HerIcon, { key: 'i', name: herCallIs('voice') ? 'hangup' : 'phone' })),
+        jsx('button', { key: 'vvid', type: 'button', className: 'lh-ico', 'data-on': herCallIs('video'), 'data-lysmor-call': 'video', title: herCallIs('video') ? '视频通话中（点击挂断）' : '切换视频通话', onClick: function () { if (HER_CTL.call) HER_CTL.call('video') } }, jsx(HerIcon, { key: 'i', name: 'video' })),
+        ctrlSid ? jsx(RationalIcon, { key: 'r', sessionId: HER_UI.controlSid, scopeLabel: '通话控制会话', surface: 'call' }) : null,
+      ]),
+      jsx('div', { key: 'meta', className: 'lh-global-meta' }, [
+        jsx('span', { key: 'w', className: 'lh-global-ws', title: wsName + ' · 控制会话 ' + ctrlSid }, wsName),
+        jsx('span', { key: 'c', className: 'lh-global-sid', title: ctrlSid ? ('绑定的通话控制会话：' + ctrlSid) : '等待服务端分配控制会话' }, '控制会话 · ' + ctrlShort),
+        jsx('select', { key: 'mic', 'aria-label': '通话麦克风', title: '切换麦克风', style: { maxWidth: '86px', fontSize: '10px' }, value: HER_UI.audioDeviceId || '', onChange: function (e) { if (HER_CTL.setAudioDevice) HER_CTL.setAudioDevice(e.target.value) } }, [
+          jsx('option', { key: 'd', value: '' }, '默认麦克风'),
+        ].concat((HER_UI.audioInputs || []).map(function (d, i) { return jsx('option', { key: 'a' + i, value: d.deviceId }, d.label || ('麦克风 ' + (i + 1))) }))),
+      ]),
+      toast ? jsx('div', { key: 'toast', className: 'lh-toast' }, toast) : null,
+    ])
+  }
+
   // 当前会话：优先用「她」按钮发布的 sid（会话作用域插槽的真实值），退回落宿主 adapter。
   function sidOfNow() { return HER_UI.sid || dshCurrentId() }
   // ---------------- 注册 ----------------
@@ -4852,42 +5768,44 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   function HerSpeakWatcher() {
     var sTick = react.useState(0); var setTick = sTick[1]
     react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
-    // 与通话/绑定同源：输入坞发布的 HER_UI.sid 优先；dshCurrentId 仅在尚未发布时兜底。
+    // 通话中永远跟控制会话（controlSid），与当前查看/绑定哪个会话无关；非通话时跟当前 bound 会话。
     var sid = HER_UI.sid || dshCurrentId()
     var bound = useBound(sid)
+    var callOn = herCallOn()
+    var controlSid = HER_UI.controlSid || ''
+    var targetSid = (callOn && controlSid) ? controlSid : (sid || '')
+    var allow = callOn && controlSid ? true : bound
     var sOn = react.useState(null); var autoOn = sOn[0]; var setAutoOn = sOn[1]
     var cursorRef = react.useRef(-1)
     var chainRef = react.useRef(Promise.resolve())
     // 单例租约：同页只允许一个轮询器/播放所有者。组件重挂或 HMR 多实例时，后来的接管，旧的自动退场。
-    var lease = 'w' + Date.now() + '-' + Math.random()
+    var leaseRef = react.useRef(null)
+    if (!leaseRef.current) leaseRef.current = 'w' + Date.now() + '-' + Math.random()
+    var lease = leaseRef.current
     if (typeof window !== 'undefined') { window.__lysmorVoiceHub = window.__lysmorVoiceHub || { owner: null }; window.__lysmorVoiceHub.owner = lease }
     function stillOwner() { return typeof window === 'undefined' || !window.__lysmorVoiceHub || window.__lysmorVoiceHub.owner === lease }
     react.useEffect(function () {
       fetchJson(API.voiceStatus).then(function (r) { setAutoOn(!!(r && r.ok && r.autoSpeak)) }).catch(function () { setAutoOn(false) })
     }, [])
     react.useEffect(function () {
-      if (!bound || !sid || !autoOn) return undefined
+      if (!allow || !targetSid || !autoOn) return undefined
+      var target = targetSid
       cursorRef.current = -1
       var alive = true
-      // 游标是服务端队列的 seq（单调）；首次 init=1 只取游标不回放，避免刚打开页面就重念旧话。
       function poll() {
         if (!stillOwner()) return
-        var url = API.voiceQueue + '?session=' + encodeURIComponent(sid) + (cursorRef.current < 0 ? '&init=1' : '&since=' + cursorRef.current)
+        var url = API.voiceQueue + '?session=' + encodeURIComponent(target) + (cursorRef.current < 0 ? '&init=1' : '&since=' + cursorRef.current)
         fetchJson(url).then(function (r) {
           if (!alive || !r || !r.ok || !stillOwner()) return
-          // H-1：服务端下发播放并发（playback.concurrency），有限数字时交给 SPEECH 统一 clamp 并重排预取。
           if (isNum(r.concurrency)) SPEECH.setConcurrency(r.concurrency)
           if (cursorRef.current < 0) { cursorRef.current = Number(r.cursor || 0); return }
           if (typeof r.cursor === 'number' && r.cursor >= 0) cursorRef.current = Math.max(cursorRef.current, r.cursor)
           var items = Array.isArray(r.items) ? r.items : []
           items.forEach(function (it) {
             if (!it) return
-            // cut：宿主判定这一段不该念（工作轮中间说明 / 会话已切到视频），立刻停播并丢掉未播。
             if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }
             if (!it.text) return
-            // M2-5：并发预取（SPEECH 内部 TTS_CONCURRENCY=2 上限 + 按 seq 排队调度），不再串行等前一句收完再发下一句请求。
-            // 不在这里触发任何播放顺序变化：strict seq 由 SPEECH.pumpSchedule 保证；stop 代的迟到分块由 gen 挡掉。
-            SPEECH.meta({ _id: it.id, sentenceId: it.sentenceId || it.sentence_id, lane: it.lane || 'work', turn: it.turn, seq: it.seq, session: sid, chars: isNum(it.chars) ? it.chars : String(it.text).length })
+            SPEECH.meta({ _id: it.id, sentenceId: it.sentenceId || it.sentence_id, lane: it.lane || 'work', turn: it.turn, seq: it.seq, session: target, chars: isNum(it.chars) ? it.chars : String(it.text).length, emotion: it.emotion, intensity: it.intensity })
             SPEECH.enqueue({ text: it.text, _id: it.id })
           })
         }).catch(function () {})
@@ -4895,11 +5813,12 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       poll()
       var timer = setInterval(function () { if (!stillOwner()) { clearInterval(timer); return } poll() }, 400)
       return function () { alive = false; clearInterval(timer) }
-    }, [bound, sid, autoOn])
+    }, [allow, targetSid, autoOn])
     return null
   }
   function applyVoice(ctx) {
     installBargeIn()
+    try { CALL.ensureMonitor() } catch (e) {}
     try {
       ctx.inject(['slots'], function (scope) {
         if (!scope || !scope.slots || typeof scope.slots.inject !== 'function') return
@@ -4921,6 +5840,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     ctx.inject(['slots'], function (scope) {
       scope.slots.inject('shell.overlay', function () { return scope.slots.register({ name: 'shell.overlay', id: 'lysmor-her-popup', order: 90 }, HerPopup) })
       scope.slots.inject('shell.overlay', function () { return scope.slots.register({ name: 'shell.overlay', id: 'lysmor-her-video', order: 92 }, HerVideoCall) })
+      scope.slots.inject('shell.overlay', function () { return scope.slots.register({ name: 'shell.overlay', id: 'lysmor-call-hud', order: 93 }, HerCallHUD) })
     })
   }  function applyTabs(ctx) {
     // 契约：sidebarRightTabs.register(def) + slots.register({ name: 'sidebar.right.pane.tab', key: def.id })

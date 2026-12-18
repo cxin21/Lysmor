@@ -18,6 +18,11 @@ import time
 import urllib.parse
 import urllib.request
 
+_RUNTIME_DIR = os.path.dirname(os.path.abspath(__file__))
+_LIFEKERNEL_DIR = os.path.join(_RUNTIME_DIR, "fish_runtime", "lifekernel")
+if _LIFEKERNEL_DIR not in sys.path:
+    sys.path.insert(0, _LIFEKERNEL_DIR)
+
 MAX_IDENTITY = 5000
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 240
@@ -195,6 +200,8 @@ MIGRATION_FILES = (
     "state/self.json",
     "lifekernel/state/life_state.json",
     "livingmemory/livingmemory.db",
+    "state/social/events.jsonl",
+    "state/social/snapshot.json",
 )
 
 
@@ -235,25 +242,58 @@ def commit_migration(source_root, target_root, confirm=False):
         return {"ok": False, "error": "confirmation_required", "preview": preview}
     source_root = os.path.abspath(source_root)
     target_root = os.path.abspath(target_root)
+    social_rel_paths = ("state/social/events.jsonl", "state/social/snapshot.json")
+    target_ledger_path = os.path.join(target_root, "state", "social", "events.jsonl")
+    target_had_ledger = os.path.exists(target_ledger_path)
     backup = None
     if os.path.isdir(target_root) and os.listdir(target_root):
         backup = target_root + ".bak-" + time.strftime("%Y%m%d-%H%M%S")
         shutil.copytree(target_root, backup)
     os.makedirs(target_root, exist_ok=True)
     copied = []
+    preserved = []
     for item in preview["files"]:
         rel = item["path"]
+        if target_had_ledger and rel in social_rel_paths:
+            preserved.append(rel)
+            continue
         src = os.path.join(source_root, rel)
         dst = os.path.join(target_root, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(src, dst)
         copied.append(rel)
+    social_report = None
+    if not target_had_ledger:
+        try:
+            from social import migrate_from_legacy
+            social_report = migrate_from_legacy(target_root, apply=True)
+        except Exception as exc:  # noqa: BLE001
+            social_report = {"ok": False, "error": str(exc)}
+    else:
+        social_report = {
+            "ok": True, "apply": False, "applied": False, "skipped": True,
+            "reason": "target_ledger_exists",
+        }
+    persona_report = None
+    warnings = []
+    try:
+        from social.seed_defaults import sanitize_legacy_persona_files
+        persona_report = sanitize_legacy_persona_files(target_root, apply=True, backup=True)
+    except Exception as exc:  # noqa: BLE001
+        persona_report = {"ok": False, "error": str(exc)}
+        warnings.append("persona sanitize failed: " + str(exc))
+    if social_report and not social_report.get("ok", True):
+        warnings.append("social migration failed: " + str(social_report.get("error") or ""))
     report = {
         "ok": True,
         "source": source_root,
         "target": target_root,
         "backup": backup,
         "files": copied,
+        "preserved": preserved,
+        "social": social_report,
+        "persona_sanitize": persona_report,
+        "warnings": warnings,
         "at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "confirmation": "explicit",
     }

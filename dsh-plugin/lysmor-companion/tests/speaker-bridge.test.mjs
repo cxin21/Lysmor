@@ -761,6 +761,9 @@ function makeStartVadHarness(statusProvider) {
     createWorkletVadEngine: (opts) => { state.engineCalls += 1; state.captured.push(opts); return Promise.resolve({ close() {} }) },
     VAD: { threshold: 0.045, duringSpeech: 0.09, minSpeechMs: 350, silenceMs: 700, maxSegmentMs: 15000, intervalMs: 80 },
     reportInterrupt: () => {}, sid: 's-startvad',
+    st: { vad: null, hands: false, rec: false, local: false, chunks: [], callId: 'call-vm', controlSid: 's-startvad' },
+    currentCallSid: () => 's-startvad',
+    endCall: () => {},
     window: { AudioContext: class { constructor() { this.sampleRate = 48000; this.destination = {}; this.audioWorklet = { addModule: async () => {} } } }, __lysmorSpeaker: null },
     AudioWorkletNode: class {},
   }

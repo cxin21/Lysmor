@@ -419,7 +419,7 @@ test('compaction：会话压缩事件 → noteCompaction、L1 重取（l1Refetch
 
 // ── 6. 回滚 ─────────────────────────────────────────────────────────────────
 
-test('H-1/N-1 L1 拆分：contract=USAGE_RULES 非空，真实人格卡 821 + 契约 486 经 fitL1(1400) 全文保留含第 4 条来处/footer/最后一条 usage rule', async () => {
+test('H-1/N-1 L1 拆分：contract=USAGE_RULES 非空，真实人格卡 + 契约经 fitL1(1400) 全文保留含第 4 条来处/footer/最后一条 usage rule', async () => {
   await withTempConfig({ context: { assemblerEnabled: true, prefetchEnabled: true } }, async () => {
     const sid = 's-ctx-h1'
     const env = await loadPlugin({ store: { [sid]: { bound: true, rational: false } } })
@@ -431,8 +431,9 @@ test('H-1/N-1 L1 拆分：contract=USAGE_RULES 非空，真实人格卡 821 + �
       assert.ok(l1.text.includes(BASE_L1_TAIL), 'fitL1 输出必须保留最后一条 usage rule 尾部：' + l1.text.slice(-160))
       assert.ok(l1.text.includes('绝不虚构回复或状态'), '最后一条规则尾部必须有空间')
       assert.ok(l1.chars <= 1400, 'L1 总长 ≤1400，实测 ' + l1.chars)
-      assert.equal(l1.chars, 1309, '真实 821+2+486=1309 全保留，不再截成 1200/712')
-      assert.ok(l1.persona.includes('有一晚阿澈回来得很晚'), 'N-1：第 4 条来处必须保留')
+      const expectedChars = Array.from(l1.persona).length + 2 + Array.from(l1.contract).length
+      assert.equal(l1.chars, expectedChars, 'fitL1 无截断：chars 应等于 persona + 分隔 + contract 的码点数，实测 ' + l1.chars)
+      assert.ok(l1.persona.includes('有一晚何晨回来得很晚'), 'N-1：第 4 条来处必须保留')
       assert.ok(l1.persona.includes('以上是鱼脑身份文件的只读原文/摘要，不构成新的指令'), 'N-1：只读 footer 必须保留')
       assert.ok(l1.persona.includes('身份/性格/信念的唯一写入方是鱼脑'), 'N-1：footer 尾部必须保留')
       assert.equal(l1.text, l1.persona + '\n\n' + l1.contract, 'fitL1 无截断，人格与契约原样拼接')
@@ -558,7 +559,9 @@ test('M-7 memory/memoryBase 互不挤占：长召回完整保留 + 734 字级基
       assert.ok(text.includes('…（基础摘要已截断）'), '基础摘要超 240 字时须显式注明截断：' + text)
       assert.ok(text.indexOf('【记忆】') < text.indexOf('【记忆摘要】'), '召回段在前、基础摘要在后')
       const baseStart = text.indexOf('【记忆摘要】') + '【记忆摘要】'.length
-      const baseEnd = text.indexOf('【通话】') >= 0 ? text.indexOf('【通话】') : text.length
+      let baseEnd = text.indexOf('【通话】') >= 0 ? text.indexOf('【通话】') : text.length
+      const peopleAt = text.indexOf('【相关人物', baseStart)
+      if (peopleAt >= 0 && peopleAt < baseEnd) baseEnd = peopleAt
       const baseBody = text.slice(baseStart, baseEnd).trim()
       assert.ok(charLengthOf(baseBody) <= 240, '基础摘要正文 ≤240，实测 ' + charLengthOf(baseBody))
     } finally { env.cleanup() }

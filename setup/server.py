@@ -214,7 +214,13 @@ class Handler(BaseHTTPRequestHandler):
                     cfg = json.load(open(configure.CFG_PATH, encoding="utf-8-sig"))
                 except Exception:  # noqa: BLE001
                     pass
-                path = configure.save_identity(cfg, req.get("identity"), req.get("persona"))
+                path = configure.save_identity(
+                    cfg, req.get("identity"), req.get("persona"),
+                    owner_name=req.get("owner_name"),
+                    owner_relation=req.get("owner_relation"),
+                    owner_address=req.get("owner_address"),
+                    owner_intro=req.get("owner_intro"),
+                )
                 return self._json({"ok": True, "path": path})
             except Exception as exc:  # noqa: BLE001
                 return self._err(exc)

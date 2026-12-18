@@ -138,8 +138,8 @@ test('client.js 真跑：八模块页签只在「她」接入当前会话时注�
     assert.equal(reads.length, 0, '「读出来」按钮已删除：assistant-actions 不再注册任何东西（语音走语音对话）')
     assert.equal(h.slotRegs.filter((r) => r.def && r.def.name === 'conversation.composer.dock').length, 0, '朗读/语音按钮不得再挂在输入框下方 dock')
     const overlays = h.slotRegs.filter((r) => r.def && r.def.name === 'shell.overlay')
-    assert.equal(overlays.length, 3, 'shell.overlay 应有「她」的悬浮弹窗、视频对话悬浮窗与自动朗读观察者')
-    assert.deepEqual([...overlays.map((r) => String(r.def.id))].sort(), ['lysmor-her-popup', 'lysmor-her-video', 'lysmor-voice-watch'])
+    assert.equal(overlays.length, 4, 'shell.overlay 应有「她」的悬浮弹窗、视频对话悬浮窗、自动朗读观察者与全局通话 HUD')
+    assert.deepEqual([...overlays.map((r) => String(r.def.id))].sort(), ['lysmor-call-hud', 'lysmor-her-popup', 'lysmor-her-video', 'lysmor-voice-watch'])
     for (const o of overlays) assert.equal(typeof o.component, 'function')
   } finally { h.dispose() }
 })

@@ -136,6 +136,7 @@ test('sendStreaming：错误帧到达时正常产出 error 帧（不伪装成空
 
 function makeHostCtx({ fishPort, lifePort } = {}) {
   const tools = []
+  const guards = []
   const commands = []
   const injected = []
   const routes = []
@@ -147,7 +148,7 @@ function makeHostCtx({ fishPort, lifePort } = {}) {
     webServer: { register(def) { routes.push(def); return () => {} } },
   }
   const ctx = {
-    tools: { register(def) { tools.push(def); return () => {} } },
+    tools: { register(def) { tools.push(def); return () => {} }, guard(fn) { guards.push(fn); return () => {} } },
     effect(cb, label) {
       let d
       try { d = cb() } catch (e) { throw new Error('effect failed: ' + label + ': ' + e.message) }
@@ -162,7 +163,7 @@ function makeHostCtx({ fishPort, lifePort } = {}) {
     get(name) { return services[name] || null },
   }
   return {
-    ctx, tools, commands, injected,
+    ctx, tools, guards, commands, injected,
     dispose() { for (const d of disposers.reverse()) { try { d() } catch { /* ignore */ } } },
   }
 }
@@ -177,6 +178,7 @@ const EXPECTED_TOOLS = [
   { name: 'lysmor_proactive', minParams: 0 },
   { name: 'lysmor_alert', minParams: 0 },
   { name: 'lysmor_screen', minParams: 0 },
+  { name: 'lysmor_see', minParams: 0 },
   { name: 'lysmor_draw', minParams: 1 },
   { name: 'lysmor_state', minParams: 0 },
   { name: 'lysmor_memory', minParams: 0 },
@@ -184,14 +186,26 @@ const EXPECTED_TOOLS = [
   { name: 'lysmor_voice', minParams: 1 },
   { name: 'lysmor_live2d', minParams: 1 },
   { name: 'lysmor_capabilities', minParams: 0 },
+  { name: 'lysmor_workspaces_list', minParams: 0 },
+  { name: 'lysmor_workspace_create', minParams: 1 },
+  { name: 'lysmor_workspace_update', minParams: 2 },
+  { name: 'lysmor_sessions_list', minParams: 0 },
+  { name: 'lysmor_models_list', minParams: 0 },
+  { name: 'lysmor_session_create', minParams: 1 },
+  { name: 'lysmor_session_send', minParams: 2 },
+  { name: 'lysmor_session_update', minParams: 1 },
+  { name: 'lysmor_delegations_list', minParams: 0 },
 ]
 
-test('apply(ctx) 真跑：注册 16 个 lysmor_* 工具，名字齐全且参数 schema 合法', async () => {
+test('apply(ctx) 真跑：注册 26 个 lysmor_* 工具（含 9 个 DSH 工作区/会话控制与监控工具 + 实时视觉 lysmor_see），名字齐全且参数 schema 合法', async () => {
   const { apply } = await load('index.js')
   const h = makeHostCtx({ fishPort: 1, lifePort: 2 })
   apply(h.ctx)
   try {
     const names = h.tools.map((t) => t.name)
+    assert.equal(h.guards.length, 1, 'apply 必须安装通话控制工具守卫（双角色政策：放行执行与调度，权限由宿主沙箱决定）')
+    assert.equal(typeof h.guards[0], 'function')
+    assert.equal(h.guards[0]({ name: 'bash', agent: { id: 'not-a-control-session' } }), undefined, '普通会话的工具不被守卫拦截')
     for (const exp of EXPECTED_TOOLS) {
       const def = h.tools.find((t) => t.name === exp.name)
       assert.ok(def, '缺工具 ' + exp.name)
@@ -203,7 +217,7 @@ test('apply(ctx) 真跑：注册 16 个 lysmor_* 工具，名字齐全且参数 
         assert.ok(props[req], exp.name + ' required 引用了未声明的参数 ' + req)
       }
     }
-    assert.equal(names.length, 16, '工具总数应为 16（不许多注册）：' + names.join(','))
+    assert.equal(names.length, 26, '工具总数应为 26（原有 16 + 9 个 DSH 工作区/会话控制与监控工具 + 实时视觉 ly_see）：' + names.join(','))
   } finally {
     h.dispose()
   }
@@ -269,6 +283,62 @@ test('lysmor_memory 工具真跑：真实 livingmemory.db 检索，命中原文 
     h.dispose()
   }
 })
+
+test('lysmor_memory 工具纠错与遗忘：经受控 CLI + memory_writer 写入，旧条归档、遗忘删除并同步 FTS', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const { DatabaseSync } = await import('node:sqlite')
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-mem-tool-'))
+  const dbPath = path.join(tmp, 'livingmemory.db')
+  const db = new DatabaseSync(dbPath)
+  db.exec('CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id TEXT UNIQUE, text TEXT, metadata TEXT, created_at TEXT)')
+  db.prepare('INSERT INTO documents (doc_id, text, metadata, created_at) VALUES (?,?,?,?)').run('m-old', '我：旧的错误记忆', JSON.stringify({ source: 'dsh_memory', status: 'active', importance: 0.8 }), '2026-12-18 10:00:00')
+  const oldId = db.prepare("SELECT id FROM documents WHERE doc_id='m-old'").get().id
+  db.close()
+  const prevDb = process.env.LYSMOR_MEMORY_DB
+  process.env.LYSMOR_MEMORY_DB = dbPath
+  const { apply } = await load('index.js')
+  const h = makeHostCtx({})
+  apply(h.ctx)
+  try {
+    const def = h.tools.find((t) => t.name === 'lysmor_memory')
+    const bad = await def.execute({ action: 'forget', id: 0 })
+    assert.match(bad, /需要有效的记忆数字 id/)
+    const corrected = JSON.parse(await def.execute({ action: 'correct', id: oldId, text: '我：修正后的记忆', why: '用户要求纠正' }))
+    assert.equal(corrected.ok, true, JSON.stringify(corrected))
+    assert.equal(corrected.old_id, oldId)
+    const db2 = new DatabaseSync(dbPath, { readOnly: true })
+    const oldRow = db2.prepare('SELECT metadata FROM documents WHERE id=?').get(oldId)
+    assert.equal(JSON.parse(oldRow.metadata).status, 'archived', '旧记忆应归档留底')
+    const newRow = db2.prepare('SELECT id, text, metadata FROM documents WHERE doc_id=?').get(corrected.new_id)
+    assert.ok(newRow && newRow.text === '我：修正后的记忆')
+    assert.equal(JSON.parse(newRow.metadata).source, 'memory_correct')
+    db2.close()
+    // 归档的旧条不参与检索；新条可检索
+    const hit = await def.execute({ q: '修正后的记忆' })
+    assert.match(hit, /修正后的记忆/)
+    const oldHit = await def.execute({ q: '旧的错误记忆' })
+    assert.match(oldHit, /没有匹配/, '归档旧记忆不得再被召回')
+    // 永久遗忘：删除行并同步移除 FTS
+    const forgotten = JSON.parse(await def.execute({ action: 'forget', id: newRow.id, why: '隐私要求遗忘' }))
+    assert.equal(forgotten.ok, true, JSON.stringify(forgotten))
+    assert.equal(forgotten.forgotten, true)
+    const db3 = new DatabaseSync(dbPath, { readOnly: true })
+    const n = db3.prepare('SELECT COUNT(*) AS c FROM documents WHERE id=?').get(newRow.id).c
+    const ftsCount = db3.prepare("SELECT COUNT(*) AS c FROM livingmemory_memories_fts WHERE instr(content, '修正后的记忆') > 0").get().c
+    db3.close()
+    assert.equal(n, 0, '遗忘必须真正删除该记忆行')
+    assert.equal(ftsCount, 0, '遗忘必须同步移除 FTS，避免残留召回')
+    const miss2 = await def.execute({ q: '修正后的记忆' })
+    assert.match(miss2, /没有匹配/, '遗忘后不可再检索')
+  } finally {
+    h.dispose()
+    if (prevDb === undefined) delete process.env.LYSMOR_MEMORY_DB
+    else process.env.LYSMOR_MEMORY_DB = prevDb
+    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
 
 test('lysmor_state 工具真跑：真实 8005 生命摘要（不可达时回落读文件，都不行则如实说明）', async () => {
   const { apply } = await load('index.js')

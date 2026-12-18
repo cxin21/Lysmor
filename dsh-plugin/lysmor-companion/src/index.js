@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import os from 'node:os'
+import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   discoverEndpoint, healthCheck, pushSince, latestDoodle, todaySummary, sendStreaming,
@@ -30,10 +31,11 @@ import { createHealthService, createBackoffRetrier } from './sys/health.js'
 import { createRouteGuard } from './host/middleware.js'
 import { createEventBus, createSseHandler } from './shared/events.js'
 import { readPersonaCard, renderPersonaCard } from './persona.js'
-import { RATIONAL_PROMPT, USAGE_RULES, buildSectionText, buildVolatileText, buildSectionParts, buildVolatileParts, renderPromptFragment, textFingerprint } from './section.js'
+import { readSocialSnapshot, resolveOwner, certaintyLabel } from './social.js'
+import { RATIONAL_PROMPT, USAGE_RULES, buildSectionText, buildVolatileText, buildSectionParts, buildVolatileParts, renderPromptFragment, renderPeoplePart, textFingerprint } from './section.js'
 import { fetchLifeState, readLifeFile, renderLifeDigest } from './life.js'
 import { contentToBlocks } from './media.js'
-import { readMemoryContext, searchMemoryDocuments } from './memory.js'
+import { readMemoryContext, searchMemoryDocuments, memoryDbCandidates } from './memory.js'
 import { resolveVoice, synthesize, transcribe, voiceStatus, stripForSpeech, createSpeechSplitter } from './voice.js'
 import { streamSynthesize, STREAM_SAMPLE_RATE } from './voice.js'
 import { splitForSpeech } from './speech/splitter.js'
@@ -41,18 +43,26 @@ import { capSpeechText, remainingSpeechBudget } from './speech/speakcap.js'
 import { createRequestTracker, ASR_BUDGETS } from './speech/asr.js'
 import { classifyTurnSpeech } from './turn/vis.js'
 import { createSayService } from './turn/say.js'
-import { createAddresseeJudge, sanitizeAddresseeEvidence } from './turn/addressee.js'
+import { createAddresseeJudge, sanitizeAddresseeEvidence, vocativeHit } from './turn/addressee.js'
 import { createProgressProjector } from './turn/progress.js'
 import { createClassifier } from './turn/classifier.js'
+import { createCallBranchManager, branchConversationVersion } from './turn/call-branches.js'
+import { buildListenerPrompt, parseListenerDecision, buildSpeakerPrompt, parseSpeechPlan, FALLBACK_SPEECH_TEXT, buildTalkPrompt, parseTalkText, buildMeetingPrompt, parseMeetingRecord } from './turn/branch-protocol.js'
+import { renderCallSpeech, CALL_SPEECH_FALLBACK } from './turn/call-speech.js'
+import { fastCallDecision, buildCallControlPrompt } from './turn/call-control.js'
 import { createTalkLane, decideLane, TALK_CONTRACT } from './turn/lane.js'
 import { classifyByRules as classifyGateRules } from './turn/gate.js'
 import { assembleTalkContext, BUDGETS, cutText, charLength } from './context/budget.js'
 import { createAssembler, isCompactionEvent } from './context/assembler.js'
 import { createActionQueue, normalizeCommand, modelMetaFromModel3, MOTIONS, PRESETS, describeOps, EASINGS, OPS } from './live2d.js'
+import { resolveEmotion, inferEmotionFromText, emotionVoiceStyle, EMOTIONS } from './emotion.js'
+import { createVisionService } from './vision.js'
 import {
   loadConfig, saveConfig, configMeta, restoreFishLlmConfig,
   readFishLlmConfig, CONFIG_PATH, ensureFishLlmApplied, probeFishLlmProxy,
   applyFishLlmConfig, describeFishLlm, configFault, isValidSpeakerServiceUrl } from './config.js'
+import { createCallHub, CALL_CONTROL_PROMPT, createCallControlToolGuard, controlVoiceprintDecision } from './call-hub.js'
+import { registerCallTools } from './call-tools.js'
 
 // M0-2：统一事件信封单例（设计 §3.1/§3.7）。容量 50；只读投影，不产生业务副作用。
 const eventBus = createEventBus({ capacity: 50 })
@@ -80,8 +90,54 @@ const STATE_FILE = path.join(STATE_DIR, 'session-state.json')
 // （README 承诺 at-least-once，实际跨重启不是）。首次装机仍不回放历史，避免通知洪水。
 const PUSH_CURSOR_FILE = path.join(STATE_DIR, 'push-cursor.json')
 const TALK_MAPPINGS_FILE = path.join(STATE_DIR, 'talk-lane.json')
-// T 线固定人格（≤400 字；context/budget.js 的 talk.persona 预算 400）。
-const TALK_PERSONA = '你是小满，住在阿澈电脑里小屋的家人。说话简短、温柔、口语化，像家人一样自然。不知道的事就直说不知道。'
+// T 线人格（≤400 字；context/budget.js 的 talk.persona 预算 400）：稳定部分只描述小满自己，
+// 当前用户的称呼与关系在运行时从只读社交快照解析；无快照/中性时不写名字与关系、不猜称呼。
+const TALK_PERSONA_BASE = '你是小满，住在电脑里小屋的女孩。说话简短、温柔、口语化，自然一点。不知道的事就直说不知道。'
+const TALK_PERSONA_NEUTRAL = '当前用户的称呼与关系尚无确定记录；用中性称呼，不要猜测或编造。'
+const TALK_RELATION_LABELS = Object.freeze({ family: '家人', friend: '朋友', colleague: '同事', neighbor: '邻居', classmate: '同学', acquaintance: '认识的人', partner: '伴侣', other: '其他' })
+function ownerFromInput(input) {
+  const o = input && typeof input === 'object' ? input : {}
+  let read = null
+  try {
+    if (o.snapshot && typeof o.snapshot === 'object' && !Array.isArray(o.snapshot)) {
+      read = typeof o.snapshot.ok === 'boolean'
+        ? o.snapshot
+        : (o.snapshot.schema_version === 1 ? { ok: true, snapshot: o.snapshot } : { ok: false, reason: 'unsupported_schema_version' })
+    } else if (o.social && typeof o.social === 'object' && !Array.isArray(o.social)) {
+      const s = o.social
+      read = typeof s.ok === 'boolean'
+        ? s
+        : (s.schema_version === 1 ? { ok: true, snapshot: s } : { ok: false, reason: 'unsupported_schema_version' })
+    } else {
+      read = readSocialSnapshot(o)
+    }
+  } catch { read = null }
+  if (!read || !read.ok || !read.snapshot) return null
+  if (read.snapshot.schema_version !== 1) return null
+  try { return resolveOwner(read.snapshot) } catch { return null }
+}
+export function talkPersona(opts = {}) {
+  let clause = TALK_PERSONA_NEUTRAL
+  try {
+    const owner = ownerFromInput(opts)
+    if (owner) {
+      const bits = []
+      const dc = owner.direct_certainty
+      const name = owner.text ? String(owner.text).trim() : ''
+      if ((dc === 'confirmed' || dc === 'learned') && name && name !== '你' && name !== '对方') {
+        bits.push('对方称呼「' + name + '」（' + certaintyLabel(dc) + (dc === 'learned' ? '，语气谨慎' : '') + '）')
+      }
+      const rc = owner.relation_certainty
+      let rel = owner.relation ? String(owner.relation).trim() : ''
+      if (!rel && owner.relation_kind) rel = TALK_RELATION_LABELS[String(owner.relation_kind)] || ''
+      if ((rc === 'confirmed' || rc === 'learned') && rel) {
+        bits.push('与对方的关系：' + rel + '（' + certaintyLabel(rc) + '）')
+      }
+      if (bits.length) clause = '当前用户（只读社交快照）：' + bits.join('；') + '。'
+    }
+  } catch { clause = TALK_PERSONA_NEUTRAL }
+  return TALK_PERSONA_BASE + '\n' + clause
+}
 // O4 单线/无 T 载体时的固定预录回执（§5.4 失败回退）。
 const O4_ACK = '稍等，我手头还在忙，做完再答你'
 const TALK_UNAVAILABLE_ACK = '通话线暂时没有响应，再说一遍好吗'
@@ -162,9 +218,11 @@ function saveStore() {
     fs.renameSync(tmp, STATE_FILE) // 原子替换：绝不留半截 JSON
     STORE = merged
     STORE_MTIME = fileMtime()
+    return true
   } catch (e) {
     // E-19：绑定/理智开关写盘失败以前完全静默（用户以为已切换，重启后全丢）。
     try { safeLogRef && safeLogRef('warn', '[lysmor] 会话状态写盘失败：' + String((e && e.message) || e)) } catch { /* 日志通道本身不可用 */ }
+    return false
   }
 }
 const PRIMARY_KEY = '__primary'
@@ -177,6 +235,8 @@ function isActiveSession(sid, store) {
   const s = store || getStore()
   const st = s[sid]
   if (!st || !st.bound) return false
+  // 通话控制会话（Lysmor-Sessions 内置工作区）由插件托管：它不抢用户的 __primary，但始终有她的人格/理智注入资格。
+  if (st.control === true) return true
   const pri = primarySid(s)
   return !pri || pri === sid
 }
@@ -204,24 +264,52 @@ const LIVE2D_ASSET_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const LIVE2D_ACTIONS = createActionQueue({})
 // 前端形象最后一次轮询的时间：工具据此如实回报「形象是否在线」，不假装已执行。
 const LIVE2D_CLIENT = { at: 0 }
+// 每轮是否已经动作（control 会话）：用于兜底强制动作，不把「工具被调用」当成「已执行」。
+const LIVE2D_TURN = new Map()
 // 参数目录（cdi3 静态）：给 LLM「可写哪些参数」的唯一事实源；范围由形象加载后上报，不猜。
 let LIVE2D_CATALOG = null
 let LIVE2D_RUNTIME_PARAMS = { at: 0, params: [] }
-const LIVE2D_MODEL_DIR = path.join(LIVE2D_ASSET_DIR, 'model')
+const LIVE2D_MODEL_ID = 'deepseek-chan'
+const LIVE2D_MODEL_DIR = path.join(LIVE2D_ASSET_DIR, 'model', LIVE2D_MODEL_ID)
 function live2dCatalog() {
   if (LIVE2D_CATALOG) return LIVE2D_CATALOG
-  const out = { model: 'c_0120', groups: [], params: [] }
+  const out = { model: LIVE2D_MODEL_ID, groups: [], params: [], expressions: [] }
+  // 优先临时测试形象 DeepSeek-chan；若本地未下载（该目录按作者须知 gitignore），回退仓库自带的 c_0120 并如实标 model。
+  let modelBase = LIVE2D_MODEL_DIR
+  let mf = 'model.model3.json'
+  let cf = 'model.cdi3.json'
+  let modelId = LIVE2D_MODEL_ID
+  let mj = null
   try {
-    const mj = JSON.parse(fs.readFileSync(path.join(LIVE2D_MODEL_DIR, 'c_0120.model3.json'), 'utf8'))
-    out.groups = modelMetaFromModel3(mj).groups
-  } catch { /* 模型清单缺失：groups 留空，如实反映 */ }
+    mj = JSON.parse(fs.readFileSync(path.join(modelBase, mf), 'utf8'))
+  } catch {
+    modelBase = path.join(LIVE2D_ASSET_DIR, 'model')
+    mf = 'c_0120.model3.json'; cf = 'c_0120.cdi3.json'; modelId = 'c_0120'
+    try { mj = JSON.parse(fs.readFileSync(path.join(modelBase, mf), 'utf8')) } catch { mj = null }
+  }
+  if (mj) {
+    out.model = modelId
+    const meta = modelMetaFromModel3(mj)
+    out.groups = meta.groups
+    out.expressions = meta.expressions || []
+  }
   try {
-    const cdi = JSON.parse(fs.readFileSync(path.join(LIVE2D_MODEL_DIR, 'c_0120.cdi3.json'), 'utf8'))
+    let cdi = null
+    try { cdi = JSON.parse(fs.readFileSync(path.join(modelBase, cf), 'utf8')) } catch { cdi = null }
+    if (!cdi && modelId !== 'c_0120') { try { cdi = JSON.parse(fs.readFileSync(path.join(LIVE2D_ASSET_DIR, 'model', 'c_0120.cdi3.json'), 'utf8')) } catch { cdi = null } }
+    if (!cdi) throw new Error('no cdi')
     const gm = new Map((cdi.ParameterGroups || []).map((g) => [g.Id, g.Name]))
     out.params = (cdi.Parameters || []).map((p) => ({ id: p.Id, name: p.Name || '', group: gm.get(p.GroupId) || p.GroupId || '' }))
   } catch { /* 参数清单缺失：params 留空 */ }
   LIVE2D_CATALOG = out
   return out
+}
+function live2dActionContext() {
+  const cat = live2dCatalog()
+  return {
+    motionGroups: (cat.groups || []).map((g) => String((g && g.group) || g || '')).filter(Boolean),
+    expressions: (cat.expressions || []).map((e) => String((e && e.name) || e || '')).filter(Boolean),
+  }
 }
 // 目录 + 运行时上报范围合并：范围只认形象真的报上来的值；没报就只给名字。
 function live2dParamsWithRange() {
@@ -241,17 +329,24 @@ function live2dParamsWithRange() {
 function live2dListPayload() {
   const cat = live2dCatalog()
   const params = live2dParamsWithRange()
+  const actx = live2dActionContext()
+  const availMotions = MOTIONS.filter((m) => actx.motionGroups.includes(m.id))
+  const unavailableMotions = MOTIONS.filter((m) => !actx.motionGroups.includes(m.id)).map((m) => m.id)
   return {
     ok: true,
     clientConnected: (Date.now() - LIVE2D_CLIENT.at) < 5000,
     ops: OPS,
     easings: EASINGS,
-    motions: MOTIONS,
+    motions: availMotions,
+    motionsUnavailable: unavailableMotions,
     presets: PRESETS,
+    emotions: EMOTIONS,
+    model: cat.model,
+    expressions: cat.expressions || [],
     motionGroups: cat.groups,
     params,
     paramsHaveRange: params.every((p) => Number.isFinite(p.min) && Number.isFinite(p.max)),
-    hint: 'params 里写 {参数名: 数值} 可直写任意参数；hold=true 常驻覆盖，reset 交还。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
+    hint: '每次通话回复至少做一次动作：优先 op=emotion（同时驱动表情动作与声音语气），或 action/perform。params 可直写任意参数；hold=true 常驻覆盖，reset 交还。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
   }
 }
 const LIVE2D_MIME = {
@@ -447,6 +542,11 @@ export function apply(ctx) {
   const sayDigests = new Map()
   const sayDiag = { abortEvents: 0, afterStopCalled: 0, afterStopSkipped: 0 }
   let sayService = null
+  // v4 通话可见分支（懒初始化在此声明，避免早期事件回调触碰 TDZ；apply 内分支块赋值）。
+  let branchHost = null
+  let branchManager = null
+  // 全局通话控制面（createCallHub 在 apply 内赋值；函数声明/工具/路由按运行时取用）。
+  let callHub = null
   // ---- M3-4 通话旁路线 T 接线状态（进程内；映射落盘 STATE_DIR/talk-lane.json）----
   const talkParentOf = new Map()   // talkSessionId -> bound parent sid
   let talkLane = null
@@ -500,6 +600,128 @@ export function apply(ctx) {
     try { const fn = ctx.console?.[level]; if (typeof fn === 'function') fn.call(ctx.console, msg) } catch {}
     try { if (level !== 'info' && typeof ctx.console?.info === 'function') ctx.console.info(msg) } catch {}
   } // refreshed by poller; section renders sync; push=recent proactive messages (v0.3 panel)
+  // ---- 社交声纹侧车接线：只转发脱敏的一次性 token / 文本与会话生命周期，失败绝不阻塞通话 ----
+  // 侧车 base 从既有 speaker.serviceUrl 推导（仅合法 loopback http(s)）：剥掉 /verify /diarize 等端点后缀，保留协议/端口/前缀。
+  function speakerSidecarBase(rawUrl) {
+    try {
+      if (!isValidSpeakerServiceUrl(rawUrl)) return ''
+      const u = new URL(String(rawUrl).trim())
+      let p = String(u.pathname || '').replace(/\/+$/, '')
+      p = p.replace(/\/(?:verify|diarize|embed|call\/(?:open|end|utterance|status|confirm|reject))$/i, '')
+      p = p.replace(/\/+$/, '')
+      u.pathname = p || '/'
+      u.search = ''
+      u.hash = ''
+      return u.toString().replace(/\/+$/, '')
+    } catch { return '' }
+  }
+  function speakerSidecarConfig() {
+    try {
+      const cfg = loadConfig()
+      const ad = cfg && cfg.addressee && typeof cfg.addressee === 'object' ? cfg.addressee : null
+      const sp = ad && ad.speaker && typeof ad.speaker === 'object' ? ad.speaker : null
+      if (!sp) return null
+      const base = speakerSidecarBase(sp.serviceUrl)
+      if (!base) return null
+      return { base, token: typeof sp.serviceToken === 'string' ? sp.serviceToken : '' }
+    } catch { return null }
+  }
+  async function speakerSidecarPost(pathname, payload, timeoutMs) {
+    const sc = speakerSidecarConfig()
+    if (!sc) return null
+    const ac = new AbortController()
+    let timer = null
+    try {
+      const budget = Number.isFinite(timeoutMs) ? Math.min(10000, Math.max(50, Math.round(timeoutMs))) : 1200
+      timer = setTimeout(() => { try { ac.abort() } catch {} }, budget)
+      try { if (timer && typeof timer.unref === 'function') timer.unref() } catch {}
+      const headers = { 'content-type': 'application/json' }
+      if (sc.token) headers.authorization = 'Bearer ' + sc.token
+      const r = await fetch(sc.base + pathname, { method: 'POST', headers, body: JSON.stringify(payload || {}), redirect: 'error', signal: ac.signal })
+      if (!r || !r.ok) throw new Error('http_' + (r && r.status ? r.status : 'error'))
+      const ab = await r.arrayBuffer()
+      if (!ab || ab.byteLength > 262144) throw new Error('response_too_large')
+      let data = null
+      try { data = JSON.parse(Buffer.from(ab).toString('utf8')) } catch { throw new Error('bad_json') }
+      if (!data || typeof data !== 'object' || Array.isArray(data) || data.ok !== true) {
+        const code = data && typeof data.code === 'string' ? data.code.slice(0, 64) : 'not_ok'
+        throw new Error(code)
+      }
+      return data
+    } catch (e) {
+      try { safeLog('warn', '[lysmor-social] 侧车 ' + pathname + ' 调用失败：' + String((e && e.message) || e || 'error').slice(0, 120)) } catch {}
+      return null
+    } finally {
+      if (timer) { try { clearTimeout(timer) } catch {} }
+      try { ac.abort() } catch {}
+    }
+  }
+  const sidecarOpenState = new Map()
+  const sidecarEndState = new Map()
+  function sidecarOpenCall(callId, sessionId) {
+    try {
+      const cid = typeof callId === 'string' ? callId.trim().slice(0, 200) : ''
+      if (!cid) return
+      const cur = sidecarOpenState.get(cid)
+      if (cur && (cur.status === 'opening' || cur.status === 'opened')) return
+      if (cur && cur.status === 'failed' && cur.attempts >= 2) return
+      const entry = { status: 'opening', attempts: (cur && cur.attempts ? cur.attempts : 0) + 1 }
+      sidecarOpenState.set(cid, entry)
+      while (sidecarOpenState.size > 256) { try { sidecarOpenState.delete(sidecarOpenState.keys().next().value) } catch { break } }
+      const sid = typeof sessionId === 'string' ? sessionId.slice(0, 200) : ''
+      // fire-and-forget：不 await，不阻塞 callHub 队列/请求处理。
+      Promise.resolve().then(async () => {
+        let res = null
+        try { res = await speakerSidecarPost('/call/open', { call_id: cid, session_id: sid }, 1200) } catch { res = null }
+        if (sidecarOpenState.get(cid) !== entry) return
+        entry.status = res && res.ok === true ? 'opened' : 'failed'
+      }).catch(() => { if (sidecarOpenState.get(cid) === entry) entry.status = 'failed' })
+    } catch {}
+  }
+  function sidecarEndCall(callId) {
+    try {
+      const cid = typeof callId === 'string' ? callId.trim().slice(0, 200) : ''
+      if (!cid) return
+      if (sidecarEndState.has(cid)) return
+      sidecarEndState.set(cid, 'sending')
+      while (sidecarEndState.size > 256) { try { sidecarEndState.delete(sidecarEndState.keys().next().value) } catch { break } }
+      Promise.resolve().then(async () => {
+        try { await speakerSidecarPost('/call/end', { call_id: cid }, 1200) } catch {}
+        try { sidecarOpenState.delete(cid) } catch {}
+        if (sidecarEndState.get(cid) === 'sending') sidecarEndState.set(cid, 'sent')
+      }).catch(() => { try { sidecarOpenState.delete(cid) } catch {}; if (sidecarEndState.get(cid) === 'sending') sidecarEndState.set(cid, 'sent') })
+    } catch {}
+  }
+  function sidecarCallIdOf(raw) {
+    try {
+      if (typeof raw !== 'string') return ''
+      const s = raw.trim()
+      return s && s.length <= 120 ? s : ''
+    } catch { return '' }
+  }
+  function buildSocialSummary(result) {
+    try {
+      const r = result && typeof result === 'object' ? result : {}
+      const l = r.label && typeof r.label === 'object' && !Array.isArray(r.label) ? r.label : {}
+      const pickStr = (vals, max) => {
+        for (const v of vals) { if (typeof v === 'string' && v) return v.slice(0, max) }
+        return null
+      }
+      const rawCertainty = l.certainty != null ? l.certainty : r.certainty
+      const certainty = typeof rawCertainty === 'number' && Number.isFinite(rawCertainty)
+        ? rawCertainty
+        : (typeof rawCertainty === 'string' && rawCertainty ? rawCertainty.slice(0, 40) : null)
+      return {
+        kind: pickStr([l.kind, r.kind], 40),
+        text: pickStr([l.text, typeof l.label === 'string' ? l.label : '', r.text], 200),
+        person_id: pickStr([l.person_id, r.person_id], 120),
+        template_id: pickStr([l.template_id, r.template_id], 120),
+        certainty,
+        decision: pickStr([l.decision, r.decision], 40),
+        reason: pickStr([l.reason, r.reason], 80),
+      }
+    } catch { return null }
+  }
   safeLogRef = safeLog // 让模块级 savePushCursor 也能留痕（游标落盘失败不许静默）
   // 注入用的本机数据根：配置（含 bridge.fishRuntimeDir）可能被「配置」页签改写，故渲染与轮询都重算。
   const dataRoots = () => {
@@ -1596,7 +1818,7 @@ export function apply(ctx) {
     let assembled = null
     try {
       assembled = assembleTalkContext({
-        persona: TALK_PERSONA,
+        persona: talkPersona(dataRoots()),
         contract: TALK_CONTRACT,
         digest: digestTextFor(parent),
         window,
@@ -1649,6 +1871,17 @@ export function apply(ctx) {
       return text
     },
   })
+  // 全局通话控制会话的操作性契约（仅 control:true 会话）；不受理智模式影响（不是情绪化人格内容）。
+  try {
+    ctx.systemPrompt?.section?.({
+      name: 'lysmor:call-control',
+      order: 121,
+      text: ({ agent }) => {
+        const sid = sessionKey(agent)
+        return sid && callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid) ? CALL_CONTROL_PROMPT : ''
+      },
+    })
+  } catch {}
 
   // L2 每步易变注入（R4）：此刻（情绪/身体/表现，鱼脑渲染）+ 按当前这句话召回的记忆
   // + 快照/生命/记忆摘要。仅已绑定且非理智会话生效；同 turn 同指纹不重复追加。
@@ -1773,6 +2006,11 @@ export function apply(ctx) {
           const l2Text = (assembled && assembled.l2 && assembled.l2.text) || ''
           let text = includeL1 && l1Text ? [l1Text, l2Text].filter(Boolean).join('\n\n') : l2Text
           if (includeL1 && l1Text) l1Injected.add(sid)
+          // 社交快照：相关人物（当前主人/本句提到/一层关系）按需并入每步易变注入；缺失/损坏返回空串不阻断。
+          try {
+            const peopleText = renderPeoplePart({ ...dataRoots(), cache, text: lastUser || '' })
+            if (peopleText) text = text ? text + '\n\n' + peopleText : peopleText
+          } catch { /* 社交快照只作增强，绝不阻断 pre-step */ }
           // 诚实降级：recallFailed 时装配器记忆段已写「记忆暂时读不到」，不再套旧「没有记忆」文案；
           // 仅非召回类降级（如 prompt-fragment 不可读）补一句不重复的说明。
           if (assembled && assembled.degraded && !assembled.recallFailed) {
@@ -1815,7 +2053,7 @@ export function apply(ctx) {
           recall = r && Array.isArray(r.payload) ? r.payload : undefined
           if (f) degraded += '@' + hhmm(f.at)
         }
-        let text = buildVolatileText(sid, store, cache, { ...dataRoots(), fragment, recall, prefixMode: sectionMode.get(sid) || null })
+        let text = buildVolatileText(sid, store, cache, { ...dataRoots(), fragment, recall, text: lastUser || '', prefixMode: sectionMode.get(sid) || null })
         const note = interruptNote(sid)
         if (note) text = note + text
         if (text && degraded) text += '\n（此刻状态取自缓存' + (degraded.indexOf('@') > 0 ? '于 ' + degraded.slice(degraded.indexOf('@') + 1) : '') + '；实时取数不可用：' + degraded.split('@')[0] + '）'
@@ -1841,6 +2079,21 @@ export function apply(ctx) {
   // 队列只在内存里，不落盘、不写会话：语音是外壳，会话事实仍只在 DSH session log。
   // 只处理「已绑定会话」的 assistant/message，子代理会话不朗读。
   const speakQueue = new Map()
+  // 当前会话的情绪语气（由 lysmor_live2d op=emotion 显式设置；缺省为空，不猜）。
+  const VOICE_EMOTION = new Map()
+  const VOICE_INTENSITY = new Map()
+  function currentVoiceEmotion(sid) { try { return String(VOICE_EMOTION.get(String(sid || '')) || '') } catch { return '' } }
+  function currentVoiceIntensity(sid) { try { const v = VOICE_INTENSITY.get(String(sid || '')); return Number.isFinite(v) ? v : undefined } catch { return undefined } }
+  function setVoiceEmotion(sid, id, intensity) {
+    const k = String(sid || '')
+    if (!k) return
+    if (!id) { VOICE_EMOTION.delete(k); VOICE_INTENSITY.delete(k); return }
+    VOICE_EMOTION.set(k, String(id))
+    const n = intensity == null || intensity === '' ? NaN : Number(intensity)
+    if (Number.isFinite(n)) VOICE_INTENSITY.set(k, Math.max(0, Math.min(1, n)))
+    else VOICE_INTENSITY.delete(k)
+  }
+  function clearVoiceEmotion(sid) { try { VOICE_EMOTION.delete(String(sid || '')); VOICE_INTENSITY.delete(String(sid || '')) } catch {} }
   // 每条已落定的回复文本按 (session, messageId) 缓存，供 speak-message 合成（按 messageId 补读）。
   // 只在内存里、每会话上限 60 条：语音是外壳，会话事实仍只在 DSH session log。
   const msgText = new Map()
@@ -1855,6 +2108,14 @@ export function apply(ctx) {
   function queueSpeak(sid, item) {
     const list = speakQueue.get(sid) || []
     const now = Date.now()
+    if (item && item.emotion == null) {
+      const emo = currentVoiceEmotion(sid)
+      if (emo) {
+        item.emotion = emo
+        const inten = currentVoiceIntensity(sid)
+        if (inten != null) item.intensity = inten
+      }
+    }
     // 句级入队后条数会变多：只保留最近 64 条 / 120 秒内的，防止浏览器慢一拍就丢掉刚说的句子。
     const kept = list.filter(x => x && (now - (x.at || 0)) < 120000)
     kept.push(item)
@@ -1868,6 +2129,13 @@ export function apply(ctx) {
   // 语音会话模式（每会话内存态，不落盘）：'voice' 语音对话进行中；'video' 视频通话；'off' 都没有。
   // 朗读只在 'voice'/'video' 通话下发生——普通打字对话不自动朗读（不是所有回复都转语音）。
   const voiceMode = new Map()
+  // 2026-12-18 通话可见分支（v4）：每次通话实例的 scope 与 W 完成轮次待口语化缓存。
+  const callSessionIds = new Map()
+  const pendingSpeakerFinals = new Map()
+  // v5：热控制层只保留有界状态（最近已说/最近指令/任务版本），不保留越长越大的 LLM 记录。
+  const callHotState = new Map()
+  const callAckSent = new Map()
+  const callFinalDispatched = new Map()
   // 打断/清队列：浏览器下一次轮询拿到 {cut:true} 就立刻停播并丢掉未播分块。
   function cutSpeech(sid) {
     speakSeq += 1
@@ -1879,9 +2147,43 @@ export function apply(ctx) {
     const m = (mode === 'voice' || mode === 'video') ? mode : 'off'
     const prev = voiceMode.get(sid) || 'off'
     voiceMode.set(sid, m)
+    // 通话控制会话（Lysmor-Sessions 全局通话）：走普通非分支朗读，不启 Talk/branch 支线；挂断只清它的队列/流。
+    const controlCall = !!(callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid))
+    if (controlCall) {
+      if (m === 'off') {
+        callSessionIds.delete(sid)
+        for (const k of [...pendingSpeakerFinals.keys()]) if (String(k).startsWith(String(sid) + '|')) pendingSpeakerFinals.delete(k)
+        callHotState.delete(sid)
+        for (const k of [...callAckSent.keys()]) if (String(k).startsWith(String(sid) + '|')) callAckSent.delete(k)
+        for (const k of [...callFinalDispatched.keys()]) if (String(k).startsWith(String(sid) + '|')) callFinalDispatched.delete(k)
+        cancelSpeechStream(sid)
+        cutSpeech(sid)
+      } else if (!callSessionIds.get(sid)) {
+        callSessionIds.set(sid, 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8))
+      }
+      return m
+    }
+    try {
+      if (m === 'off') {
+        callSessionIds.delete(sid)
+        for (const k of [...pendingSpeakerFinals.keys()]) if (String(k).startsWith(String(sid) + '|')) pendingSpeakerFinals.delete(k)
+        callHotState.delete(sid)
+        for (const k of [...callAckSent.keys()]) if (String(k).startsWith(String(sid) + '|')) callAckSent.delete(k)
+        for (const k of [...callFinalDispatched.keys()]) if (String(k).startsWith(String(sid) + '|')) callFinalDispatched.delete(k)
+      } else if (prev !== m || !callSessionIds.get(sid)) {
+        callSessionIds.set(sid, 'call-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8))
+      }
+    } catch { /* 通话 scope 生成失败不阻塞切换 */ }
     if (m === 'off') { cancelSpeechStream(sid); cutSpeech(sid) }
     if (m === 'voice') {
-      try { if ((loadConfig().talk || {}).enabled === true) startTalkEnsure(sid) } catch { /* talk 启动失败不影响语音对话 */ }
+      let branchOn = false
+      try { branchOn = branchModeConfigured() } catch { branchOn = false }
+      if (branchOn) {
+        // 通话分支模式：Talk/Listener 走可见子代理分支，旧隐藏 T lane 不再启动。
+        if (prev !== 'voice') { try { hangupTalkFor(sid) } catch { /* ignore */ } }
+      } else {
+        try { if ((loadConfig().talk || {}).enabled === true) startTalkEnsure(sid) } catch { /* talk 启动失败不影响语音对话 */ }
+      }
     } else if (prev === 'voice') {
       // M3-4：从 voice 切到 off/video → 挂断 T（fire-and-forget，失败留痕在 hangupTalkFor）。
       hangupTalkFor(sid)
@@ -2086,6 +2388,8 @@ export function apply(ctx) {
         chars: text.length,
         at: Date.now(),
       }
+      const emo = currentVoiceEmotion(sid)
+      if (emo) item.emotion = emo
       if (truncated) item.truncated = true
       queueSpeak(sid, item)
       cur.spoke = true
@@ -2223,6 +2527,45 @@ export function apply(ctx) {
     cur.buf = ''
     cur.overhang = ''
   }
+  // 通话控制会话每轮必须至少有一次可见动作/表情：LLM 没调用工具时按回复文本情绪自动兜底。
+  function resetLive2dTurnFor(sid, turn) {
+    if (!sid) return
+    LIVE2D_TURN.set(String(sid), { used: false, explicitEmotion: false, turn: turn == null ? null : turn, at: Date.now() })
+  }
+  function live2dTurnOf(sid, turn) {
+    const cur = LIVE2D_TURN.get(String(sid || ''))
+    if (!cur) return null
+    if (turn != null && cur.turn != null && Number(cur.turn) !== Number(turn)) return null
+    return cur
+  }
+  function currentTurnOf(sid) {
+    try { const w = workStates.get(String(sid || '')); return w && w.turn != null ? w.turn : null } catch { return null }
+  }
+  function markLive2dUsed(sid, explicitEmotion) {
+    if (!sid) return
+    const k = String(sid)
+    const cur = LIVE2D_TURN.get(k) || { used: false, explicitEmotion: false, turn: currentTurnOf(k), at: Date.now() }
+    if (cur.turn == null) cur.turn = currentTurnOf(k)
+    cur.used = true
+    if (explicitEmotion) cur.explicitEmotion = true
+    cur.at = Date.now()
+    LIVE2D_TURN.set(k, cur)
+  }
+  function autoLive2dForControl(sid, text, turn) {
+    try {
+      if (!callHub || typeof callHub.isControlSession !== 'function' || !callHub.isControlSession(sid)) return
+      const emo = inferEmotionFromText(text)
+      const used = live2dTurnOf(sid, turn)
+      if (!used || !used.used) {
+        const n = normalizeCommand({ op: 'emotion', emotion: emo }, live2dActionContext())
+        if (n.ok) {
+          LIVE2D_ACTIONS.push(n.item, { source: 'auto', sid })
+          LIVE2D_TURN.set(String(sid), { used: true, explicitEmotion: false, turn: turn == null ? null : turn, at: Date.now(), auto: true })
+        }
+      }
+      if (!used || !used.explicitEmotion) setVoiceEmotion(sid, emo, undefined)
+    } catch { /* 兜底失败不影响说话 */ }
+  }
   function streamChunkIsTool(ch) {
     if (!ch) return false
     if (ch.type === 'tool-call-delta') return true
@@ -2238,8 +2581,13 @@ export function apply(ctx) {
     if (!frame || !agent) return
     const sid = sessionKey(agent)
     if (!sid) return
+    const isControlCall = !!(callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid))
+    if (isControlCall && frame.type === 'start') resetLive2dTurnFor(sid, frame.turn)
     // H-2：T 会话的流式朗读一律跳过（单一朗读出口在 /voice/say）。
     if (isTalkActive(sid)) return
+    // v4 通话分支模式：W 原文流式朗读整体停用；Speaker 分支在 W turn/end 后产口语稿。
+    if (isBranchSession(sid)) return
+    try { if (branchSpeechActive(sid)) { cancelSpeechStream(sid); return } } catch { /* ignore */ }
     // M2-6 §7.1 回滚开关：voice.streamSpeak=false → 整轮静音（text-delta 不入队、不排 grace 定时器），
     // 仅对在途帧做清理；轮末仍由 turn-stopping 的 final 朗读路径整段切句入队。
     let streamSpeak = true
@@ -2265,9 +2613,38 @@ export function apply(ctx) {
     if (frame.type === 'chunk') {
       const ch = frame.chunk
       if (!ch) return
-      if (streamChunkIsTool(ch)) { if (!cur.work) markWorkTurn(sid, cur); return }
+      if (streamChunkIsTool(ch)) {
+        // 通话控制会话要边做边说：工具调用不切掉已排朗读，只清空本次工具前未完成的文本缓冲，
+        // 工具返回后的自然语言继续按句流式朗读。其它会话保持原工作轮策略。
+        if (isControlCall) {
+          // 控制会话：工具调用前把缓冲里完整的句子先切出来入队（final 冲尾），不丢已经想好的进展；
+          // 残余半句丢弃，工具返回后的正文继续流式朗读。
+          if (cur.buf) {
+            let rr = null
+            try { rr = splitForSpeech(cur.buf, Object.assign({}, cur.speechOpts, { final: true })) } catch { rr = null }
+            if (rr && !rr.thinking && Array.isArray(rr.pieces)) {
+              const fresh = rr.pieces.slice(cur.emitted)
+              cur.emitted = rr.pieces.length
+              // 只补念已经完整收尾的句子；缓冲里的半句残片丢弃，避免把「我」这类碎片念出来。
+              const complete = fresh.map(p => String((p && typeof p === 'object' ? p.text : p) || '').trim()).filter(t => t && /[。！？!?；;…]$/.test(t))
+              if (complete.length) pushSentences(sid, cur, complete)
+            }
+          }
+          cur.buf = ''; cur.overhang = ''; cur.emitted = 0
+          return
+        }
+        if (!cur.work) markWorkTurn(sid, cur)
+        return
+      }
       if (ch.type !== 'text-delta' || !ch.text || cur.work) return
       cur.buf += ch.text
+      if (isControlCall && String(cur.buf).length >= 4) {
+        const tState = LIVE2D_TURN.get(String(sid))
+        if (tState && !tState.explicitEmotion) {
+          const earlyEmo = inferEmotionFromText(cur.buf)
+          if (earlyEmo) setVoiceEmotion(sid, earlyEmo, undefined)
+        }
+      }
       let r = null
       try { r = splitForSpeech(cur.buf, Object.assign({}, cur.speechOpts, { final: false })) } catch { return }
       if (!r || r.thinking) { cur.overhang = ''; return }
@@ -2302,6 +2679,12 @@ export function apply(ctx) {
   }
   try {
     ctx.on?.('agent/assistant-stream', (payload) => {
+      // v4：分支子会话不进入 W 的进度/流式状态/朗读管线。
+      try {
+        const _ba = payload && payload.agent
+        const _bs = _ba ? sessionKey(_ba) : ''
+        if (_bs && isBranchSession(_bs)) return
+      } catch { /* ignore */ }
       try { speakStreamFrame(payload) } catch (e) { safeLog('warn', '[lysmor] 流式朗读失败：' + String((e && e.message) || e).slice(0, 160)) }
       // M1-3：流式生成期间记 streaming=true（插话 L2 判据：streaming 且无工具）；独立 try/catch，不影响朗读。
       try {
@@ -2340,6 +2723,11 @@ export function apply(ctx) {
   // 朗读时机统一在轮末——只念这一轮的**最后一条**回复，工作过程的中间说明不念。
   try {
     ctx.on?.('session/event', (session, event) => {
+      // v4：分支子会话事件不进入 W 的进度/工作态/朗读/写回管线。
+      try {
+        const _bsid = String(session?.header?.id ?? session?.id ?? '')
+        if (_bsid && isBranchSession(_bsid)) return
+      } catch { /* ignore */ }
       // M2-3：用 progressProjector 取代 M0-2 手写投影（设计 §3.1/§3.7/§5.5）。
       // work/state 变更即推（phase/turn/step/category）+ 轮末 work/end 原样保留；投影失败用独立 try/catch 隔离。
       try {
@@ -2414,6 +2802,13 @@ export function apply(ctx) {
               if (kind === 'aborted' || kind === 'interrupted') {
                 try { handleAbortedTurn(evSid, Number.isFinite(turn) ? turn : null, session) } catch (e) { safeLog('warn', '[lysmor] 中止轮处理失败：' + String((e && e.message) || e).slice(0, 160)) }
               }
+              // v5：W 轮末本地渲染短 speakable 直接入 TTS 队列；turn/end 只做幂等兜底，
+              // 不再等第二个冷 fork 的 Speaker 分支（它曾导致通话只有文字、没有声音）。
+              try {
+                if (branchSpeechActive(evSid) && !isTalkActive(evSid) && (!kind || kind === 'completed')) {
+                  ensureCallFinalSpeech(evSid, Number.isFinite(turn) ? turn : null, session, kind || 'completed')
+                }
+              } catch { /* 分支语音调度失败不影响对话 */ }
             } else if (event.type === 'user/message') {
               const srcKind = String((data.source && data.source.kind) || '')
               if (srcKind.indexOf('plugin:') !== 0) {
@@ -2556,6 +2951,12 @@ export function apply(ctx) {
     if (cur.spoke && turn != null) spokeTurns.set(sid, { turn, at: Date.now(), text: (cur.queued || []).map(x => x.text).join('') })
     return cur.spoke
   }
+  /** 全局通话控制会话的轮末语音：复用短口语稿上限，避免把 W 长回复整篇念出；原文字仍在会话记录里。 */
+  function enqueueControlCallFinalText(sid, v, turn, text) {
+    // 主通话会话默认已边生成边逐句朗读；这里仅在流式未覆盖（例如关闭 streamSpeak）时补念剩余全文，
+    // 不再把长回复压成 96 字短稿，避免「主会话只念一句摘要」。
+    return enqueueTurnFinalText(sid, v, turn, String(text == null ? '' : text))
+  }
   /** 轮次收口：清理该 sid 的已播账本与该轮已入队映射（写回成功/跳过都调用）。 */
   function clearSpeechTurn(sid, turn) {
     const tk = speechTurnKey(turn)
@@ -2587,13 +2988,22 @@ export function apply(ctx) {
         if (!session) return
         const sid = sessionKey(agent)
         if (!sid) return
+        const isControlCall = !!(callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid))
         // H-2：T 会话的轮末朗读入口整体跳过（不发 work/final、不入 talk 自身队列）。
         if (isTalkActive(sid)) return
+        if (isBranchSession(sid)) return
         const v = speechGate(sid)
         const turnNum = Number(payload.turn)
         const turn = Number.isFinite(turnNum) ? turnNum : null
         const events = typeof session.ownEvents === 'function' ? [...session.ownEvents()] : []
         const spoken = spokenForTurn(sid, turn)
+        let lastAssistant = ''
+        for (const ev of events) {
+          if (!ev || ev.type !== 'assistant/message' || !ev.data) continue
+          if (turn != null && Number.isFinite(ev.data.turn) && ev.data.turn !== turn) continue
+          const t = messageTextOf(ev.data.message || ev.data)
+          if (t && String(t).trim()) lastAssistant = String(t)
+        }
         let vis = null
         try {
           const opts = { spoken }
@@ -2603,37 +3013,57 @@ export function apply(ctx) {
         let finalText = ''
         let finalTurn = turn
         if (vis) {
-          if (!vis.final || !vis.final.text) return
-          finalText = String(vis.final.text)
-          if (finalTurn == null) finalTurn = vis.final.turn != null ? vis.final.turn : (vis.turn != null ? vis.turn : null)
-          const out = { chars: finalText.length }
-          if (finalTurn != null && Number.isFinite(Number(finalTurn))) out.turn = Number(finalTurn)
-          try { eventBus.publish({ session: sid, lane: 'work', type: 'work/final', payload: out }) } catch { /* 事件失败不影响朗读 */ }
-          // M6-4 B-1：超长 completed final 仍算完成（work/final 照发长度观测），但不可朗读、不入队。
-          if (vis.final.speakable === false) return
-        } else {
-          if (!v) return
-          // 分类器异常兜底：沿用旧「最后一条 assistant」提取，仍只入队剩余句。
-          let last = ''
-          for (const ev of events) {
-            if (!ev || ev.type !== 'assistant/message' || !ev.data) continue
-            if (turn != null && Number.isFinite(ev.data.turn) && ev.data.turn !== turn) continue
-            const t = messageTextOf(ev.data.message || ev.data)
-            if (t && String(t).trim()) last = String(t)
+          if (!vis.final || !vis.final.text) {
+            // 截断/工具无收尾/DSML 残片：final 为空时绝不拿最后一条 assistant 文本补念；控制通话只做形象兜底。
+            if (isControlCall && lastAssistant) autoLive2dForControl(sid, lastAssistant, finalTurn)
+            return
+          } else {
+            finalText = String(vis.final.text)
+            if (finalTurn == null) finalTurn = vis.final.turn != null ? vis.final.turn : (vis.turn != null ? vis.turn : null)
+            const out = { chars: finalText.length }
+            if (finalTurn != null && Number.isFinite(Number(finalTurn))) out.turn = Number(finalTurn)
+            try { eventBus.publish({ session: sid, lane: 'work', type: 'work/final', payload: out }) } catch { /* 事件失败不影响朗读 */ }
+            // M6-4 B-1：超长 completed final 仍算完成（work/final 照发长度观测），但不可朗读、不入队。
+            if (vis.final.speakable === false) {
+              if (isControlCall) autoLive2dForControl(sid, finalText, finalTurn)
+              return
+            }
           }
-          if (!last) return
-          finalText = last
+        } else {
+          if (!lastAssistant) return
+          finalText = lastAssistant
         }
+        if (isControlCall) autoLive2dForControl(sid, finalText, finalTurn)
         if (!v) return
+        // v5：通话分支模式关闭 W 原文最终朗读；默认在主路径本地渲染 speakable 并立即入队。
+        if (branchSpeechActive(sid)) {
+          let speechMode = 'local'
+          try { speechMode = String(branchConfig().speechMode || 'local') } catch { speechMode = 'local' }
+          if (speechMode === 'branch') {
+            try {
+              const key = String(sid) + '|' + String(finalTurn == null ? 'na' : finalTurn)
+              pendingSpeakerFinals.set(key, { sid, turn: finalTurn, finalText, v, at: Date.now() })
+              const nowTs = Date.now()
+              for (const [k, val] of pendingSpeakerFinals) if (!val || (nowTs - (val.at || 0)) > 60000) pendingSpeakerFinals.delete(k)
+            } catch { /* ignore */ }
+          } else {
+            try { dispatchCallFinalSpeech(sid, finalTurn, finalText, v, 'turn-stopping') } catch { /* 本地语音失败不影响对话 */ }
+          }
+          return
+        }
         // spokeTurns 记录 + 已吐句子覆盖 final 文本才不重念（不能只看 turn，否则工具轮 final 会被 commentary 压掉）。
         const done = spokeTurns.get(sid)
         const doneMatches = !!(done && (done.turn == null || turn == null || Number(done.turn) === turn) && Date.now() - done.at < 120000)
         const normText = (s) => String(s == null ? '' : s).replace(/\s+/g, '')
         if (doneMatches && done.text) {
           const joined = spoken.map(x => x && x.text != null ? x.text : '').join('')
-          if (normText(done.text) === normText(finalText) || normText(joined) === normText(finalText)) return
+          const nf = normText(finalText); const nd = normText(done.text); const nj = normText(joined)
+          if (nd === nf || nj === nf) return
+          // 通话控制会话是边做边说：中间进展与最终回复都会流式念出；只要最终稿已包含在已念内容里就不重念。
+          if (isControlCall && nf && (nd.endsWith(nf) || nj.endsWith(nf) || nd.includes(nf) || nj.includes(nf))) return
         }
-        enqueueTurnFinalText(sid, v, finalTurn, finalText)
+        if (callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) enqueueControlCallFinalText(sid, v, finalTurn, finalText)
+        else enqueueTurnFinalText(sid, v, finalTurn, finalText)
       } catch { /* 朗读失败不影响对话 */ }
     })
   } catch { /* 旧宿主无 turn-stopping 钩子：只剩流式朗读 */ }
@@ -2664,6 +3094,7 @@ export function apply(ctx) {
     if (!session || !sid) return { written: false, skipped: true, reason: 'no-session' }
     // M3-4：T 通话线不写回鱼脑/outbox，也不动 turnStarted/写回账本（避免污染 parent）。
     if (isTalkActive(sid)) return { written: false, skipped: true, reason: 'talk' }
+    if (isBranchSession(sid)) return { written: false, skipped: true, reason: 'branch-child' }
     let store = {}
     try { store = getStore() } catch { store = {} }
     const st = store[sid] || {}
@@ -2698,7 +3129,8 @@ export function apply(ctx) {
       }
       // M2-4 §5.2：写回文本 = 已播句子 ∪ 轮末 final（classifyTurnSpeech.rememberedText）；
       // 分类器异常则沿用旧提取的 assistant，保证仍可写回。
-      const spoken = spokenForTurn(sid, turn)
+      // v4：分支模式已播口语稿是派生展示，不并入 W canonical 写回记忆；只写 W final/已播账本之外的 canonical 文本。
+      const spoken = branchSpeechActive(sid) ? [] : spokenForTurn(sid, turn)
       let vis = null
       try {
         const vopts = { spoken }
@@ -2791,7 +3223,7 @@ export function apply(ctx) {
   // M1-3：同一 turn/end(aborted/interrupted) 只处理一次（写回 + 滞留补唤醒）；与写回去重表分开，
   // 保证 turn-stopping 已写回过的轮次仍会检查 inbox 滞留。
   function handleAbortedTurn(sid, turn, sessionArg) {
-    if (!sid || isTalkActive(sid)) return
+    if (!sid || isTalkActive(sid) || isBranchSession(sid)) return
     sayDiag.abortEvents += 1
     const key = writebackKey(sid, turn)
     pruneTurnMap(abortHandled)
@@ -2838,6 +3270,7 @@ export function apply(ctx) {
         const sid = sessionKey(agent)
         if (!sid) return
         if (isTalkActive(sid)) return
+        if (isBranchSession(sid)) return
         await writebackTurn({ agent, session, sid, turn: payload && payload.turn })
       } catch (e) {
         cache.fishSyncError = 'recordTurn: ' + String((e && e.message) || e).slice(0, 200)
@@ -2904,6 +3337,58 @@ export function apply(ctx) {
     schema: { type: 'string' },
     render: (_args, value) => [{ type: 'text', text: String(value ?? '') }],
   }
+  // 视觉服务在 webCtx 注入块内初始化（依赖宿主 llm/attachments）；工具在调用时读取，未就绪如实说明。
+  let visionService = null
+
+  // ---- 全局通话控制面 + DSH 管理工具（内置工作区 Lysmor-Sessions）----
+  callHub = createCallHub({
+    ctx, stateDir: STATE_DIR,
+    log: (level, msg) => { try { safeLog(level, '[lysmor-call] ' + msg) } catch {} },
+    onControlCreated: (sid) => {
+      try { const all = getStore(); const st = all[sid] || (all[sid] = {}); st.bound = true; st.control = true; saveStore() } catch (e) { try { safeLog('warn', '[lysmor-call] 控制会话状态落盘失败：' + String((e && e.message) || e)) } catch {} }
+    },
+    onCallActive: (sid, mode) => {
+      try { setVoiceMode(sid, mode) } catch (e) { try { safeLog('warn', '[lysmor-call] setVoiceMode 失败：' + String((e && e.message) || e)) } catch {} }
+      // 侧车通话会话登记：fire-and-forget，失败不影响通话；callId 去重（start 路由同一 callId 再触发也不会重复 open）。
+      try { const a = callHub && callHub.active; if (a && a.callId) sidecarOpenCall(a.callId, a.controlSid || sid) } catch {}
+    },
+    onCallEnded: (sid) => {
+      try { setVoiceMode(sid, 'off') } catch {}
+      // call-hub 在此回调时 active 仍指向旧通话：读到 callId 通知侧车收尾（once/in-flight 防重，不 await 阻塞队列）。
+      try { const a = callHub && callHub.active; if (a && a.callId) { sidecarEndCall(a.callId); if (visionService) visionService.clear(String(a.callId)) } } catch {}
+      try { clearVoiceEmotion(sid); LIVE2D_TURN.delete(String(sid || '')) } catch {}
+      // 结束通话即退出控制态：旧会话不再被当作当前通话主会话，也不再注入 CALL_CONTROL_PROMPT。
+      try {
+        const all = getStore(); const st = all[sid] || null
+        if (st && st.control === true) { st.control = false; st.wasControl = true; saveStore() }
+      } catch (e) { try { safeLog('warn', '[lysmor-call] 清除控制态失败：' + String((e && e.message) || e)) } catch {} }
+    },
+    isControlBusy: (sid) => { try { return workStates.has(sid) || isTurnActive(sid) } catch { return false } },
+    cancelControl: async (sid) => {
+      const sc = typeof ctx.get === 'function' ? ctx.get('sessionController') : null
+      if (!sc || typeof sc.cancel !== 'function') throw new Error('宿主缺少 sessionController.cancel，无法取消控制轮')
+      await sc.cancel({ sessionId: sid })
+    },
+    isControlState: (sid) => { try { const st = getStore()[sid]; return !!(st && st.control === true) } catch { return false } },
+  })
+  try { const p = callHub.init(); if (p && typeof p.catch === 'function') p.catch((e) => { try { safeLog('warn', '[lysmor-call] 初始化 Lysmor-Sessions 工作区失败：' + String((e && e.message) || e)) } catch {} }) } catch (e) { try { safeLog('warn', '[lysmor-call] 初始化失败：' + String((e && e.message) || e)) } catch {} }
+    try { registerCallTools(ctx, { toolOutput, sessionState: { getStore, saveStore }, getCallHub: () => callHub }) } catch (e) { try { safeLog('warn', '[lysmor-call] 注册管理工具失败：' + String((e && e.message) || e)) } catch {} }
+  // 双角色政策：控制会话可亲自调用全部常规工具，也可调用会话管理工具派发；会话管理工具由 registerCallTools 校验调用者必须是当前控制会话。
+  try {
+    if (ctx.tools && typeof ctx.tools.guard === 'function') {
+      const callControlGuard = createCallControlToolGuard({
+        isControl: (sid) => { try { return !!(callHub && callHub.isControlSessionRecord && callHub.isControlSessionRecord(sid)) } catch { return false } },
+        sessionIdOf: (agent) => { try { return sessionKey(agent) || String((agent && agent.id) || '') } catch { return '' } },
+      })
+      const installGuard = () => {
+        let dispose = null
+        try { dispose = ctx.tools.guard(callControlGuard) } catch (e) { try { safeLog('warn', '[lysmor-call] 注册控制会话工具守卫失败：' + String((e && e.message) || e)) } catch {} }
+        return () => { try { if (typeof dispose === 'function') dispose() } catch {} }
+      }
+      if (typeof ctx.effect === 'function') ctx.effect(installGuard, 'lysmor-companion: call control tool guard')
+      else installGuard()
+    }
+  } catch (e) { try { safeLog('warn', '[lysmor-call] 安装控制会话工具守卫失败：' + String((e && e.message) || e)) } catch {} }
 
   ctx.tools.register({
     name: 'lysmor_capabilities',
@@ -3107,6 +3592,50 @@ export function apply(ctx) {
     },
   })
   ctx.tools.register({
+    name: 'lysmor_see',
+    description: '看对方/屏幕（实时视觉）：视频通话中请求页面立刻抓取一帧经用户授权的摄像头或屏幕共享画面（用户在视频通话里点了共享屏幕时优先屏幕），交给宿主多模态模型生成第一人称观察并返回给你。用户问「你看见我了吗/看看我/我现在的样子」或你想确认对方状态时调用。只在视频通话进行中且控制会话可用；没有收到画面或模型失败会如实说明，绝不假装看见。插件不保存原始帧、只保留文字观察；帧会交给宿主 attachments/多模态模型服务处理，其存储遵循宿主策略。帧上限 512KB（前端 320×240 JPEG）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: '可选：你想从画面里确认什么（例如“对方在笑吗/穿了什么颜色的衣服”）；缺省=自然描述你看到的。' },
+        fresh: { type: 'boolean', description: '是否要求页面新抓一帧，默认 true；false 时优先返回最近一次观察。' },
+      },
+      additionalProperties: false,
+    },
+    output: toolOutput,
+    async execute(args, exec) {
+      const sid = sessionKey(exec?.agent)
+      if (!callHub) return '通话控制面未初始化，无法看摄像头画面。'
+      try { await callHub.state() } catch {}
+      const active = callHub.active
+      if (!active || !active.callId) return '当前没有进行中的通话，无法看摄像头画面：需要用户先开启视频通话并授权摄像头。'
+      if (!sid || typeof callHub.isControlSession !== 'function' || !callHub.isControlSession(sid)) return '只有当前通话控制会话可以调用 lysmor_see 查看对方画面。'
+      if (active.mode !== 'video') return '当前是语音通话，没有最近一次可用画面（请先切换到视频通话并授权摄像头/屏幕）。'
+      if (!visionService) return '视觉服务尚未就绪：宿主 Web 服务或 llm/attachments 服务不可用，暂时无法看图（如实说明，不假装看见）。'
+      const callId = String(active.callId)
+      const fresh = !(args && args.fresh === false)
+      const question = String((args && args.question) || '').trim().slice(0, 400)
+      if (!fresh) {
+        const last = visionService.latest(callId)
+        if (last && last.ok) return '最近一次观察（' + Math.round((Date.now() - Number(last.at || 0)) / 1000) + ' 秒前，' + (last.source === 'screen' ? '屏幕' : '摄像头') + '）：' + last.text + '\n（只根据这条观察回应，没看到的别编。）'
+        const err = last && last.error ? String(last.error).slice(0, 160) : '还没有观察到画面'
+        return '没有最近一次可用画面（' + err + '）：如需新画面请用 fresh:true 请求一帧；先如实告诉对方你现在没看到。'
+      }
+      const req = visionService.request(callId, question)
+      // 等待预算必须覆盖：客户端轮询间隔（2.5s）+ 视觉模型超时（10s）+ 网络/调度余量。
+      const got = await visionService.waitFor(callId, req.seq, 15000)
+      if (got && got.ok && Number(got.seq || 0) >= req.seq) {
+        return '你此刻看见了（' + new Date(Number(got.at) || Date.now()).toLocaleTimeString('zh-CN', { hour12: false }) + '，' + (got.source === 'screen' ? '屏幕' : '摄像头') + '）：' + got.text + '\n（这是你此刻真实的画面观察，用第一人称自然回应；只有这些内容，没看到的别编。）'
+      }
+      const last = visionService.latest(callId)
+      if (last && last.ok && (Date.now() - Number(last.at || 0)) < 60000) {
+        return '没有及时收到新画面；最近一次观察（' + Math.round((Date.now() - Number(last.at || 0)) / 1000) + ' 秒前）：' + last.text + '\n（只能基于这条旧观察，必要时如实告诉对方刚才没看清。）'
+      }
+      const why = String((got && got.error) || (last && last.error) || '等待画面超时').slice(0, 160)
+      return '没有收到可用画面（' + why + '）：可能对方未开启视频画面、摄像头权限被拒，或宿主视觉模型调用失败。如实告诉对方你现在看不到，不要假装看见。'
+    },
+  })
+  ctx.tools.register({
     name: 'lysmor_draw',
     description: '请她画一幅画（鱼脑 POST /api/draw：idea=画什么，title=标题）。服务端预算最长 900s；生图后端（ComfyUI）未安装时会如实报错——那是环境阻塞，不是她拒绝。',
     parameters: {
@@ -3157,27 +3686,75 @@ export function apply(ctx) {
       return renderLifeDigest(life)
     },
   })
+  function runMemoryCli(script, cliArgs, timeoutMs = 30000) {
+    return new Promise((resolve) => {
+      const bins = process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]]
+      let idx = 0
+      const next = (lastErr) => {
+        if (idx >= bins.length) { resolve({ ok: false, error: String((lastErr && lastErr.message) || lastErr || '找不到可用的 Python') }); return }
+        const [bin, prefix] = bins[idx++]
+        try {
+          execFile(bin, [...prefix, script, ...cliArgs], { timeout: timeoutMs, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+            const textOut = String(stdout || '').trim()
+            let parsed = null
+            try { parsed = JSON.parse(textOut.split('\n').pop() || '') } catch { parsed = null }
+            if (parsed && typeof parsed === 'object') { resolve(parsed); return }
+            if (err && (err.code === 'ENOENT' || err.code === 'EACCES')) { next(err); return }
+            resolve({ ok: false, error: String(stderr || textOut || (err && err.message) || '记忆工具没有返回 JSON').slice(0, 300) })
+          })
+        } catch (e) { next(e) }
+      }
+      next(null)
+    })
+  }
   ctx.tools.register({
     name: 'lysmor_memory',
-    description: '检索她的长期记忆（livingmemory.db documents 表只读：q=关键词子串匹配，不带 q 返回最近条目。图谱召回在鱼脑服务端；此处绝不写库）。',
+    description: '检索与维护她的长期记忆（livingmemory.db documents 表）。action=search/find：按 FTS5/关键词检索（q=关键词；不带 q 返回最近条目；过滤 archived/deleted/forgotten，按重要度/新近/长期事实综合排序）。action=correct：纠正一条记忆（id=旧记忆 id，text=新内容），旧条目归档留底并写入新条目（source=memory_correct）。action=forget：按用户要求永久遗忘一条记忆（id），经统一写者删除并同步移除 FTS。图谱召回在鱼脑服务端；search 只读，correct/forget 只通过受控 memory_correct CLI + memory_writer 写入，绝不绕过写者。涉及隐私/他人信息或用户未明确要求时不得擅自纠正或遗忘。',
     parameters: {
       type: 'object',
       properties: {
-        q: { type: 'string', description: '检索关键词（子串、大小写不敏感）。缺省=最近记忆。' },
-        limit: { type: 'number', description: '最多返回条数（默认 10，上限 50）。' },
+        action: { type: 'string', enum: ['search', 'find', 'correct', 'forget'], description: 'search/find（默认）| correct（纠正）| forget（永久遗忘）' },
+        q: { type: 'string', description: 'search/find 的检索关键词（FTS5 + 子串 + 内容词；大小写不敏感）。缺省=最近记忆。' },
+        limit: { type: 'number', description: 'search/find 最多返回条数（默认 10，上限 50）。' },
+        id: { type: 'number', description: 'correct/forget：要修改的记忆条目数字 id（来自 search 结果行首 [id]）。' },
+        text: { type: 'string', description: 'correct：修正后的新内容（最多 4000 字）。' },
+        why: { type: 'string', description: 'correct/forget：原因说明（最多 200 字，留痕可审计）。' },
       },
       additionalProperties: false,
     },
     output: toolOutput,
     async execute(args) {
       const roots = dataRoots()
+      const action = String((args && args.action) || 'search').toLowerCase()
+      if (action === 'correct' || action === 'forget') {
+        const rid = Number(args && args.id)
+        if (!Number.isInteger(rid) || rid <= 0) return '需要有效的记忆数字 id（来自检索结果行首 [id]）。'
+        if (action === 'correct' && !String((args && args.text) || '').trim()) return 'correct 需要 text（修正后的新内容）。'
+        const repo = String(roots.repoRoot || process.env.LYSMOR_REPO_ROOT || process.cwd())
+        const script = path.join(repo, 'runtime', 'fish_runtime', 'tools', 'memory_correct.py')
+        if (!fs.existsSync(script)) return '记忆纠错脚本不存在：' + script + '（记忆未被修改）'
+        const db = memoryDbCandidates({ repoRoot: roots.repoRoot, fishRuntimeDir: roots.fishRuntimeDir }).find((p) => { try { return fs.statSync(p).isFile() } catch { return false } })
+        if (!db) return '未找到 livingmemory.db，记忆未被修改。'
+        const cli = ['--db', db, '--json']
+        if (action === 'correct') cli.push('--apply', '--id', String(rid), '--text', String(args.text).trim().slice(0, 4000), '--why', String(args.why || '用户通过对话要求纠正').slice(0, 200))
+        else cli.push('--forget', '--id', String(rid), '--why', String(args.why || '用户要求遗忘').slice(0, 200))
+        const res = await runMemoryCli(script, cli)
+        return JSON.stringify(res, null, 2)
+      }
       const r = searchMemoryDocuments({ query: args.q, limit: args.limit, repoRoot: roots.repoRoot, fishRuntimeDir: roots.fishRuntimeDir })
       if (!r.ok) return '记忆库不可读（如实说明，不伪造）：' + r.error
       if (!r.items.length) return r.query
         ? '（记忆库 ' + r.path + ' 共 ' + r.total + ' 条，没有匹配「' + r.query + '」的条目）'
         : '（记忆库 ' + r.path + ' 当前还没有条目）'
       const head = (r.query ? '检索「' + r.query + '」命中 ' + r.items.length + ' 条' : '最近记忆 ' + r.items.length + ' 条') + '（库 ' + r.path + '，总 ' + r.total + ' 条）：'
-      return head + '\n' + r.items.map(it => '[' + it.id + '] ' + String(it.text).replace(/\s+/g, ' ').slice(0, 200)).join('\n')
+      return head + '\n' + r.items.map(it => {
+        const tags = []
+        if (it.pinned) tags.push('★重要')
+        if (it.kind) tags.push(String(it.kind))
+        else if (it.source) tags.push(String(it.source))
+        const tail = tags.length ? ' — ' + tags.join(' / ') : ''
+        return '[' + it.id + '] ' + String(it.text).replace(/\s+/g, ' ').slice(0, 200) + tail
+      }).join('\n')
     },
   })
   ctx.tools.register({
@@ -3207,59 +3784,106 @@ export function apply(ctx) {
 
   ctx.tools.register({
     name: 'lysmor_voice',
-    description: '她的语音面（小米 MiMo）：action=status 查看语音配置状态（是否缺 Key）；speak 把一段文本合成语音并落成本地音频文件（返回路径/大小/模型/耗时）；transcribe 识别一个本地 wav/mp3 文件返回文本；preview 用音色描述试听。语音不生成回复文本、不写对话。',
+    description: '她的语音面（小米 MiMo）：action=status 查看语音配置状态（是否缺 Key/当前模式/情绪）；action=emotion 设置或清除当前会话的情绪语气（如 gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，同时联动 Live2D 表情，并影响之后流式朗读的语气）；speak 把文本合成到本地音频文件（遵循音色模式 design/clone/preset，可带 emotion 与 style）；preview 用音色描述试听；transcribe 识别本地 wav/mp3。语音不生成回复文本、不写对话。',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', description: 'status | speak | transcribe | preview' },
+        action: { type: 'string', description: 'status | emotion | speak | transcribe | preview' },
         text: { type: 'string', description: 'speak：要朗读的文本；preview：试听文本（可空）' },
         prompt: { type: 'string', description: 'preview：音色描述（缺省用她的内置音色描述）' },
-        file: { type: 'string', description: 'transcribe：本地音频文件绝对路径（wav/mp3）' },
+        file: { type: 'string', description: 'transcribe：插件状态目录内的本地音频文件绝对路径（仅 wav/mp3，≤10MB；越界路径会被拒绝）' },
         style: { type: 'string', description: '可选：风格标签，如「温柔」' },
+        emotion: { type: 'string', description: '可选：情绪 id/中文（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love）；action=emotion 时设为当前会话语气，空串=清除' },
+        intensity: { type: 'number', description: '可选：情绪强度 0..1，缺省 0.6' },
+        mode: { type: 'string', description: '可选：覆盖音色模式 design | clone | preset（缺省用配置）' },
+        voice: { type: 'string', description: '可选：preset 模式的预置音色名' },
+        cloneRef: { type: 'string', description: '可选：clone 模式的参考音频 data URL 或本地文件路径' },
       },
       required: ['action'],
       additionalProperties: false,
     },
     output: toolOutput,
-    async execute(args) {
+    async execute(args, exec) {
       const cfg = loadConfig()
       const action = String(args.action || 'status')
-      if (action === 'status') return JSON.stringify(voiceStatus(cfg), null, 2)
+      const sid = sessionKey(exec?.agent)
+      if (action === 'status') return JSON.stringify(Object.assign({}, voiceStatus(cfg), { emotion: currentVoiceEmotion(sid) || null, intensity: currentVoiceIntensity(sid) ?? null }), null, 2)
+      if (action === 'emotion') {
+        const raw = args.emotion == null ? '' : String(args.emotion).trim()
+        if (!raw) { clearVoiceEmotion(sid); return JSON.stringify({ ok: true, sid: sid || null, emotion: null, intensity: null, note: '已清除本会话的情绪语气覆盖' }, null, 2) }
+        const e = resolveEmotion(raw)
+        if (!e) return '未知情绪：' + raw + '。可用：' + EMOTIONS.map(x => x.id + '（' + x.label + '）').join('、')
+        if (sid) setVoiceEmotion(sid, e.id, args.intensity)
+        let queued = null
+        try {
+          const n = normalizeCommand({ op: 'emotion', emotion: e.id, intensity: args.intensity }, live2dActionContext())
+          if (n.ok) {
+            const it = LIVE2D_ACTIONS.push(n.item, { source: 'voice-tool' })
+            queued = { seq: it.seq, op: it.op, preset: it.preset, expression: it.expression }
+            if (sid) markLive2dUsed(sid, true)
+          }
+        } catch { /* 表情队列失败不影响语气设置 */ }
+        return JSON.stringify({ ok: true, sid: sid || null, emotion: e.id, intensity: currentVoiceIntensity(sid) ?? null, label: e.label, preset: e.preset, voiceStyle: e.voiceStyle, live2dQueued: queued }, null, 2)
+      }
       if (action === 'speak' || action === 'preview') {
         const text = String(args.text || '').trim() || '你好，我是小满。'
         const prompt = action === 'preview' ? String(args.prompt || '').trim() : undefined
-        const r = await synthesize(cfg, { text, style: args.style, prompt })
+        let emotion = args.emotion != null ? args.emotion : currentVoiceEmotion(sid)
+        if (emotion) {
+          const e = resolveEmotion(emotion)
+          if (!e) return '未知情绪：' + String(emotion) + '。可用：' + EMOTIONS.map(x => x.id + '（' + x.label + '）').join('、')
+          emotion = e.id
+        }
+        const intensity = args.intensity != null ? args.intensity : (args.emotion == null ? currentVoiceIntensity(sid) : undefined)
+        const mode = args.mode || (action === 'preview' && prompt ? 'design' : undefined)
+        const r = await synthesize(cfg, { text, style: args.style, prompt, emotion, intensity, mode, voice: args.voice, cloneRef: args.cloneRef })
         if (!r.ok) return '语音合成失败（如实说明）：' + r.error
         const dir = path.join(STATE_DIR, 'voice-out')
         fs.mkdirSync(dir, { recursive: true })
         const ext = r.mime === 'audio/wav' ? 'wav' : 'mp3'
         const file = path.join(dir, 'voice-' + Date.now() + '.' + ext)
         fs.writeFileSync(file, Buffer.from(r.audio, 'base64'))
-        return JSON.stringify({ ok: true, file, bytes: fs.statSync(file).size, model: r.model, ms: r.ms, cached: r.cached, text: r.text }, null, 2)
+        return JSON.stringify({ ok: true, file, bytes: fs.statSync(file).size, model: r.model, ms: r.ms, cached: r.cached, text: r.text, emotion: emotion || null, intensity: intensity ?? null, mode: mode || null }, null, 2)
       }
       if (action === 'transcribe') {
         const file = String(args.file || '').trim()
-        if (!file) return 'transcribe 需要 file（本地 wav/mp3 绝对路径）'
+        if (!file) return 'transcribe 需要 file（插件状态目录内的 wav/mp3 绝对路径）'
+        // 安全：只允许读取插件状态目录内的音频文件，限制扩展名与 10MB 上限，避免任意本地路径被读走外传。
+        let real = ''
+        try {
+          const root = fs.realpathSync(path.resolve(STATE_DIR))
+          real = fs.realpathSync(file)
+          const st = fs.statSync(real)
+          if (!st.isFile() || st.size <= 0) return '音频文件不可读（不是有效文件）'
+          if (st.size > 10 * 1024 * 1024) return '音频文件过大（上限 10MB）'
+          if (!(real === root || real.startsWith(root + path.sep))) return 'transcribe 只允许读取插件状态目录内的音频文件（为避免任意本地文件外传，已拒绝该路径）。'
+          const ext = path.extname(real).toLowerCase()
+          if (ext !== '.wav' && ext !== '.mp3') return 'transcribe 只支持 wav/mp3 音频文件'
+        } catch (e) { return '音频文件不可读：' + String((e && e.message) || e) }
         let buf
-        try { buf = fs.readFileSync(file) } catch (e) { return '音频文件不可读：' + String((e && e.message) || e) }
-        const mime = file.toLowerCase().endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav'
+        try { buf = fs.readFileSync(real) } catch (e) { return '音频文件不可读：' + String((e && e.message) || e) }
+        const mime = real.toLowerCase().endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav'
         const r = await transcribe(cfg, { audio: buf, mime })
         return r.ok ? r.text : ('语音识别失败（如实说明）：' + r.error)
       }
-      return '未知 action：' + action + '（可用 status/speak/transcribe/preview）'
+      return '未知 action：' + action + '（可用 status/emotion/speak/transcribe/preview）'
     },
   })
   ctx.tools.register({
     name: 'lysmor_live2d',
-    description: '控制她的 Live2D 形象（DSH 里「她」的悬浮弹窗，≤1s 生效）。op=list 先查：动作表、模型 motion 组、以及模型全部可写参数（含中文名与范围）。op=action 播语义动作（模型自带 motion 或内置预设，接受中文）；op=motion 指定 motion 组与下标；op=params 直写任意 Cubism 参数（如 {"ParamAngleX":20}），可带 durationMs/easing，hold=true 表示常驻覆盖直到 reset；op=look 控制视线与头部朝向（x/y ∈ -1..1，或 follow=true 跟随鼠标）；op=reset 清掉所有覆盖与在播动画，交还给动作。只控制形象，不生成文本、不写对话。',
+    description: '控制她的 Live2D 形象（DSH 里「她」的悬浮/通话形象，轮询 ≤1s 生效）。op=list 先查：动作表、情绪表、模型 motion 组、模型表情列表、可写参数（含中文名与范围）。op=emotion 设置情绪（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，接受中文），同时驱动 Live2D 表情动作与该会话之后朗读的语气；op=action 播语义动作（模型自带 motion 或内置参数预设，接受中文）；op=expression 播放模型表情文件；op=perform 用 steps 数组编排 1..8 步组合动作（每步可带 delayMs）；op=motion 指定 motion 组与下标；op=params 直写任意 Cubism 参数（可带 durationMs/easing，hold=true 常驻）；op=look 控制视线与头部（x/y ∈ -1..1 或 follow=true）；op=reset 清掉覆盖。通话控制会话每轮回复必须至少调用一次本工具（优先 emotion），不要只说话不动。只控制形象，不生成文本、不写对话。',
     parameters: {
       type: 'object',
       properties: {
-        op: { type: 'string', enum: OPS, description: 'list / action / motion / params / look / reset' },
+        op: { type: 'string', enum: OPS, description: 'list / emotion / action / expression / perform / motion / params / look / reset' },
         action: { type: 'string', description: 'op=action 时的动作 id 或中文别名' },
+        emotion: { type: 'string', description: 'op=emotion 时的情绪 id 或中文（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love）' },
+        intensity: { type: 'number', description: 'op=emotion 时的情绪强度 0..1，缺省 0.6' },
+        name: { type: 'string', description: 'op=expression 时的模型表情名（来自 op=list 的 expressions）' },
+        steps: { type: 'array', description: 'op=perform 时的步骤数组（1..8 个命令对象，可含 op/action/emotion/preset/expression/group/look/params 与 delayMs 0..5000）', items: { type: 'object', additionalProperties: true } },
         group: { type: 'string', description: 'op=motion 时的 motion 组名（来自 op=list 的 motionGroups）' },
         index: { type: 'number', description: 'op=motion 时的组内下标，缺省 0' },
-        priority: { type: 'number', description: 'op=motion 时的动作优先级 1..3，缺省 3' },
+        priority: { type: 'number', description: 'op=motion 时的动作优先级 1..3，缺省 2（0=NONE 不可播放）' },
         params: { type: 'object', additionalProperties: { type: 'number' }, description: 'op=params 时的参数表：{"ParamAngleX":20,"ParamEyeLOpen":0.4}，最多 32 个' },
         durationMs: { type: 'number', description: 'op=params 时的过渡时长（0..10000），缺省 600；hold=true 时缺省 0' },
         easing: { type: 'string', enum: EASINGS, description: 'op=params 的缓动，缺省 easeOut' },
@@ -3273,18 +3897,31 @@ export function apply(ctx) {
       additionalProperties: false,
     },
     output: toolOutput,
-    async execute(args) {
+    async execute(args, exec) {
+      const sid = sessionKey(exec?.agent)
       const op = String((args && args.op) || '').trim().toLowerCase()
       if (op === 'list') return JSON.stringify(live2dListPayload(), null, 2)
-      const n = normalizeCommand(args)
+      const n = normalizeCommand(args, live2dActionContext())
       if (!n.ok) return '命令不可用：' + n.error + '。' + describeOps()
       const it = LIVE2D_ACTIONS.push(n.item, { source: 'tool' })
+      if (sid) {
+        const explicitEmotion = it.op === 'emotion' || (it.op === 'perform' && Array.isArray(it.steps) && it.steps.some((s) => s && s.op === 'emotion' && s.emotion))
+        markLive2dUsed(sid, explicitEmotion)
+        if (it.op === 'emotion' && it.emotion) setVoiceEmotion(sid, String(it.emotion), it.intensity)
+        if (it.op === 'perform' && Array.isArray(it.steps)) {
+          const emoStep = it.steps.find((s) => s && s.op === 'emotion' && s.emotion)
+          if (emoStep) setVoiceEmotion(sid, String(emoStep.emotion), emoStep.intensity)
+        }
+      }
       const echoed = { seq: it.seq, op: it.op }
       if (it.action) echoed.action = it.action
+      if (it.emotion) { echoed.emotion = it.emotion; echoed.preset = it.preset; echoed.expression = it.expression || null }
+      if (it.name) echoed.name = it.name
+      if (it.steps) echoed.steps = it.steps.length
       if (it.group) { echoed.group = it.group; echoed.index = it.index }
       if (it.params) echoed.params = Object.keys(it.params)
       const connected = (Date.now() - LIVE2D_CLIENT.at) < 5000
-      return JSON.stringify({ ok: true, queued: echoed, clientConnected: connected, hint: connected
+      return JSON.stringify({ ok: true, queued: echoed, clientConnected: connected, voiceEmotion: currentVoiceEmotion(sid) || null, voiceIntensity: currentVoiceIntensity(sid) ?? null, hint: connected
         ? '形象在线：下一次轮询（≤1s）执行，弹窗若收起会自动打开让你看见'
         : '形象不在线：命令保留 120s，DSH 页面刷新/弹窗挂载后（≤1s 轮询）执行' }, null, 2)
     },
@@ -3504,7 +4141,7 @@ export function apply(ctx) {
             if (req.method === 'GET') {
               const sid = u.searchParams.get('session') || ''
               const all = getStore(); const st = sid ? (all[sid] || {}) : {}
-              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound })
+              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound, control: st.control === true })
               return
             }
             if (req.method === 'POST') {
@@ -3512,15 +4149,17 @@ export function apply(ctx) {
               const sid = String(body.session || u.searchParams.get('session') || '')
               if (!sid) { sendJson(res, 400, { ok: false, error: 'session id required' }); return }
               const all = getStore(); const st = all[sid] || (all[sid] = {})
+              if (st.control === true && (body.bound === false || body.action === 'toggle-bound')) { sendJson(res, 409, { ok: false, error: 'Lysmor-Sessions 通话控制会话由插件托管，不能解绑', control: true }); return }
               if (typeof body.rational === 'boolean') st.rational = body.rational
-              if (typeof body.bound === 'boolean') st.bound = body.bound
+              if (typeof body.bound === 'boolean' && st.control !== true) st.bound = body.bound
               // G1：字段之间绝不互相副作用。早前「未给 rational 布尔就取反」会把
               // 只提交 {session,bound} 的绑定开关顺手翻成理智模式（人格/生命/记忆全零注入），
               // 用户点「她·开」反而得到「没有人格的她」。toggle 语义只留给显式 action。
               if (body.action === 'toggle-rational') st.rational = !st.rational
               else if (body.action === 'toggle-bound') st.bound = !st.bound
+              if (st.control === true) st.bound = true
               saveStore()
-              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound })
+              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound, control: st.control === true })
               return
             }
             sendJson(res, 405, { ok: false, error: 'method not allowed' })
@@ -3646,6 +4285,25 @@ export function apply(ctx) {
         return att.saveImages(parts)
       },
     })
+    // 实时视觉：复用宿主 llm（配置的视觉能力模型）+ attachments 入库；不另造供应商，不落原始画面。
+    try {
+      visionService = createVisionService({
+        invokeModel: (a) => {
+          const s = llmSvc()
+          if (!s || typeof s.stream !== 'function') throw new Error('宿主 llm 服务不可用')
+          return s.stream(a)
+        },
+        attachments: {
+          saveImages: (parts) => {
+            const att = attachmentsSvc()
+            if (!att || typeof att.saveImages !== 'function') throw new Error('宿主 attachments 服务不可用')
+            return att.saveImages(parts)
+          },
+        },
+        getModel: () => { const c = loadConfig(); return { provider: (c && c.model && c.model.provider) || '', model: (c && c.model && c.model.model) || '' } },
+        timeoutMs: 10000,
+      })
+    } catch { visionService = null }
 
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
       kind: 'exact', path: '/__lysmor-companion/config',
@@ -4388,12 +5046,106 @@ export function apply(ctx) {
       },
     })), 'lysmor-companion: media proxy route')
 
+    // ---- 全局通话控制面路由（同一宿主进程内全局单例；控制会话固定在内置工作区 Lysmor-Sessions）----
+    function sendCallError(res, e, fallback) {
+      const msg = String((e && e.message) || e || '通话服务失败')
+      const errCode = String((e && e.code) || '')
+      const code = errCode === 'E_CALL_BUSY' ? 409 : (/缺少 workspaceRegistry|缺少 sessionController/.test(msg) ? 503 : (/mode 只能是/.test(msg) ? 400 : (fallback || 500)))
+      sendJson(res, code, { ok: false, code: errCode || undefined, error: msg })
+    }
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/call/state',
+      handler: async (req, res) => {
+        try {
+          if (req.method && req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          if (!callHub) { sendJson(res, 503, { ok: false, error: '通话控制面未初始化' }); return }
+          const st = await callHub.state()
+          let visionRequest = 0; let visionAt = 0
+          try {
+            if (visionService) {
+              const a = callHub.active
+              const cid = a && a.callId ? String(a.callId) : ''
+              visionRequest = cid ? visionService.currentRequest(cid) : 0
+              const last = cid ? visionService.latest(cid) : null
+              if (last && last.ok) visionAt = Number(last.at || 0)
+            }
+          } catch { /* 视觉状态失败不影响通话状态 */ }
+          sendJson(res, 200, Object.assign({}, st, { visionRequest, visionAt, visionAvailable: !!visionService }))
+        } catch (e) { sendCallError(res, e, 500) }
+      },
+    })), 'lysmor-companion: call state route')
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/call/start',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          if (!callHub) { sendJson(res, 503, { ok: false, error: '通话控制面未初始化' }); return }
+          const body = await readJsonBody(req)
+          const started = await callHub.start({ mode: body && body.mode, callId: body && body.callId, callToken: body && body.callToken, originSid: body && body.originSid })
+          try { if (started && started.ok && started.active && started.callId) sidecarOpenCall(started.callId, started.controlSid || '') } catch {}
+          sendJson(res, 200, started)
+        } catch (e) { sendCallError(res, e, 500) }
+      },
+    })), 'lysmor-companion: call start route')
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/call/heartbeat',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          if (!callHub) { sendJson(res, 503, { ok: false, error: '通话控制面未初始化' }); return }
+          const body = await readJsonBody(req)
+          const hb = await callHub.heartbeat({ callId: body && body.callId, callToken: body && body.callToken })
+          // 若此前 /call/open 失败，后续心跳可按需再试一次（同一 callId 最多两次尝试，已打开/进行中不重复）。
+          try { if (hb && hb.ok && hb.active && hb.callId) sidecarOpenCall(hb.callId, hb.controlSid || '') } catch {}
+          sendJson(res, 200, hb)
+        } catch (e) { sendCallError(res, e, 500) }
+      },
+    })), 'lysmor-companion: call heartbeat route')
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/call/end',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          if (!callHub) { sendJson(res, 503, { ok: false, error: '通话控制面未初始化' }); return }
+          const body = await readJsonBody(req)
+          let beforeCallId = ''
+          try { beforeCallId = callHub.active && callHub.active.callId ? String(callHub.active.callId) : '' } catch { beforeCallId = '' }
+          const ended = await callHub.end({ callId: body && body.callId, callToken: body && body.callToken })
+          // 仅在确实离开 active 时通知侧车 /call/end；与 onCallEnded 共用去重表，保证幂等只发一次且不阻塞响应。
+          try { if (beforeCallId && !(callHub.active && callHub.active.callId === beforeCallId)) sidecarEndCall(beforeCallId) } catch {}
+          sendJson(res, 200, ended)
+        } catch (e) { sendCallError(res, e, 500) }
+      },
+    })), 'lysmor-companion: call end route')
+
+    // ---- 实时视觉帧上行（仅当前通话发起页，校验 callId + callToken；原图不落盘）----
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/vision/frame',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          if (!callHub || !visionService) { sendJson(res, 503, { ok: false, error: '视觉或通话服务尚未就绪' }); return }
+          try { await callHub.state() } catch {}
+          const active = callHub.active
+          if (!active || !active.callId) { sendJson(res, 409, { ok: false, error: '当前没有进行中的通话' }); return }
+          const body = await readJsonBody(req)
+          const cid = String((body && body.callId) || '')
+          const tok = String((body && body.callToken) || '')
+          if (cid !== String(active.callId) || !callHub.verifyCallOwner(active.controlSid, tok)) { sendJson(res, 403, { ok: false, error: '通话归属校验失败' }); return }
+          const out = await visionService.observe(String(active.callId), body)
+          sendJson(res, 200, out)
+        } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
+      },
+    })), 'lysmor-companion: vision frame')
+
     // ---- 语音面路由（MiMo TTS / ASR；同源，浏览器端用来听她说话 + 说话给她听）----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
       kind: 'exact', path: '/__lysmor-companion/voice/status',
       handler: async (req, res) => {
         try {
           const cfg = loadConfig()
+          let statusSid = ''
+          try { statusSid = String(new URL(req.url || '/', 'http://127.0.0.1').searchParams.get('session') || '') } catch { statusSid = '' }
           // WP-C L1 / M7 Stage 1：下发 speaker 与 bargeGate 配置，客户端 startVad 同步注入引擎（不再额外拉 /config）。
           const spCfg = cfg && cfg.addressee && cfg.addressee.speaker ? cfg.addressee.speaker : {}
           const bgCfg = cfg && cfg.addressee && cfg.addressee.bargeGate ? cfg.addressee.bargeGate : {}
@@ -4411,10 +5163,30 @@ export function apply(ctx) {
           const probeUrl = addresseeEnabled && speakerEnabled && provider === 'http' && isValidSpeakerServiceUrl(spCfg.serviceUrl)
             ? '/__lysmor-companion/voice/speaker/probe'
             : ''
-          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold, matchThreshold, provider, probeUrl }, bargeGate } }))
+          const rawDiarizeTimeout = Number(spCfg.diarizeTimeoutMs)
+          const diarizeTimeoutMs = Number.isFinite(rawDiarizeTimeout) ? Math.min(5000, Math.max(200, Math.round(rawDiarizeTimeout))) : 1200
+          const diarizeUrl = probeUrl ? '/__lysmor-companion/voice/speaker/diarize' : ''
+          const vs = voiceStatus(cfg)
+          sendJson(res, 200, Object.assign({ ok: true }, vs, { ready: vs.ok === true, blockers: vs.blockers || [], addressee: { speaker: { probeTimeoutMs, rejectThreshold, matchThreshold, provider, probeUrl, diarizeUrl, diarizeTimeoutMs, failCloseOnUnavailable: spCfg.failCloseOnUnavailable === true }, bargeGate }, callBranches: callBranchesStatus(statusSid) }))
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: voice status')
+
+    // v4 会议记录：读取可见 Meeting 分支写下的本地会议笔记（只读；不写 W 记忆/outbox）。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/voice/meeting/notes',
+      handler: async (req, res) => {
+        try {
+          if (req.method && req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          let u = null
+          try { u = new URL(req.url || '/', 'http://127.0.0.1') } catch { u = null }
+          const sid = u ? String(u.searchParams.get('session') || '') : ''
+          const rawLimit = u ? Number(u.searchParams.get('limit')) : NaN
+          const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.round(rawLimit))) : 50
+          sendJson(res, 200, { ok: true, meetingMode: branchConfig().meetingMode === true, notes: await readMeetingNotes(sid, limit) })
+        } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
+      },
+    })), 'lysmor-companion: voice meeting notes')
 
     // M7 Stage 3：本地声纹 provider 桥（HTTP 侧车契约）。客户端只打同源插件端点，由插件按配置代理到 serviceUrl；
     // 未配置/配置非法/侧车失败一律 200 {ok:false, code:'E_SPEAKER_UNAVAILABLE'}（客户端回退 null，不阻塞 ASR/交付）。
@@ -4547,6 +5319,111 @@ export function apply(ctx) {
         } catch { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }) }
       },
     })), 'lysmor-companion: voice speaker probe')
+    // 本地声纹拆分代理：客户端 final 音频 → 侧车 /diarize（按人物档案拆分说话人 + 环境音/噪音片段）。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/voice/speaker/diarize',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          const MAX_BODY = 4 * 1024 * 1024
+          const HARD = 16 * 1024 * 1024
+          const MAX_AUDIO_CHARS = 3000000
+          const MAX_AUDIO_BYTES = 2000000
+          const cl = Number(req.headers && req.headers['content-length'])
+          if (Number.isFinite(cl) && cl > MAX_BODY) {
+            try { if (typeof res.setHeader === 'function') res.setHeader('connection', 'close') } catch {}
+            if (cl <= HARD) { try { await readProbeBody(req, 0, HARD) } catch {} } else { try { if (typeof req.resume === 'function') req.resume() } catch {} }
+            sendJson(res, 413, { ok: false, code: 'E_BODY_TOO_LARGE' }); return
+          }
+          let bodyRead
+          try { bodyRead = await readProbeBody(req, MAX_BODY, HARD) } catch { bodyRead = { tooLarge: true } }
+          if (!bodyRead || bodyRead.tooLarge) { sendJson(res, 413, { ok: false, code: 'E_BODY_TOO_LARGE' }); return }
+          let body
+          try { body = JSON.parse(bodyRead.raw.toString('utf8')) } catch { sendJson(res, 400, { ok: false, code: 'E_BAD_REQUEST' }); return }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { ok: false, code: 'E_BAD_REQUEST' }); return }
+          const sid = typeof body.session === 'string' && body.session.trim() ? body.session : ''
+          if (!sid) { sendJson(res, 400, { ok: false, error: '缺少 session' }); return }
+          let store = {}
+          try { store = getStore() } catch { store = {} }
+          if (!isActiveSession(sid, store)) { sendJson(res, 503, { ok: false, error: 'E_NO_BIND' }); return }
+          const audio = body.audio
+          if (typeof audio !== 'string' || !audio || audio.length > MAX_AUDIO_CHARS || audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(audio)) {
+            sendJson(res, audio && typeof audio === 'string' && audio.length > MAX_AUDIO_CHARS ? 413 : 400, { ok: false, code: audio && typeof audio === 'string' && audio.length > MAX_AUDIO_CHARS ? 'E_AUDIO_TOO_LARGE' : 'E_AUDIO_INVALID' }); return
+          }
+          const decoded = Buffer.from(audio, 'base64')
+          if (decoded.length > MAX_AUDIO_BYTES) { sendJson(res, 413, { ok: false, code: 'E_AUDIO_TOO_LARGE' }); return }
+          if (decoded.length < 12 || decoded.toString('latin1', 0, 4) !== 'RIFF' || decoded.toString('latin1', 8, 12) !== 'WAVE') { sendJson(res, 400, { ok: false, code: 'E_AUDIO_INVALID' }); return }
+          let cfg = null
+          try { cfg = loadConfig() } catch { cfg = null }
+          const ad = cfg && cfg.addressee && typeof cfg.addressee === 'object' ? cfg.addressee : {}
+          const sp = ad.speaker && typeof ad.speaker === 'object' ? ad.speaker : {}
+          const usable = ad.enabled !== false && sp.enabled !== false && sp.provider === 'http' && isValidSpeakerServiceUrl(sp.serviceUrl)
+          if (!usable) { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }); return }
+          let upstreamUrl = ''
+          try {
+            const u = new URL(String(sp.serviceUrl).trim())
+            u.pathname = '/diarize'; u.search = ''
+            upstreamUrl = u.toString()
+          } catch { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }); return }
+          const token = typeof sp.serviceToken === 'string' && sp.serviceToken ? sp.serviceToken : ''
+          const rawTimeout = Number(sp.diarizeTimeoutMs)
+const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Math.round(rawTimeout))) : 8000
+          const ac = new AbortController()
+          const timer = setTimeout(() => { try { ac.abort() } catch {} }, timeoutMs)
+          try {
+            const headers = { 'content-type': 'application/json' }
+            if (token) headers.authorization = 'Bearer ' + token
+            const matchThr = Number.isFinite(Number(sp.matchThreshold)) ? Number(sp.matchThreshold) : 0.7
+            const rejThr = Number.isFinite(Number(sp.rejectThreshold)) ? Number(sp.rejectThreshold) : 0.45
+            const reqCallId = sidecarCallIdOf(body.callId) || sidecarCallIdOf(body.call_id)
+            const diarizePayload = { audio, sampleRate: 16000, ownerThreshold: matchThr, guestThreshold: Math.min(0.95, Math.max(rejThr + 0.1, 0.55)), clusterThreshold: 0.58 }
+            if (reqCallId) diarizePayload.call_id = reqCallId
+            const upstream = await fetch(upstreamUrl, {
+              method: 'POST', headers, redirect: 'error', signal: ac.signal,
+              body: JSON.stringify(diarizePayload),
+            })
+            if (!upstream || !upstream.ok) throw new Error('upstream_not_ok')
+            let contentEncoding = ''
+            try { contentEncoding = upstream.headers && typeof upstream.headers.get === 'function' ? String(upstream.headers.get('content-encoding') || '').trim().toLowerCase() : '' } catch {}
+            if (contentEncoding && contentEncoding !== 'identity') throw new Error('upstream_encoding')
+            const ab = await upstream.arrayBuffer()
+            if (!ab || ab.byteLength > 262144) throw new Error('upstream_too_large')
+            let data
+            try { data = JSON.parse(Buffer.from(ab).toString('utf8')) } catch { throw new Error('upstream_bad_json') }
+            if (!data || typeof data !== 'object' || data.ok !== true || !Array.isArray(data.segments)) throw new Error('upstream_bad_payload')
+            const segs = []
+            for (const s of data.segments) {
+              if (!s || typeof s !== 'object') continue
+              const startMs = Number(s.startMs), endMs = Number(s.endMs)
+              if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue
+              const kind = s.kind === 'noise' ? 'noise' : 'speech'
+              const oscore = Number(s.ownerScore)
+              const seg = {
+                startMs: Math.max(0, Math.round(startMs)), endMs: Math.round(endMs), kind,
+                owner: s.owner === true, ownerScore: Number.isFinite(oscore) ? Math.max(0, Math.min(1, oscore)) : 0,
+                profileMatched: s.profileMatched === true,
+                score: Number.isFinite(Number(s.score)) ? Math.max(0, Math.min(1, Number(s.score))) : 0,
+                speakerKey: typeof s.speakerKey === 'string' ? s.speakerKey.slice(0, 120) : null,
+                speakerLabel: typeof s.speakerLabel === 'string' ? s.speakerLabel.slice(0, 80) : (kind === 'noise' ? '环境音/噪音' : '未知说话人'),
+                personId: typeof s.personId === 'string' ? s.personId.slice(0, 120) : null,
+              }
+              // 一次性内存凭据透传给客户端（供 /voice/say 转发 /call/utterance）；不存在时不写该字段，保持旧响应形状。
+              if (typeof s.voiceToken === 'string' && s.voiceToken) seg.voiceToken = s.voiceToken.slice(0, 120)
+              segs.push(seg)
+            }
+            if (!segs.length) throw new Error('no_segments')
+            sendJson(res, 200, {
+              ok: true, durationMs: Number(data.durationMs) || 0, speechMs: Number(data.speechMs) || 0, noiseMs: Number(data.noiseMs) || 0,
+              segments: segs,
+            })
+          } catch { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }) } finally {
+            clearTimeout(timer)
+            try { ac.abort() } catch {}
+          }
+        } catch { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }) }
+      },
+    })), 'lysmor-companion: voice speaker diarize')
+
 
     // ---- M4-4b 健康四态（§5.11）：GET /sys/health；非 GET → 405。返回 check() 的完整 JSON ----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
@@ -4643,7 +5520,7 @@ export function apply(ctx) {
           if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
           const cfg = loadConfig()
           const body = await readJsonBody(req)
-          const r = await synthesize(cfg, { text: String(body.text || ''), style: body.style, mode: body.mode, prompt: body.prompt, voice: body.voice })
+          const r = await synthesize(cfg, { text: String(body.text || ''), style: body.style, mode: body.mode, prompt: body.prompt, voice: body.voice, emotion: body.emotion, intensity: body.intensity, cloneRef: body.cloneRef })
           if (!r.ok) { sendJson(res, 400, { ok: false, error: r.error }); return }
           sendJson(res, 200, r)
         } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
@@ -4742,6 +5619,14 @@ export function apply(ctx) {
             sid = String(querySid || headerSid || '')
           }
           const stage = isFinal ? 'asr.final' : 'asr.preview'
+          // 通话控制会话的识别请求必须由当前通话拥有者发起，避免同源其他标签页冒用控制会话。
+          if (callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) {
+            const presentedToken = String(headers['x-lysmor-call-token'] || '')
+            if (typeof callHub.verifyCallOwner === 'function' && !callHub.verifyCallOwner(sid, presentedToken)) {
+              sendJson(res, 409, { ok: false, code: 'E_CALL_OWNER', error: '通话归属已失效，请在发起通话的页面继续' })
+              return
+            }
+          }
           if (requestId !== null && requestId !== undefined) {
             const tracker = asrTrackerFor(sid || '__default__')
             if (!tracker.accept(requestId)) {
@@ -4809,7 +5694,7 @@ export function apply(ctx) {
           const cached = m && m.get(mid)
           if (!cached) { sendJson(res, 404, { ok: false, error: '这一条在插件加载前就已生成，没有文本缓存；重新生成一次即可朗读' }); return }
           const cfg = loadConfig()
-          const r = await synthesize(cfg, { text: cached })
+          const r = await synthesize(cfg, { text: cached, emotion: currentVoiceEmotion(sid) || undefined, intensity: currentVoiceIntensity(sid) })
           if (!r.ok) { sendJson(res, 400, { ok: false, error: r.error }); return }
           sendJson(res, 200, r)
         } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
@@ -4899,6 +5784,93 @@ export function apply(ctx) {
       handler: async (req, res) => {
         try {
           if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          const body = await readJsonBody(req)
+          const sid = String((body && body.session) || '')
+          const text = body && typeof body.text === 'string' ? body.text : (body && body.text != null ? String(body.text) : '')
+          if (!sid) { sendJson(res, 400, { ok: false, error: '缺少 session' }); return }
+          if (!text.trim()) { sendJson(res, 400, { ok: false, error: 'E_ASR_EMPTY' }); return }
+          // 全局通话控制会话：独立直接投递（sessionController.prompt），不经过旧 gate/branch/Talk；不受 gate.enabled 回滚开关影响。
+          if (callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) {
+            if (typeof callHub.verifyCallOwner === 'function' && !callHub.verifyCallOwner(sid, body && body.callToken)) {
+              sendJson(res, 409, { ok: false, code: 'E_CALL_OWNER', error: '通话归属已失效，请在发起通话的页面继续' })
+              return
+            }
+            // WP-B/C：控制会话也必须先过声纹/说话人门（旧路径直接 prompt，导致旁人说话/环境音也会驱动她）。
+            // 新客户端带 diarized 证据：只有主人声纹匹配、或文本明确称呼她的片段才投递；旁人/未知/灰区/噪音一律忽略。
+            // 缺失 addressee 不能绕过声纹门：按“无任何声学证据”处理（默认降级放行，failCloseOnUnavailable 时拒绝）。
+            const ctrlRawAd = body && body.addressee && typeof body.addressee === 'object' && !Array.isArray(body.addressee) ? body.addressee : { inCall: true }
+            let ctrlSocial = null
+            if (ctrlRawAd) {
+              // 控制门之前把一次性 voiceToken + 文本交给侧车 CallVoiceSession（异步沉淀初识卡/模板）；失败/无 token 直接跳过。
+              try {
+                const voiceToken = typeof ctrlRawAd.voiceToken === 'string' ? ctrlRawAd.voiceToken.trim().slice(0, 120) : ''
+                const activeCall = callHub.active
+                const activeCallId = activeCall && typeof activeCall.callId === 'string' ? activeCall.callId : ''
+                if (voiceToken && activeCallId) {
+                  const uttPayload = { call_id: activeCallId, token: voiceToken, text: text }
+                  const uttId = body && typeof body.utteranceId === 'string' ? body.utteranceId.trim() : ''
+                  if (uttId) uttPayload.utterance_id = uttId.slice(0, 200)
+                  let socialRes = null
+                  try { socialRes = await speakerSidecarPost('/call/utterance', uttPayload, 2500) } catch { socialRes = null }
+                  if (socialRes && socialRes.ok === true && socialRes.label && typeof socialRes.label === 'object' && !Array.isArray(socialRes.label)) {
+                    const lbl = socialRes.label
+                    const lblText = typeof lbl.text === 'string' && lbl.text ? lbl.text : (typeof lbl.label === 'string' && lbl.label ? lbl.label : '')
+                    // 只改本地展示标签；owner/profileMatched/wakeWord/ownerScore 保持原样，绝不绕过 controlVoiceprintDecision。
+                    if (lblText) { try { ctrlRawAd.speakerLabel = lblText.slice(0, 80) } catch {} }
+                    const summary = buildSocialSummary(socialRes)
+                    if (summary) ctrlSocial = summary
+                  }
+                }
+              } catch { ctrlSocial = null }
+              let ctrlCfg = {}
+              try { ctrlCfg = loadConfig().addressee || {} } catch { ctrlCfg = {} }
+              const ctrlGate = controlVoiceprintDecision(text, ctrlRawAd, ctrlCfg)
+              if (!ctrlGate.allow) {
+                const ignoredOut = {
+                  ok: true, control: true, ignored: true, session: sid, ack: '',
+                  route: { route: 'none', reason: ctrlGate.reason, speakerLabel: ctrlGate.speakerLabel || null, speakerKey: ctrlGate.speakerKey || null, ownerScore: ctrlGate.ownerScore == null ? null : ctrlGate.ownerScore },
+                }
+                if (ctrlSocial) ignoredOut.social = ctrlSocial
+                sendJson(res, 200, ignoredOut)
+                return
+              }
+            }
+            let originBrief = ''
+            try {
+              const activeCall = callHub.active
+              if (activeCall && activeCall.originSid && !activeCall.originBriefSent) {
+                const win = recentTalkWindowFor(activeCall.originSid, { excludePlugin: true }) || []
+                originBrief = win.slice(-6).map(function (m) { return (m.role === 'user' ? '用户：' : 'Lys：') + String(m.text || '').slice(0, 300) }).join('\n')
+              }
+            } catch { originBrief = '' }
+            const out = await callHub.handleSay({ session: sid, text, utteranceId: body && typeof body.utteranceId === 'string' ? body.utteranceId : undefined, callToken: body && body.callToken, originBrief })
+            if (!out || out.ok === false) {
+              const outCode = out && out.code === 'E_PROMPT_FAILED' ? 502 : (out && out.code === 'E_CALL_ENDED' ? 409 : 400)
+              sendJson(res, outCode, out || { ok: false, error: '通话消息投递失败' })
+              return
+            }
+            // 停止指令先切掉本地待播队列，再按真实取消结果回执；不把“说了停”当成“已经停”。
+            try { if (out && out.route && out.route.route === 'stop') cutSpeech(sid) } catch {}
+            // 立即短 ack（不等待模型首字），并按 utteranceId 去重；最终回复仍由控制面短口语稿入队。
+            try {
+              const routeName = out && out.route && typeof out.route === 'object' ? String(out.route.route || '') : ''
+              if (out && out.ok && out.ignored !== true && routeName !== 'backchannel' && routeName !== 'none') {
+                const ackKey = 'control:' + sid + '|' + String((body && body.utteranceId) || out.requestId || (Date.now() + ':' + text.slice(0, 24)))
+                if (!callAckSent.has(ackKey)) {
+                  callAckSent.set(ackKey, Date.now())
+                  while (callAckSent.size > 256) callAckSent.delete(callAckSent.keys().next().value)
+                  const ackText = String(out.ack || '').trim() || (routeName === 'stop' ? '好，停了。' : '好，我听听。')
+                  speakSeq += 1
+                  queueSpeak(sid, { id: 'sp-' + speakSeq, seq: speakSeq, text: ackText, kind: 'ack', lane: 'work', phase: 'ack', utteranceId: String((body && body.utteranceId) || ''), at: Date.now() })
+                  rememberCallSpoken(sid, ackText, 'ack')
+                  out.ack = ackText
+                }
+              }
+            } catch { /* ack 失败不影响已接受的消息 */ }
+            if (ctrlSocial) { try { out.social = ctrlSocial } catch {} }
+            sendJson(res, 200, out)
+            return
+          }
           // M1-3 §7.1 回滚开关：gate.enabled=false → 409 GATE_DISABLED（不调 say/gate/admission；客户端回退旧输入框提交）。
           let gateCfg = null
           try { gateCfg = loadConfig() } catch { gateCfg = null }
@@ -4906,11 +5878,6 @@ export function apply(ctx) {
             sendJson(res, 409, { ok: false, code: 'GATE_DISABLED', error: 'gate disabled' })
             return
           }
-          const body = await readJsonBody(req)
-          const sid = String((body && body.session) || '')
-          const text = body && typeof body.text === 'string' ? body.text : (body && body.text != null ? String(body.text) : '')
-          if (!sid) { sendJson(res, 400, { ok: false, error: '缺少 session' }); return }
-          if (!text.trim()) { sendJson(res, 400, { ok: false, error: 'E_ASR_EMPTY' }); return }
           let store = {}
           try { store = getStore() } catch { store = {} }
           if (!isActiveSession(sid, store)) { sendJson(res, 503, { ok: false, error: 'E_NO_BIND' }); return }
@@ -4918,6 +5885,7 @@ export function apply(ctx) {
           // WP-C H1：/voice/say 入口不再提前预取；由 sayService 在 addressee 接受后经 onAccepted 回调。
           // WP-B（§4.4/§6.3）：可选 addressee 证据仅接受对象并经白名单清洗；缺失/非法 → undefined，旧链路零变化。
           const addresseeIn = body && body.addressee && typeof body.addressee === 'object' && !Array.isArray(body.addressee) ? sanitizeAddresseeEvidence(body.addressee) : undefined
+          const sayStartedAt = Date.now()
           const out = await sayService.say({
             session: sid,
             text,
@@ -4940,41 +5908,62 @@ export function apply(ctx) {
           let finalOut = out
           try {
             if (out && out.route && out.route.route === 'talk') {
-              if (talkEnsurePending) { try { await talkEnsurePending } catch { /* ignore */ } }
-              let laneCfg = {}
-              try { laneCfg = loadConfig().talk || {} } catch { laneCfg = {} }
-              const carrier = cache.talk && typeof cache.talk.carrier === 'string' ? cache.talk.carrier : 'O4'
-              const dec = decideLane({ route: 'talk', talkEnabled: laneCfg.enabled === true, carrier })
-              if (dec.answerBy === 'T') {
-                let rep = null
-                try {
-                  const lane = ensureTalkLane()
-                  rep = await lane.ask({
-                    session: sid,
-                    text,
-                    digest: digestFor(sid),
-                    persona: TALK_PERSONA,
-                    window: recentTalkWindowFor(sid, { excludePlugin: true }),
-                  })
-                  try {
-                    const tid = lane.talkSessionFor(sid)
-                    if (tid) talkParentOf.set(String(tid), sid)
-                  } catch { /* ignore */ }
-                } catch (e) { rep = { ok: false, reason: 'error' } }
-                if (rep && rep.ok === true && typeof rep.text === 'string' && rep.text.trim()) {
-                  speakSeq += 1
-                  const seq = speakSeq
-                  queueSpeak(sid, { id: 'sp-' + seq, seq, text: rep.text, kind: 'chat', lane: 'talk', at: Date.now() })
-                  finalOut = Object.assign({}, out, { lane: 'talk', talk: { ok: true, text: rep.text, latencyMs: rep.latencyMs }, ack: null })
-                } else {
-                  const reason = rep && typeof rep.reason === 'string' && rep.reason ? rep.reason : 'empty'
-                  finalOut = Object.assign({}, out, { lane: 'talk', talk: { ok: false, reason }, ack: TALK_UNAVAILABLE_ACK })
+              let branchHandled = false
+              try {
+                if (branchModeFor(sid) && branchAvailable()) {
+                  branchHandled = true
+                  const rep = await talkBranchReply(sid, text)
+                  if (rep && rep.ok === true && typeof rep.text === 'string' && rep.text.trim()) {
+                    speakSeq += 1
+                    const seq = speakSeq
+                    queueSpeak(sid, { id: 'sp-' + seq, seq, text: rep.text, kind: 'chat', lane: 'talk', at: Date.now() })
+                    rememberCallSpoken(sid, rep.text, 'talk')
+                    finalOut = Object.assign({}, out, { lane: 'talk', talk: { ok: true, text: rep.text, latencyMs: 0, branchId: rep.branchId || null }, ack: null })
+                  } else {
+                    finalOut = Object.assign({}, out, { lane: 'work', talk: { ok: false, reason: (rep && rep.reason) || 'branch-failed' }, ack: O4_ACK })
+                  }
                 }
-              } else {
-                finalOut = Object.assign({}, out, { lane: 'work', talk: { ok: false, reason: 'no-talk-lane' }, ack: O4_ACK })
+              } catch { branchHandled = false }
+              if (!branchHandled) {
+                if (talkEnsurePending) { try { await talkEnsurePending } catch { /* ignore */ } }
+                let laneCfg = {}
+                try { laneCfg = loadConfig().talk || {} } catch { laneCfg = {} }
+                const carrier = cache.talk && typeof cache.talk.carrier === 'string' ? cache.talk.carrier : 'O4'
+                const dec = decideLane({ route: 'talk', talkEnabled: laneCfg.enabled === true, carrier })
+                if (dec.answerBy === 'T') {
+                  let rep = null
+                  try {
+                    const lane = ensureTalkLane()
+                    rep = await lane.ask({
+                      session: sid,
+                      text,
+                      digest: digestFor(sid),
+                      persona: talkPersona(dataRoots()),
+                      window: recentTalkWindowFor(sid, { excludePlugin: true }),
+                    })
+                    try {
+                      const tid = lane.talkSessionFor(sid)
+                      if (tid) talkParentOf.set(String(tid), sid)
+                    } catch { /* ignore */ }
+                  } catch (e) { rep = { ok: false, reason: 'error' } }
+                  if (rep && rep.ok === true && typeof rep.text === 'string' && rep.text.trim()) {
+                    speakSeq += 1
+                    const seq = speakSeq
+                    queueSpeak(sid, { id: 'sp-' + seq, seq, text: rep.text, kind: 'chat', lane: 'talk', at: Date.now() })
+                    rememberCallSpoken(sid, rep.text, 'talk')
+                    finalOut = Object.assign({}, out, { lane: 'talk', talk: { ok: true, text: rep.text, latencyMs: rep.latencyMs }, ack: null })
+                  } else {
+                    const reason = rep && typeof rep.reason === 'string' && rep.reason ? rep.reason : 'empty'
+                    finalOut = Object.assign({}, out, { lane: 'talk', talk: { ok: false, reason }, ack: TALK_UNAVAILABLE_ACK })
+                  }
+                } else {
+                  finalOut = Object.assign({}, out, { lane: 'work', talk: { ok: false, reason: 'no-talk-lane' }, ack: O4_ACK })
+                }
               }
             }
           } catch { finalOut = out }
+          // v5：已接受的任务/指令先播短 ack（模板），与 W 执行并行；最终结果随后以 speakable 入队。
+          try { queueCallAck(sid, finalOut, body, sayStartedAt) } catch { /* ack 失败不影响插话回执 */ }
           sendJson(res, 200, finalOut)
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
@@ -5003,8 +5992,11 @@ export function apply(ctx) {
           const icfg = loadConfig()
           const bargeCancels = !!(icfg.interrupt && icfg.interrupt.bargeCancels === true)
           const wantCancel = typeof body.cancel === 'boolean' ? body.cancel : bargeCancels
-          if (!wantCancel) {
-            why = typeof body.cancel === 'boolean' ? 'client requested no cancel' : 'interrupt.bargeCancels=false'
+          const controlCall = !!(callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid))
+          // 控制通话里声学 barge 只负责停播；真正取消必须等 /voice/say 完成说话人/文本分类（主人明确说停）。
+          const effectiveCancel = controlCall ? false : wantCancel
+          if (!effectiveCancel) {
+            why = controlCall ? 'control call: cancel deferred to /voice/say classification' : (typeof body.cancel === 'boolean' ? 'client requested no cancel' : 'interrupt.bargeCancels=false')
           } else {
             try {
               const svc = typeof ctx.get === 'function' ? ctx.get('agents') : null
@@ -5150,10 +6142,17 @@ export function apply(ctx) {
             text,
             signal: ac.signal,
             maxChars: Number((cfg.voice && cfg.voice.tts && cfg.voice.tts.maxChars)) || 400,
+            emotion: body.emotion || currentVoiceEmotion(sid) || undefined,
+            intensity: body.intensity != null ? body.intensity : currentVoiceIntensity(sid),
+            style: body.style,
+            mode: body.mode,
+            voice: body.voice,
+            cloneRef: body.cloneRef,
+            prompt: body.prompt,
             onChunk: (pcm) => { n += 1; send({ i: n - 1, pcm }) },
           })
           if (!r.ok) send({ error: r.error || '流式合成失败', aborted: !!r.aborted })
-          else send({ done: true, chunks: r.chunks || n, ms: r.ms, model: r.model })
+          else send({ done: true, chunks: r.chunks || n, ms: r.ms, model: r.model, mode: r.mode, fallbackFrom: r.fallbackFrom || null })
         } catch (e) {
           send({ error: String((e && e.message) || e) })
         }
@@ -5180,7 +6179,7 @@ export function apply(ctx) {
         try {
           if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'POST only' }); return }
           const body = await readJsonBody(req)
-          const n = normalizeCommand(body)
+          const n = normalizeCommand(body, live2dActionContext())
           if (!n.ok) { sendJson(res, 400, { ok: false, error: n.error }); return }
           const it = LIVE2D_ACTIONS.push(n.item, { source: 'route' })
           sendJson(res, 200, { ok: true, seq: it.seq, op: it.op })
@@ -5416,7 +6415,7 @@ export function apply(ctx) {
   try {
     ctx.on?.('agent/created', ({ agent }) => {
       const sid = sessionKey(agent)
-      if (sid && agent) liveAgents.set(sid, agent)
+      if (sid && agent && !isBranchSession(sid)) liveAgents.set(sid, agent)
     })
     ctx.on?.('agent/disposed', ({ agent }) => {
       const sid = sessionKey(agent)
@@ -5514,6 +6513,765 @@ export function apply(ctx) {
       return { lastAssistant: '', awaitingReply: false, digestTask: '' }
     }
   }
+  // ---- 2026-12-18 通话可见分支（v4）：DSH 本地子代理 fork 分支 ----
+  // W 是唯一事实源；分支只读建议/口语稿；W seq 更新后旧分支冻结保留，下一次从 W 新拉。
+  const branchStats = {
+    listenerCalls: 0, listenerErrors: 0, speakerCalls: 0, speakerFallbacks: 0, talkCalls: 0,
+    meetingCalls: 0, meetingErrors: 0, meetingNotes: 0,
+    fastRuleCalls: 0, classifierCalls: 0, classifierErrors: 0,
+    finalSpeechCalls: 0, finalSpeechFallbacks: 0, ackQueued: 0,
+    lastFinalSpeechSource: null, lastFinalSpeechChars: 0, lastError: null,
+  }
+  const listenerBranchCache = new Map()
+  const branchRegistryFilePath = path.join(STATE_DIR, 'call-branches.json')
+  const meetingNotesFilePath = path.join(STATE_DIR, 'meeting-notes.jsonl')
+
+  function branchConfig() {
+    try {
+      const cfg = loadConfig()
+      return cfg && cfg.callBranches && typeof cfg.callBranches === 'object' ? cfg.callBranches : {}
+    } catch { return {} }
+  }
+  function branchEnabled() { return branchConfig().enabled !== false }
+  function branchModeConfigured() {
+    try { return branchEnabled() && !!(branchHost && typeof branchHost.available === 'function' && branchHost.available()) } catch { return false }
+  }
+  function branchAvailable() {
+    try { return branchModeConfigured() && !!(branchManager && branchManager.status().available) } catch { return false }
+  }
+  function branchModeFor(sid) {
+    try {
+      if (callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) return false
+      const m = voiceMode.get(sid) || 'off'
+      return (m === 'voice' || m === 'video') && branchAvailable()
+    } catch { return false }
+  }
+  function branchVersionOf(agent) {
+    try {
+      if (branchManager && typeof branchManager.latestSeq === 'function') return branchManager.latestSeq(agent)
+      const s = agent && agent.session
+      if (!s) return null
+      const evs = typeof s.ownEvents === 'function' ? s.ownEvents() : null
+      if (evs) {
+        let last = 0
+        for (let i = evs.length - 1; i >= 0; i--) {
+          if (evs[i] && evs[i].type === 'turn/end') { const q = Number(evs[i].seq); if (Number.isFinite(q) && q >= 0) { last = q; break } }
+        }
+        return last
+      }
+      const n = Number(s.seq)
+      return Number.isFinite(n) && n >= 0 ? n : null
+    } catch { return null }
+  }
+  function branchSpeechActive(sid) {
+    try {
+      if (callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) return false
+      const m = voiceMode.get(sid) || 'off'
+      return (m === 'voice' || m === 'video') && branchAvailable()
+    } catch { return false }
+  }
+  function isBranchSession(sid) {
+    try { return !!(sid && branchManager && branchManager.isBranchChild(String(sid))) } catch { return false }
+  }
+  function callKindFor(sid) { return (voiceMode.get(sid) || 'off') === 'video' ? 'video' : 'voice' }
+  function callScopeFor(sid) { return String(callSessionIds.get(sid) || ('call-' + String(sid || ''))) }
+  function branchLabel(prefix) {
+    try { return prefix + ' · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) } catch { return String(prefix || 'branch') }
+  }
+
+  function appendBranchRegistry(rec) {
+    if (!rec || !rec.childId) return
+    try {
+      let data = { children: [] }
+      try { const raw = JSON.parse(fs.readFileSync(branchRegistryFilePath, 'utf8')); if (raw && typeof raw === 'object') data = raw } catch { /* 新文件 */ }
+      if (!Array.isArray(data.children)) data.children = []
+      if (!data.children.some((x) => x && x.childId === rec.childId)) {
+        data.children.push({ childId: rec.childId, role: rec.role || 'listener', parentSessionId: rec.parentSessionId || '', createdAt: rec.createdAt || Date.now() })
+      }
+      const cutoff = Date.now() - 7 * 24 * 3600 * 1000
+      data.children = data.children.filter((x) => x && x.childId && !(Number(x.createdAt) > 0 && Number(x.createdAt) < cutoff))
+      if (data.children.length > 1000) data.children = data.children.slice(-1000)
+      try { fs.mkdirSync(STATE_DIR, { recursive: true }) } catch { /* ignore */ }
+      fs.writeFileSync(branchRegistryFilePath, JSON.stringify(data), 'utf8')
+    } catch { /* registry 写失败不影响分支 */ }
+  }
+  function loadBranchRegistry() {
+    if (!branchManager) return
+    try {
+      const raw = JSON.parse(fs.readFileSync(branchRegistryFilePath, 'utf8'))
+      const list = raw && Array.isArray(raw.children) ? raw.children : []
+      const cutoff = Date.now() - 7 * 24 * 3600 * 1000
+      for (const item of list.slice(-1000)) {
+        if (!item || typeof item.childId !== 'string' || !item.childId) continue
+        if (Number(item.createdAt) > 0 && Number(item.createdAt) < cutoff) continue
+        branchManager.rememberChild(item.childId, {
+          role: String(item.role || 'listener'),
+          parentSessionId: String(item.parentSessionId || ''),
+          createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : Date.now(),
+        })
+      }
+    } catch { /* 无历史 registry 或损坏：当作空 */ }
+  }
+
+  function meetingSpeakerLabel(acoustic) {
+    try {
+      const ac = acoustic && typeof acoustic === 'object' ? acoustic : {}
+      const score = typeof ac.ownerScore === 'number' && Number.isFinite(ac.ownerScore) ? ac.ownerScore : null
+      const cfg = loadConfig()
+      const sp = cfg && cfg.addressee && cfg.addressee.speaker ? cfg.addressee.speaker : {}
+      const match = Number.isFinite(Number(sp.matchThreshold)) ? Number(sp.matchThreshold) : 0.7
+      const reject = Number.isFinite(Number(sp.rejectThreshold)) ? Number(sp.rejectThreshold) : 0.45
+      if (ac.wakeWord === true) return '唤醒词触发（声纹未定）'
+      if (score === null) return '未知说话人（无声纹证据）'
+      if (score >= match) {
+        let who = ''
+        try {
+          const read = readSocialSnapshot(dataRoots())
+          if (read && read.ok && read.snapshot) {
+            const owner = resolveOwner(read.snapshot)
+            const c = owner.direct_certainty
+            const t = owner.text ? String(owner.text).trim() : ''
+            if ((c === 'confirmed' || c === 'learned') && t && t !== '你' && t !== '对方') who = t
+          }
+        } catch { /* 快照不可读时用中性标签 */ }
+        return (who || '当前用户') + '（声纹匹配）'
+      }
+      if (score <= reject) return '其他说话人（声纹不匹配）'
+      return '未知说话人（声纹灰区）'
+    } catch { return '未知说话人' }
+  }
+  let meetingNoteChain = Promise.resolve()
+  const MEETING_NOTES_MAX_BYTES = 2 * 1024 * 1024
+  function appendMeetingNote(entry) {
+    const line = JSON.stringify(entry) + '\n'
+    meetingNoteChain = meetingNoteChain.then(async () => {
+      try { await fs.promises.mkdir(STATE_DIR, { recursive: true }) } catch { /* ignore */ }
+      try {
+        const st = await fs.promises.stat(meetingNotesFilePath)
+        if (st.size + Buffer.byteLength(line, 'utf8') > MEETING_NOTES_MAX_BYTES) {
+          await fs.promises.rename(meetingNotesFilePath, meetingNotesFilePath + '.1').catch(function () {})
+        }
+      } catch { /* 还没有日志文件 */ }
+      await fs.promises.appendFile(meetingNotesFilePath, line, 'utf8')
+      branchStats.meetingNotes += 1
+    }).catch(function () { /* 笔记落盘失败不回滚既有记录且不阻断后续写入 */ })
+  }
+  async function readMeetingNotes(sid, limit) {
+    const out = []
+    const files = [meetingNotesFilePath + '.1', meetingNotesFilePath]
+    for (const file of files) {
+      let raw = ''
+      try { raw = await fs.promises.readFile(file, 'utf8') } catch { continue }
+      for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) continue
+        try {
+          const e = JSON.parse(line)
+          if (!e || typeof e !== 'object') continue
+          if (sid && String(e.sid) !== String(sid)) continue
+          out.push({ at: e.at, sid: e.sid, speaker: e.speaker, text: e.text, note: e.note, important: e.important === true })
+        } catch { /* 跳过单行损坏 */ }
+      }
+    }
+    const n = Number.isFinite(Number(limit)) ? Math.min(200, Math.max(1, Math.round(Number(limit)))) : 50
+    return out.slice(-n)
+  }
+  async function recordMeetingBranch(sid, text, acoustic, decision) {
+    try {
+      if (!branchModeFor(sid)) return
+      const cfg = branchConfig()
+      if (cfg.meetingMode !== true) return
+      const agent = resolveAgent(sid)
+      if (!agent || !branchManager) return
+      const speaker = meetingSpeakerLabel(acoustic)
+      const prompt = buildMeetingPrompt({
+        text,
+        acoustic,
+        speakerLabel: speaker,
+        at: new Date().toISOString(),
+        callKind: callKindFor(sid),
+        decisionSummary: decision ? ('target=' + decision.target + ' route=' + decision.route + ' action=' + decision.action) : '',
+      })
+      const r = await branchManager.request({
+        role: 'meeting',
+        scopeKey: callScopeFor(sid),
+        parentAgent: agent,
+        prompt,
+        label: branchLabel('会议记录'),
+        maxTokens: Number(cfg.meetingMaxTokens) || 512,
+        timeoutMs: Number(cfg.meetingTimeoutMs) || 10000,
+      })
+      branchStats.meetingCalls += 1
+      if (!r || !r.ok) {
+        branchStats.meetingErrors += 1
+        branchStats.lastError = String((r && r.error) || 'meeting-failed')
+        return
+      }
+      const rec = parseMeetingRecord(r.text)
+      if (!rec) {
+        branchStats.meetingErrors += 1
+        branchStats.lastError = 'meeting-invalid'
+        return
+      }
+      if (!rec.record || !rec.note) return
+      appendMeetingNote({ at: Date.now(), sid, speaker, text: String(text || '').slice(0, 400), note: rec.note, important: rec.important === true })
+    } catch (e) {
+      branchStats.meetingErrors += 1
+      branchStats.lastError = String((e && e.message) || e)
+    }
+  }
+
+  function applyBranchToolRestriction(agent) {
+    if (!agent) return false
+    try {
+      if (typeof agent.restrictTools === 'function') {
+        const fn = agent.restrictTools
+        const id = String(agent.id || '')
+        const out = fn.length >= 2 ? fn.call(agent, id, []) : fn.call(agent, [])
+        return out !== false
+      }
+      let scopedTools = null
+      try {
+        if (agent.ctx && typeof agent.ctx.get === 'function') scopedTools = agent.ctx.get('tools')
+        if (!scopedTools && agent.ctx && agent.ctx.tools) scopedTools = agent.ctx.tools
+      } catch { scopedTools = null }
+      if (!scopedTools && agent.tools && typeof agent.tools.restrict === 'function') scopedTools = agent.tools
+      let restricted = false
+      if (scopedTools && typeof scopedTools.restrict === 'function') {
+        try { const out = scopedTools.restrict({ allow: [] }); restricted = out !== false } catch { restricted = false }
+      }
+      // CUA/MCP 等插件会把 per-agent 工具直接 register/include 到 agent 自身 scope 层；
+      // tools.restrict 只遮蔽继承工具，遮不住同层自有注册（实测 cua_run_code 会残留，而它是能执行
+      // Node 代码与控制桌面的持久 PTC 入口）。分支子会话用公开的 tools.setRoot 在该 agent scope 换一个
+      // 空根：该 scope 下的工具声明与执行解析不到任何条目；父 W 仍走原根，不受影响。
+      let emptyRoot = false
+      if (scopedTools && typeof scopedTools.setRoot === 'function') {
+        try {
+          const emptyRegistry = {
+            get() { return undefined },
+            getAll() { return [] },
+            include() { return () => {} },
+          }
+          const out = scopedTools.setRoot(emptyRegistry)
+          emptyRoot = out !== false
+        } catch { emptyRoot = false }
+      }
+      // 纵深防御：即使宿主/插件绕过根解析，执行管线也会在 guard 处拒绝任何工具调用。
+      if (scopedTools && typeof scopedTools.guard === 'function') {
+        try { scopedTools.guard(() => ({ reason: 'branch-readonly: 通话分支子会话无工具执行权限' })) } catch { /* ignore */ }
+      }
+      return restricted || emptyRoot || !!(scopedTools && typeof scopedTools.guard === 'function')
+    } catch { return false }
+  }
+
+  function createSubagentBranchHost(ctxArg) {
+    const getSub = () => { try { return typeof ctxArg.get === 'function' ? ctxArg.get('subagents') : null } catch { return null } }
+    const getProvider = (name) => {
+      const s = getSub()
+      if (!s || typeof s.getProvider !== 'function') return null
+      try { return s.getProvider(name) || null } catch { return null }
+    }
+    const isForkReady = (name) => {
+      const prov = getProvider(name)
+      return !!(prov && prov.continuable === true && prov.inheritsParentContext === true)
+    }
+    return {
+      available() {
+        const s = getSub()
+        if (!s || typeof s.startActivation !== 'function' || typeof s.sendMessage !== 'function') return false
+        const cfg = branchConfig()
+        const name = String(cfg.provider || 'fork')
+        return name === 'fork' && isForkReady(name)
+      },
+      latestSeq(parent) {
+        try {
+          const s = parent && parent.session
+          return branchConversationVersion(s)
+        } catch { return null }
+      },
+      onChildEnd(handler) {
+        if (typeof ctxArg.on !== 'function') return () => {}
+        let off = null
+        try { off = ctxArg.on('subagent/end', (info) => { try { handler(info) } catch { /* ignore */ } }) } catch { off = null }
+        return () => { try { if (typeof off === 'function') off(); else if (typeof ctxArg.off === 'function') ctxArg.off('subagent/end', handler) } catch { /* ignore */ } }
+      },
+      async start(req) {
+        const s = getSub()
+        if (!s) throw new Error('subagents-unavailable')
+        const cfg = branchConfig()
+        const provider = String(req.provider || cfg.provider || 'fork')
+        if (provider !== 'fork' || !isForkReady(provider)) throw new Error('fork-provider-unavailable')
+        const parent = req.parentAgent
+        if (!parent) throw new Error('parent-agent-required')
+        const prompt = [{ type: 'text', text: String(req.prompt == null ? '' : req.prompt) }]
+        const agentOptions = {}
+        if (Number.isFinite(req.maxTokens) && req.maxTokens > 0) agentOptions.maxTokens = req.maxTokens
+        const effort = String(cfg.reasoningEffort == null ? 'off' : cfg.reasoningEffort)
+        if (effort && effort !== 'inherit') agentOptions.reasoningEffort = effort
+        const signal = req.signal && typeof req.signal.aborted === 'boolean' ? req.signal : new AbortController().signal
+        const activation = await s.startActivation({
+          provider,
+          label: req.label,
+          name: req.name,
+          childId: req.childId,
+          prompt,
+          parent,
+          signal,
+          delivery: 'caller',
+          agentOptions,
+        })
+        try { if (activation && activation.result && typeof activation.result.catch === 'function') activation.result.catch(() => {}) } catch { /* ignore */ }
+        if (!activation || !activation.childId) throw new Error('activation-no-child')
+        return { childId: activation.childId, name: activation.name, messageId: activation.messageId }
+      },
+      async send(req) {
+        const s = getSub()
+        if (!s || typeof s.sendMessage !== 'function') throw new Error('subagents-unavailable')
+        if (!req.parentAgent || !req.childId) throw new Error('send-args-missing')
+        const signal = req.signal && typeof req.signal.aborted === 'boolean' ? req.signal : new AbortController().signal
+        return await s.sendMessage(req.parentAgent, req.childId, [{ type: 'text', text: String(req.prompt == null ? '' : req.prompt) }], { signal })
+      },
+      interrupt(childId) {
+        try {
+          const s = getSub()
+          if (s && typeof s.interrupt === 'function') {
+            const p = s.interrupt(childId, { kind: 'user' })
+            if (p && typeof p.catch === 'function') p.catch(() => {})
+          }
+        } catch { /* ignore */ }
+      },
+    }
+  }
+
+  branchHost = createSubagentBranchHost(ctx)
+  branchManager = createCallBranchManager({
+    host: branchHost,
+    getConfig: branchConfig,
+    onRecord: (rec) => { try { appendBranchRegistry(rec) } catch { /* ignore */ } },
+  })
+  try { loadBranchRegistry() } catch { /* ignore */ }
+  try {
+    ctx.on?.('agent/created', ({ agent }) => {
+      try {
+        const ids = [agent && agent.id, agent && agent.session && agent.session.id, agent && agent.session && agent.session.header && agent.session.header.id].filter(Boolean).map(String)
+        if (!ids.some((id) => branchManager && branchManager.isBranchChild(id))) return
+        applyBranchToolRestriction(agent)
+      } catch { /* ignore */ }
+    })
+  } catch { /* 旧宿主无 agent/created 钩子：仍由子代理 prompt/校验兜底 */ }
+
+  function listenerCacheKey(sid, utteranceId, text) {
+    return String(sid || '') + '|' + (utteranceId ? String(utteranceId) : String(text || ''))
+  }
+  function callHotFor(sid) {
+    const key = String(sid || '')
+    let s = callHotState.get(key)
+    if (!s) { s = { recentSpoken: [], recentCommands: [], updatedAt: Date.now() }; callHotState.set(key, s) }
+    return s
+  }
+  function rememberCallSpoken(sid, text, kind) {
+    const clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim()
+    if (!sid || !clean) return
+    const h = callHotFor(sid)
+    h.recentSpoken.push({ text: clean.slice(0, 160), kind: String(kind || 'speech'), at: Date.now() })
+    while (h.recentSpoken.length > 4) h.recentSpoken.shift()
+    h.updatedAt = Date.now()
+  }
+  function rememberCallCommand(sid, text, decision) {
+    const clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim()
+    if (!sid || !clean) return
+    const h = callHotFor(sid)
+    h.recentCommands.push({ text: clean.slice(0, 120), route: decision && decision.route || '', action: decision && decision.action || '', at: Date.now() })
+    while (h.recentCommands.length > 4) h.recentCommands.shift()
+    h.updatedAt = Date.now()
+  }
+  function scheduleMeetingRecord(sid, it, decision, cfg) {
+    if (!cfg || cfg.meetingMode !== true) return
+    // 确认音/回声不是有效会议发言：不记录（design 要求记录覆盖非 backchannel 有效发言）。
+    if (decision && (decision.route === 'backchannel' || decision.action === 'ignore')) return
+    try {
+      const copy = { text: it && it.text || '', acoustic: it && it.acoustic }
+      setTimeout(() => { try { recordMeetingBranch(sid, copy.text, copy.acoustic, decision) } catch { /* ignore */ } }, 0)
+    } catch { /* ignore */ }
+  }
+  async function classifyCallControl(it, ws, dg, cfg) {
+    if (!cfg || cfg.classifierEnabled === false) return null
+    const budget = Number.isFinite(Number(cfg.classifierBudgetMs)) ? Math.max(120, Math.min(3000, Math.floor(Number(cfg.classifierBudgetMs)))) : 800
+    const ctrl = new AbortController()
+    let timer = null
+    try {
+      const hot = callHotFor(String(it.session || ''))
+      const rawP = routeCallModel({
+        system: '你是通话热控制层的语义分类器，只输出一个 JSON 对象，不调用工具。',
+        user: buildCallControlPrompt({
+          text: it.text || '', acoustic: it.acoustic, meetingMode: cfg.meetingMode === true,
+          workState: ws, digest: dg, recentSpoken: hot.recentSpoken.map((x) => x.text),
+        }),
+        signal: ctrl.signal,
+        maxTokens: Number(cfg.classifierMaxTokens) || 96,
+        purpose: 'call-control',
+      })
+      const timeoutP = new Promise((_, reject) => {
+        timer = setTimeout(() => { try { ctrl.abort() } catch { /* ignore */ } reject(new Error('classifier-timeout')) }, budget)
+      })
+      try { if (timer && typeof timer.unref === 'function') timer.unref() } catch { /* ignore */ }
+      const raw = await Promise.race([Promise.resolve(rawP), timeoutP])
+      branchStats.classifierCalls += 1
+      const minConf = Number(cfg.listenerMinConfidence)
+      const decision = parseListenerDecision(raw, { minConfidence: Number.isFinite(minConf) ? minConf : 0.65 })
+      if (!decision) { branchStats.classifierErrors += 1; return null }
+      return decision
+    } catch {
+      branchStats.classifierErrors += 1
+      return null
+    } finally {
+      if (timer !== null) { try { clearTimeout(timer) } catch { /* ignore */ } }
+    }
+  }
+  function listenerBranchDecision(input) {
+    const it = input && typeof input === 'object' ? input : {}
+    const sid = String(it.session || '')
+    if (!sid || !branchModeFor(sid)) return Promise.resolve(null)
+    const earlyAgent = resolveAgent(sid)
+    if (!earlyAgent) return Promise.resolve({ ok: false, reason: 'no-agent' })
+    let seqKey = ''
+    try { const sq = branchVersionOf(earlyAgent); if (typeof sq === 'number' && Number.isFinite(sq)) seqKey = String(sq) } catch { /* ignore */ }
+    // addressee 判定与路由分类共用一次热控制判定；以同会话同句+同 W 版本为键。
+    const key = String(sid) + '|' + String(it.text || '') + '|' + seqKey
+    const now = Date.now()
+    const cached = listenerBranchCache.get(key)
+    if (cached && (now - cached.at) < 8000) return cached.promise
+    const promise = (async () => {
+      try {
+        const agent = earlyAgent
+        const cfg = branchConfig()
+        const ws = workStateFor(sid) || {}
+        const dg = digestFor(sid) || {}
+        const hot = callHotFor(sid)
+        let acfg = {}
+        try { acfg = loadConfig().addressee || {} } catch { acfg = {} }
+        const fast = fastCallDecision({
+          text: it.text || '', acoustic: it.acoustic, wakeWords: acfg.wakeWords,
+          meetingMode: cfg.meetingMode === true, workState: ws, digest: dg,
+          rejectThreshold: acfg.speaker && acfg.speaker.rejectThreshold,
+        })
+        if (fast) {
+          branchStats.fastRuleCalls += 1
+          scheduleMeetingRecord(sid, it, fast, cfg)
+          rememberCallCommand(sid, it.text || '', fast)
+          return { ok: true, decision: fast, branch: null, reused: false, fast: true, source: 'rule' }
+        }
+        const modelDecision = await classifyCallControl(Object.assign({}, it, { session: sid }), ws, dg, cfg)
+        if (modelDecision) {
+          scheduleMeetingRecord(sid, it, modelDecision, cfg)
+          rememberCallCommand(sid, it.text || '', modelDecision)
+          return { ok: true, decision: modelDecision, branch: null, reused: false, fast: false, source: 'classifier' }
+        }
+        const prompt = buildListenerPrompt({
+          text: it.text || '',
+          acoustic: it.acoustic,
+          workState: ws,
+          digest: dg,
+          callKind: callKindFor(sid),
+          meetingMode: cfg.meetingMode === true,
+          recentSpoken: hot.recentSpoken.map((x) => x.text),
+        })
+        const r = await branchManager.request({
+          role: 'listener',
+          scopeKey: callScopeFor(sid),
+          parentAgent: agent,
+          prompt,
+          label: branchLabel('通话导演'),
+          maxTokens: Number(cfg.listenerMaxTokens) || 512,
+          timeoutMs: Number(cfg.listenerTimeoutMs) || 12000,
+        })
+        branchStats.listenerCalls += 1
+        if (!r || !r.ok) {
+          branchStats.listenerErrors += 1
+          branchStats.lastError = String((r && r.error) || 'listener-failed')
+          return { ok: false, reason: (r && r.error) || 'listener-failed' }
+        }
+        const minConf = Number(cfg.listenerMinConfidence)
+        const decision = parseListenerDecision(r.text, { minConfidence: Number.isFinite(minConf) ? minConf : 0.65 })
+        if (!decision) {
+          branchStats.listenerErrors += 1
+          branchStats.lastError = 'listener-invalid'
+          return { ok: false, reason: 'listener-invalid' }
+        }
+        scheduleMeetingRecord(sid, it, decision, cfg)
+        rememberCallCommand(sid, it.text || '', decision)
+        return { ok: true, decision, branch: r.branch, reused: r.reused === true, fast: false, source: 'branch' }
+      } catch (e) {
+        branchStats.listenerErrors += 1
+        branchStats.lastError = String((e && e.message) || e)
+        return { ok: false, reason: 'listener-error' }
+      }
+    })()
+    listenerBranchCache.set(key, { promise, at: now })
+    const forget = () => { try { const c = listenerBranchCache.get(key); if (c && c.promise === promise) listenerBranchCache.delete(key) } catch { /* ignore */ } }
+    const cleanup = () => {
+      try {
+        const t = setTimeout(forget, 10000)
+        if (t && typeof t.unref === 'function') t.unref()
+      } catch { /* ignore */ }
+    }
+    promise.then((res) => { if (res && res.ok === true) cleanup(); else forget() }, forget)
+    return promise
+  }
+
+  const addresseeJudgeBranch = createAddresseeJudge({
+    config: () => { try { return loadConfig().addressee } catch { return undefined } },
+    semanticJudge: async (q) => {
+      try {
+        const sid = String((q && q.session) || '')
+        const res = await listenerBranchDecision({
+          session: sid,
+          text: q && q.text,
+          acoustic: q && q.acoustic,
+          utteranceId: q && q.utteranceId,
+          context: q && q.context,
+        })
+        if (!res || !res.ok || !res.decision) return { target: 'other', confidence: 1 }
+        const d = res.decision
+        if (!d.respond || d.action === 'ignore') return { target: 'other', confidence: d.confidence }
+        return { target: 'her', confidence: d.confidence }
+      } catch { return { target: 'other', confidence: 1 } }
+    },
+  })
+
+  function callSpeechKey(sid, turn, text) {
+    const t = turn == null ? ('na:' + String(text == null ? '' : text).slice(0, 48)) : String(turn)
+    return String(sid || '') + '|' + t
+  }
+  function callFinalWasDispatched(sid, turn) {
+    const now = Date.now()
+    const prefix = String(sid || '') + '|' + (turn == null ? 'na:' : (String(turn) + ''))
+    for (const [k, at] of [...callFinalDispatched]) {
+      if (now - (at || 0) > 120000) { callFinalDispatched.delete(k); continue }
+      if (turn != null && k === prefix) return true
+      if (turn == null && k.startsWith(prefix)) return true
+    }
+    return false
+  }
+  function dispatchCallFinalSpeech(sid, turn, finalText, vArg, source) {
+    if (!sid || !branchSpeechActive(sid)) return false
+    let v = vArg || null
+    if (!v) { try { v = speechGate(sid) } catch { v = null } }
+    if (!v) return false
+    const text = String(finalText == null ? '' : finalText)
+    if (!text.trim()) return false
+    const key = callSpeechKey(sid, turn, text)
+    if (callFinalDispatched.has(key) && Date.now() - (callFinalDispatched.get(key) || 0) < 120000) return false
+    let cfg = {}
+    try { cfg = branchConfig() } catch { cfg = {} }
+    const maxChars = Number.isFinite(Number(cfg.speechMaxChars)) ? Math.max(24, Math.min(400, Math.floor(Number(cfg.speechMaxChars)))) : 96
+    const t0 = Date.now()
+    let rendered
+    try { rendered = renderCallSpeech(text, { maxChars }) } catch { rendered = { speakable: CALL_SPEECH_FALLBACK, source: 'fallback', fallback: true, speakableChars: CALL_SPEECH_FALLBACK.length } }
+    const spoke = enqueueTurnFinalText(sid, v, turn, rendered.speakable)
+    if (!spoke) return false
+    callFinalDispatched.set(key, Date.now())
+    while (callFinalDispatched.size > 256) callFinalDispatched.delete(callFinalDispatched.keys().next().value)
+    branchStats.finalSpeechCalls += 1
+    if (rendered.fallback) branchStats.finalSpeechFallbacks += 1
+    branchStats.lastFinalSpeechSource = String(rendered.source || 'extractive')
+    branchStats.lastFinalSpeechChars = Number(rendered.speakableChars) || Array.from(rendered.speakable).length
+    rememberCallSpoken(sid, rendered.speakable, 'final')
+    try {
+      metricsRecord('call.final.render', Math.max(0, Date.now() - t0), {
+        source: String(rendered.source || 'extractive'), fallback: rendered.fallback === true,
+        chars: branchStats.lastFinalSpeechChars, stage: String(source || 'turn-stopping').slice(0, 40),
+      })
+    } catch { /* ignore */ }
+    return true
+  }
+  function ensureCallFinalSpeech(sid, turn, session, kind) {
+    if (!sid || !branchSpeechActive(sid)) return
+    let speechMode = 'local'
+    try { speechMode = String(branchConfig().speechMode || 'local') } catch { speechMode = 'local' }
+    if (speechMode === 'branch') { try { scheduleSpeakerBranch(sid, turn, session) } catch { /* ignore */ } ; return }
+    if (callFinalWasDispatched(sid, turn)) return
+    let last = ''
+    try {
+      const events = session && typeof session.ownEvents === 'function' ? [...session.ownEvents()] : []
+      for (const ev of events) {
+        if (!ev || ev.type !== 'assistant/message' || !ev.data) continue
+        if (turn != null && Number.isFinite(Number(ev.data.turn)) && Number(ev.data.turn) !== Number(turn)) continue
+        const t = messageTextOf(ev.data.message || ev.data)
+        if (t && String(t).trim()) last = String(t)
+      }
+    } catch { last = '' }
+    if (!last.trim()) return
+    let v = null
+    try { v = speechGate(sid) } catch { v = null }
+    if (!v) return
+    try { dispatchCallFinalSpeech(sid, turn, last, v, 'turn-end') } catch { /* ignore */ }
+  }
+  function queueCallAck(sid, out, body, startedAt) {
+    if (!sid || !out || out.ignored === true || !branchSpeechActive(sid)) return false
+    const routeInfo = out.route && typeof out.route === 'object' ? out.route : {}
+    const route = String(routeInfo.route || '')
+    if (route !== 'work' && route !== 'newtask' && route !== 'note' && route !== 'stop') return false
+    const adm = out.admission && typeof out.admission === 'object' ? out.admission : {}
+    if (adm.result === 'duplicate' || adm.result === 'expired' || adm.result === 'failed') return false
+    const delivered = adm.result === 'steered' || adm.result === 'queued' || adm.result === 'started'
+    const speechOnly = route === 'stop' && adm.why === 'stop-speaking-only'
+    if (!delivered && !speechOnly) return false
+    const uid = String((body && body.utteranceId) || out.utteranceId || '')
+    if (!uid) return false
+    const key = String(sid) + '|' + uid
+    if (callAckSent.has(key)) return false
+    callAckSent.set(key, Date.now())
+    while (callAckSent.size > 256) callAckSent.delete(callAckSent.keys().next().value)
+    let text = '好，我看一下。'
+    if (route === 'stop') text = speechOnly ? '好，停了。' : '好，我先让它停下。'
+    else if (route === 'note') text = '好，我记下了。'
+    else if (route === 'newtask') text = '好，我这就去办。'
+    speakSeq += 1
+    const seq = speakSeq
+    queueSpeak(sid, { id: 'sp-' + seq, seq, text, kind: 'ack', lane: 'work', phase: 'ack', utteranceId: uid, at: Date.now() })
+    branchStats.ackQueued += 1
+    rememberCallSpoken(sid, text, 'ack')
+    try { metricsRecord('call.ack.queue', Math.max(0, Date.now() - (Number(startedAt) || Date.now())), { route }) } catch { /* ignore */ }
+    return true
+  }
+
+  function speakerFallbackEnabled() { try { return branchConfig().fallbackSpeech !== false } catch { return true } }
+  async function speakViaSpeakerBranch(sid, turn, pending) {
+    let v = null
+    try { v = speechGate(sid) || (pending && pending.v) } catch { v = pending && pending.v }
+    if (!v || !branchSpeechActive(sid)) return
+    const agent = resolveAgent(sid)
+    if (!agent || !branchManager) {
+      branchStats.speakerFallbacks += 1
+      if (speakerFallbackEnabled()) { try { enqueueTurnFinalText(sid, v, turn, FALLBACK_SPEECH_TEXT) } catch { /* ignore */ } }
+      return
+    }
+    try {
+      const cfg = branchConfig()
+      const startSeq = branchVersionOf(agent)
+      const digest = digestFor(sid) || {}
+      const prompt = buildSpeakerPrompt({
+        finalText: pending && pending.finalText || '',
+        turn,
+        callKind: callKindFor(sid),
+        digestTask: digest.task || '',
+        userText: pending && pending.userText || '',
+        recentSpoken: [],
+      })
+      const r = await branchManager.request({
+        role: 'speaker',
+        scopeKey: 'speaker:' + String(turn == null ? 'na' : turn),
+        parentAgent: agent,
+        prompt,
+        label: branchLabel('语音表达'),
+        maxTokens: Number(cfg.speakerMaxTokens) || 512,
+        timeoutMs: Number(cfg.speakerTimeoutMs) || 15000,
+      })
+      branchStats.speakerCalls += 1
+      if (!r || !r.ok) {
+        branchStats.lastError = String((r && r.error) || 'speaker-failed')
+        branchStats.speakerFallbacks += 1
+        if (speakerFallbackEnabled() && branchSpeechActive(sid)) { try { enqueueTurnFinalText(sid, v, turn, FALLBACK_SPEECH_TEXT) } catch { /* ignore */ } }
+        return
+      }
+      const plan = parseSpeechPlan(r.text)
+      if (!plan) {
+        branchStats.lastError = 'speaker-invalid'
+        branchStats.speakerFallbacks += 1
+        if (speakerFallbackEnabled() && branchSpeechActive(sid)) { try { enqueueTurnFinalText(sid, v, turn, FALLBACK_SPEECH_TEXT) } catch { /* ignore */ } }
+        return
+      }
+      if (!plan.speak || !String(plan.text || '').trim()) return
+      if (!branchSpeechActive(sid)) return
+      const nowSeq = branchVersionOf(agent)
+      if (Number.isFinite(startSeq) && Number.isFinite(nowSeq) && nowSeq !== startSeq) return
+      if (r.branch && Number.isFinite(startSeq) && r.branch.baseSeq !== startSeq) return
+      enqueueTurnFinalText(sid, v, turn, plan.text)
+    } catch (e) {
+      branchStats.lastError = String((e && e.message) || e)
+      branchStats.speakerFallbacks += 1
+      if (speakerFallbackEnabled() && branchSpeechActive(sid)) { try { enqueueTurnFinalText(sid, v, turn, FALLBACK_SPEECH_TEXT) } catch { /* ignore */ } }
+    }
+  }
+  function scheduleSpeakerBranch(sid, turn, sessionArg) {
+    try {
+      const key = String(sid) + '|' + String(turn == null ? 'na' : turn)
+      let pending = pendingSpeakerFinals.get(key)
+      if (pending) pendingSpeakerFinals.delete(key)
+      else {
+        for (const [k, val] of pendingSpeakerFinals) {
+          if (!val || val.sid !== sid) continue
+          if (turn == null || val.turn == null || String(val.turn) === String(turn)) { pending = val; pendingSpeakerFinals.delete(k); break }
+        }
+      }
+      if (!pending) return
+      setTimeout(() => { try { speakViaSpeakerBranch(sid, turn, pending) } catch { /* ignore */ } }, 0)
+    } catch { /* ignore */ }
+  }
+
+  async function talkBranchReply(sid, text) {
+    try {
+      if (!branchModeFor(sid)) return { ok: false, reason: 'branch-unavailable' }
+      const agent = resolveAgent(sid)
+      if (!agent || !branchManager) return { ok: false, reason: 'no-agent' }
+      const cfg = branchConfig()
+      let recent = []
+      try {
+        const win = recentTalkWindowFor(sid, { excludePlugin: true }) || []
+        recent = win.slice(-4).map((x) => String((x && x.text) || '')).filter(Boolean)
+      } catch { recent = [] }
+      const prompt = buildTalkPrompt({
+        text,
+        callKind: callKindFor(sid),
+        digestTask: (digestFor(sid) || {}).task || '',
+        recentTalk: recent,
+      })
+      const r = await branchManager.request({
+        role: 'talk',
+        scopeKey: callScopeFor(sid),
+        parentAgent: agent,
+        prompt,
+        label: branchLabel('通话闲聊'),
+        maxTokens: Number(cfg.talkMaxTokens) || 512,
+        timeoutMs: Number(cfg.talkTimeoutMs) || 12000,
+      })
+      branchStats.talkCalls += 1
+      if (!r || !r.ok) {
+        branchStats.lastError = String((r && r.error) || 'talk-failed')
+        return { ok: false, reason: (r && r.error) || 'talk-failed' }
+      }
+      const txt = parseTalkText(r.text)
+      if (!txt) return { ok: false, reason: 'empty' }
+      return { ok: true, text: txt, latencyMs: 0, branchId: r.branch && r.branch.childId }
+    } catch { return { ok: false, reason: 'talk-error' } }
+  }
+
+  function callBranchesStatus(sid) {
+    try {
+      const cfg = branchConfig()
+      const st = branchManager ? branchManager.status() : { available: false, active: 0, frozen: 0, pending: 0, total: 0 }
+      const list = branchManager ? branchManager.list() : []
+      const mine = sid ? list.filter((x) => x.parentSessionId === sid) : []
+      return {
+        enabled: cfg.enabled !== false,
+        available: !!st.available,
+        provider: String(cfg.provider || 'fork'),
+        speechMode: String(cfg.speechMode || 'local'),
+        classifierEnabled: cfg.classifierEnabled !== false,
+        mode: sid && branchSpeechActive(sid) ? 'active' : 'inactive',
+        active: st.active,
+        frozen: st.frozen,
+        pending: st.pending,
+        total: st.total,
+        mine: mine.slice(-20).map((x) => ({ role: x.role, childId: x.childId, label: x.label, baseSeq: x.baseSeq, state: x.state, requests: x.requests })),
+        stats: Object.assign({}, branchStats),
+        meetingMode: cfg.meetingMode === true,
+        meetingNotes: branchStats.meetingNotes,
+        reasoningEffort: String(cfg.reasoningEffort || 'off'),
+      }
+    } catch { return { enabled: false, available: false } }
+  }
+
   const addresseeJudgeRaw = createAddresseeJudge({
     callModel: (req) => routeCallModel(Object.assign({}, req, { purpose: 'addressee' })),
     config: () => { try { return loadConfig().addressee } catch { return undefined } },
@@ -5521,10 +7279,51 @@ export function apply(ctx) {
   const addresseeJudge = async (q) => {
     const text = q && typeof q.text === 'string' ? q.text : ''
     const acoustic = q && q.acoustic
-    return await addresseeJudgeRaw({ text, acoustic, context: buildAddresseeContext(q && q.session) })
+    const sid = String((q && q.session) || '')
+    const context = buildAddresseeContext(sid)
+    try {
+      if (sid && branchModeFor(sid) && branchAvailable()) {
+        return await addresseeJudgeBranch({ text, acoustic, session: sid, utteranceId: q && q.utteranceId, context })
+      }
+    } catch { /* 分支判定异常退回旧路径（非分支模式） */ }
+    return await addresseeJudgeRaw({ text, acoustic, context })
   }
   const routeClassifier = {
     async classify(input) {
+      const inp = input && typeof input === 'object' ? input : {}
+      const sid = String(inp.session || '')
+      if (sid && branchModeFor(sid) && branchAvailable()) {
+        const res = await listenerBranchDecision({
+          session: sid,
+          text: inp.text,
+          acoustic: inp.acoustic,
+          utteranceId: inp.utteranceId,
+          digest: inp.digest,
+          workState: { workPhase: inp.workPhase, toolRunning: inp.toolRunning },
+        })
+        if (res && res.ok && res.decision) {
+          const d = res.decision
+          let route = 'backchannel'
+          let noCancel = false
+          if (!d.respond || d.action === 'ignore' || d.route === 'backchannel') route = 'backchannel'
+          else if (d.action === 'yield') { route = 'stop'; noCancel = true }
+          else if (d.action === 'cancel') route = 'stop'
+          else if (d.action === 'note' || d.action === 'inject') route = 'note'
+          else if (d.action === 'respond_talk' || d.route === 'talk') route = 'talk'
+          else if (d.action === 'steer_work') route = d.route === 'newtask' ? 'newtask' : 'work'
+          else if (d.route === 'note') route = 'note'
+          else if (d.route === 'newtask') route = 'newtask'
+          else if (d.route === 'work') route = 'work'
+          let level
+          if (route === 'work') level = (inp.workPhase === 'streaming' && inp.toolRunning === false) ? 'L2' : 'L1'
+          else if (route === 'stop') level = 'L3'
+          const out = { route, confidence: d.confidence, source: res.source === 'rule' ? 'rule' : 'model', why: res.fast === true ? '热控制规则' : (res.source === 'classifier' ? '热控制分类器' : '通话分支'), latencyMs: 0, level, extendedRoutes: true }
+          if (noCancel) out.noCancel = true
+          return out
+        }
+        // 分支不可用/超时/非法：不把语义灰区默认成 work/steer，也不注入 W；保持静默。
+        return { route: 'backchannel', confidence: 0, source: 'default', why: '分支不可用', latencyMs: 0, extendedRoutes: true }
+      }
       let g = {}
       try { g = loadConfig().gate || {} } catch { g = {} }
       const rawBudget = Number(g.modelBudgetMs)
@@ -5544,6 +7343,7 @@ export function apply(ctx) {
     measure: metricsMeasure,
     classifier: routeClassifier,
     addresseeJudge,
+    branchMode: (sid) => { try { return branchModeFor(sid) } catch { return false } },
     // WP-C H1：只有 addressee 判定未忽略且非 stale/迟到才预取 W 上下文（ignored 零预取/零召回）。
     onAccepted: (sid, text) => { try { prefetchContext(sid, text) } catch { /* 静默 */ } },
     modelEnabled: () => { try { return (loadConfig().gate || {}).modelEnabled !== false } catch { return true } },
@@ -5560,6 +7360,7 @@ export function apply(ctx) {
   try {
     ctx.effect(() => () => {
       try { if (ownSayService && typeof ownSayService.dispose === 'function') ownSayService.dispose() } catch { /* ignore */ }
+      try { if (branchManager && typeof branchManager.dispose === 'function') branchManager.dispose() } catch { /* ignore */ }
     }, 'lysmor-companion: say service')
   } catch { /* 老宿主无 effect：默认定时器已 unref，随进程退出 */ }
   // storeOverride 仅供测试注入（默认走真实 store 文件，行为不变）。
@@ -5569,7 +7370,7 @@ export function apply(ctx) {
     let store = {}
     try { store = storeOverride || getStore() } catch { store = storeOverride || {} }
     // 只考虑「已绑定 + 非理智 + 有活句柄」的会话；再从中挑最近活跃的一个。
-    const targets = Object.keys(store).filter((sid) => sid !== PRIMARY_KEY && store[sid] && store[sid].bound && !store[sid].rational && isActiveSession(sid, store))
+    const targets = Object.keys(store).filter((sid) => sid !== PRIMARY_KEY && store[sid] && store[sid].bound && !store[sid].rational && isActiveSession(sid, store)).filter((sid) => store[sid].control !== true)
     const candidates = targets.filter((sid) => {
       const a = resolveAgent(sid)
       return a && typeof a.followup === 'function'
@@ -5882,6 +7683,6 @@ export function apply(ctx) {
   // 蓝军实测教训：这两处作用域缺陷（liveAgents / roots）旧测试是源码正则，完全隐形；
   // 只有真执行闭包才会抛 ReferenceError。
   if (process.env.LYSMOR_TEST_HOOKS === '1') {
-      ctx.__lysmorTest = { deliverToSessions, liveAgents, lastActive, lastUserAt, pendingCues, flushPendingCues, turnStarted, applyCueItem, cueGate, cache, lastInterrupt, interruptNote, sayService, sayDiag, workStates, idleSessions, writebackDone, abortHandled, progressProjector, playbackState, spokenByTurn, queuedBySession, streamSpeech, spokeTurns, eventBus, talkMappingStore, talkParentOf, contextAssembler: assembler, assembler, contextStats, prefetchContext, compactionPending, l1Injected, breaker, proto, protocolSnapshot, runHandshake, held, heldSnapshot, get protoState() { return proto.get() }, get talkLane() { return talkLane } }
+      ctx.__lysmorTest = { deliverToSessions, liveAgents, lastActive, lastUserAt, pendingCues, flushPendingCues, turnStarted, applyCueItem, cueGate, cache, lastInterrupt, interruptNote, sayService, sayDiag, workStates, idleSessions, writebackDone, abortHandled, progressProjector, playbackState, spokenByTurn, queuedBySession, streamSpeech, spokeTurns, eventBus, talkMappingStore, talkParentOf, contextAssembler: assembler, assembler, contextStats, prefetchContext, compactionPending, l1Injected, breaker, proto, protocolSnapshot, runHandshake, held, heldSnapshot, get protoState() { return proto.get() }, get talkLane() { return talkLane }, get callHub() { return callHub } }
   }
 }

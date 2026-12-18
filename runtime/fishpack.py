@@ -30,11 +30,27 @@ RELATIONSHIP = "state/relationship.json"
 SELF = "state/self.json"
 LIFE_STATE = "lifekernel/state/life_state.json"
 MEMORY_DB = "livingmemory/livingmemory.db"
+SOCIAL_EVENTS = "state/social/events.jsonl"
+SOCIAL_SNAPSHOT = "state/social/snapshot.json"
+SOCIAL_FILES = (SOCIAL_EVENTS, SOCIAL_SNAPSHOT)
+# 声纹等生物特征默认绝不进包；需要单独授权/管理，不能随普通导出泄漏。
+SOCIAL_EXCLUDED_PREFIXES = ("state/social/voiceprints/",)
 
 OPTIONAL_FILES = (
     IDENTITY, IDENTITY_ANCHOR, TRAITS, BELIEFS, ORIGINS, RELATIONSHIP, SELF, LIFE_STATE,
+    SOCIAL_EVENTS, SOCIAL_SNAPSHOT,
 )
 SECRET_MARKERS = ("sk-", "api_key", "api-key", "Authorization:", "session.bin")
+
+
+def _is_excluded_rel(rel):
+    norm = str(rel or "").replace("\\", "/").strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    norm = norm.lstrip("/")
+    if norm == "state/social/voiceprints":
+        return True
+    return any(norm.startswith(prefix) for prefix in SOCIAL_EXCLUDED_PREFIXES)
 
 
 def _sha(path):
@@ -64,8 +80,11 @@ def _manifest_files(stage):
             p = os.path.join(base, name)
             if name == "manifest.json":
                 continue
+            rel = os.path.relpath(p, stage).replace("\\", "/")
+            if _is_excluded_rel(rel):
+                continue
             files.append({
-                "path": os.path.relpath(p, stage).replace("\\", "/"),
+                "path": rel,
                 "sha256": _sha(p),
                 "size": os.path.getsize(p),
             })
@@ -113,7 +132,8 @@ def export_pack(source_root, out_path):
             "source_root": source_root,
             "files": files,
             "memory": mem_info or {},
-            "notes": "Contains one user's private fish data. Never publish.",
+            "notes": ("Contains one user's private fish data. Never publish. "
+                      "Voiceprints (state/social/voiceprints/) are excluded by default."),
         }
         with open(os.path.join(stage, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=1)
@@ -154,10 +174,14 @@ def import_pack(pack_path, target_root, force=False):
         return {"ok": False, "error": "target_not_empty", "target": target_root}
     os.makedirs(target_root, exist_ok=True)
     extracted = []
+    skipped_excluded = []
     with zipfile.ZipFile(pack_path) as z:
         manifest = json.loads(z.read("manifest.json").decode("utf-8"))
         for item in manifest.get("files") or []:
             rel = _safe_extract_member(item.get("path"))
+            if _is_excluded_rel(rel):
+                skipped_excluded.append(rel)
+                continue
             data = z.read(rel)
             got = hashlib.sha256(data).hexdigest().upper()
             if got != str(item.get("sha256") or "").upper():
@@ -184,6 +208,9 @@ def import_pack(pack_path, target_root, force=False):
         "has_self": SELF in extracted,
         "has_life_state": LIFE_STATE in extracted,
         "has_memory_db": MEMORY_DB in extracted,
+        "has_social_events": SOCIAL_EVENTS in extracted,
+        "has_social_snapshot": SOCIAL_SNAPSHOT in extracted,
+        "skipped_excluded": skipped_excluded,
         "memory": manifest.get("memory") or {},
     }
     report_path = os.path.join(target_root, "migration_report.json")
@@ -266,6 +293,9 @@ def validate_pack(pack_path):
                     problems.append("empty identity: " + rel)
                 if any(m in text for m in SECRET_MARKERS):
                     warnings.append("possible secret marker in " + rel)
+        excluded_in_pack = [rel for rel in names if _is_excluded_rel(rel)]
+        if excluded_in_pack:
+            warnings.append("voiceprint/biometric paths present but import skips them: " + ", ".join(sorted(excluded_in_pack)[:8]))
         required_state = [RELATIONSHIP, LIFE_STATE]
         for rel in required_state:
             if rel not in names:

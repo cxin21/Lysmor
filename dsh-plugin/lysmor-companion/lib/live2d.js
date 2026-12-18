@@ -15,8 +15,9 @@
  */
 
 import { normalizePriority } from './presence/motion.js'
+import { EMOTIONS, resolveEmotion, describeEmotions } from './emotion.js'
 
-export const OPS = ['list', 'action', 'motion', 'params', 'look', 'reset']
+export const OPS = ['list', 'action', 'motion', 'params', 'look', 'expression', 'emotion', 'perform', 'reset']
 export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'step']
 export const PARAM_LIMIT = 32
 export const DEFAULT_DURATION_MS = 600
@@ -75,6 +76,38 @@ export const PRESETS = [
     { id: 'ParamEyeBallX', keys: [[0, 0], [0.3, 0.85], [0.75, 0.85], [1, 0]] },
     { id: 'ParamAngleX', keys: [[0, 0], [0.3, 10], [0.75, 10], [1, 0]] },
   ] },
+  { id: 'angry', label: '生气', note: '皱眉鼓脸表达不满', ms: 1400, tracks: [
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.25, -0.55], [0.75, -0.55], [1, 0]] },
+    { id: 'ParamBrowLY', keys: [[0, 0], [0.25, -0.35], [0.75, -0.35], [1, 0]] },
+    { id: 'ParamBrowRY', keys: [[0, 0], [0.25, -0.35], [0.75, -0.35], [1, 0]] },
+    { id: 'ParamAngleZ', keys: [[0, 0], [0.25, -5], [0.75, -5], [1, 0]] },
+  ] },
+  { id: 'think', label: '思考', note: '若有所思地偏头', ms: 1600, tracks: [
+    { id: 'ParamAngleX', keys: [[0, 0], [0.3, 8], [0.8, 8], [1, 0]] },
+    { id: 'ParamAngleY', keys: [[0, 0], [0.3, -5], [0.8, -5], [1, 0]] },
+    { id: 'ParamEyeBallX', keys: [[0, 0], [0.3, 0.35], [0.8, 0.35], [1, 0]] },
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.3, -0.2], [0.8, -0.2], [1, 0]] },
+  ] },
+  { id: 'wink', label: '眨眼', note: '俏皮地眨一只眼', ms: 1000, tracks: [
+    { id: 'ParamEyeLOpen', keys: [[0, 1], [0.25, 0.05], [0.7, 0.05], [1, 1]] },
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.25, 0.75], [0.75, 0.75], [1, 0]] },
+  ] },
+  { id: 'sleepy', label: '困倦', note: '眼睛半闭打瞌睡', ms: 1800, tracks: [
+    { id: 'ParamEyeLOpen', keys: [[0, 1], [0.3, 0.15], [0.8, 0.15], [1, 1]] },
+    { id: 'ParamEyeROpen', keys: [[0, 1], [0.3, 0.15], [0.8, 0.15], [1, 1]] },
+    { id: 'ParamAngleY', keys: [[0, 0], [0.3, 7], [0.8, 7], [1, 0]] },
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.3, 0.25], [0.8, 0.25], [1, 0]] },
+  ] },
+  { id: 'heart', label: '心动', note: '眼睛发亮满是喜欢', ms: 1600, tracks: [
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.25, 0.85], [0.8, 0.85], [1, 0]] },
+    { id: 'ParamEyeLOpen', keys: [[0, 1], [0.25, 0.82], [0.8, 0.82], [1, 1]] },
+    { id: 'ParamEyeROpen', keys: [[0, 1], [0.25, 0.82], [0.8, 0.82], [1, 1]] },
+    { id: 'ParamAngleZ', keys: [[0, 0], [0.3, 6], [0.75, 6], [1, 0]] },
+  ] },
+  { id: 'pout', label: '嘟嘴', note: '鼓起脸颊撒娇', ms: 1400, tracks: [
+    { id: 'ParamMouthForm', keys: [[0, 0], [0.25, -0.5], [0.75, -0.5], [1, 0]] },
+    { id: 'ParamAngleX', keys: [[0, 0], [0.3, -5], [0.75, -5], [1, 0]] },
+  ] },
 ]
 
 const EXTRA_ALIASES = {
@@ -85,6 +118,12 @@ const EXTRA_ALIASES = {
   '点头同意': 'nod', '拒绝': 'shake',
   '不好意思地歪头': 'tilt',
   '偷看': 'lookLeft',
+  '生气': 'angry', '皱眉': 'angry',
+  '思考': 'think', '沉思': 'think',
+  '眨眼': 'wink', '俏皮': 'wink',
+  '困': 'sleepy', '困倦': 'sleepy',
+  '心动': 'heart', '喜欢': 'heart',
+  '嘟嘴': 'pout', '撒娇': 'pout',
 }
 
 const BY_KEY = new Map()
@@ -92,27 +131,49 @@ for (const m of MOTIONS) { BY_KEY.set(m.id.toLowerCase(), { id: m.id, kind: 'mot
 for (const p of PRESETS) { BY_KEY.set(p.id.toLowerCase(), { id: p.id, kind: 'preset' }); if (p.label) BY_KEY.set(p.label, { id: p.id, kind: 'preset' }) }
 for (const k of Object.keys(EXTRA_ALIASES)) BY_KEY.set(k, BY_KEY.get(EXTRA_ALIASES[k]) || null)
 
-export function allowedActions() {
-  return { motions: MOTIONS.map((m) => m.id), presets: PRESETS.map((p) => p.id) }
+function availableMotionIds(ctx) {
+  if (!ctx || !Array.isArray(ctx.motionGroups)) return null
+  const set = new Set(ctx.motionGroups.map((g) => String((g && g.group) || g || '').toLowerCase()).filter(Boolean))
+  return set
+}
+function availableExpressionNames(ctx) {
+  if (!ctx || !Array.isArray(ctx.expressions)) return null
+  return new Set(ctx.expressions.map((e) => String((e && e.name) || e || '').toLowerCase()).filter(Boolean))
+}
+export function allowedActions(ctx) {
+  const avail = availableMotionIds(ctx)
+  return {
+    motions: MOTIONS.filter((m) => !avail || avail.has(m.id.toLowerCase())).map((m) => m.id),
+    presets: PRESETS.map((p) => p.id),
+    emotions: EMOTIONS.map((e) => e.id),
+  }
 }
 
 /** 动作名归一：接受 id（大小写不敏感）、中文标签与少量同义词；其它一律拒绝并给出可用清单。 */
-export function normalizeAction(input) {
+export function normalizeAction(input, ctx) {
   const raw = input == null ? '' : String(input).trim()
-  if (!raw) return { ok: false, error: 'action 不能为空', allowed: allowedActions() }
+  if (!raw) return { ok: false, error: 'action 不能为空', allowed: allowedActions(ctx) }
   const hit = BY_KEY.get(raw) || BY_KEY.get(raw.toLowerCase())
-  if (hit && hit.id) return { ok: true, action: hit.id, kind: hit.kind }
-  return { ok: false, error: '未知动作：' + raw, allowed: allowedActions() }
+  if (hit && hit.id) {
+    if (hit.kind === 'motion') {
+      const avail = availableMotionIds(ctx)
+      if (avail && !avail.has(String(hit.id).toLowerCase())) {
+        return { ok: false, error: '当前形象不支持模型动作：' + hit.id + '（可用 motion：' + [...avail].join('/') + '；可用参数预设：' + PRESETS.map((p) => p.id).join('/') + '）', allowed: allowedActions(ctx) }
+      }
+    }
+    return { ok: true, action: hit.id, kind: hit.kind }
+  }
+  return { ok: false, error: '未知动作：' + raw, allowed: allowedActions(ctx) }
 }
 
 export function describeActions() {
   const m = MOTIONS.map((x) => x.id + '（' + x.label + '）').join('、')
   const p = PRESETS.map((x) => x.id + '（' + x.label + '）').join('、')
-  return '模型动作：' + m + '；参数动作：' + p
+  return '模型动作：' + m + '；参数动作：' + p + '；情绪：' + describeEmotions()
 }
 
 export function describeOps() {
-  return '可用 op：list（列出动作 / 参数 / motion 组）、action（语义动作）、motion（指定 motion 组与下标）、params（任意参数直写）、look（视线朝向）、reset（清掉覆盖）'
+  return '可用 op：list（列出动作 / 情绪 / 参数 / motion 组 / 表情）、action（语义动作）、motion（指定 motion 组与下标）、params（任意参数直写）、look（视线朝向）、expression（模型表情）、emotion（情绪：同时驱动表情与声音语气）、perform（组合编排多步动作）、reset（清掉覆盖）'
 }
 
 /** 参数表归一：{ 参数名: 数值 }，最多 32 个，名字必须是 Cubism 参数标识。 */
@@ -125,7 +186,9 @@ export function normalizeParams(input) {
   const out = {}
   for (const k of keys) {
     if (!PARAM_NAME_RE.test(k)) return { ok: false, error: '参数名非法：' + k + '（应为 ParamXxx 这类标识）' }
-    const v = Number(input[k])
+    const raw = input[k]
+    if (typeof raw !== 'number' && (typeof raw !== 'string' || raw.trim() === '')) return { ok: false, error: '参数值必须是数字（不接受 null/布尔/对象）：' + k }
+    const v = Number(raw)
     if (!Number.isFinite(v)) return { ok: false, error: '参数值必须是有限数字：' + k }
     if (Math.abs(v) > 1000) return { ok: false, error: '参数值超出 ±1000：' + k }
     out[k] = v
@@ -140,7 +203,7 @@ function clampInt(v, lo, hi, dflt) {
 }
 
 /** 命令归一：接受工具参数或 HTTP body，返回可入队的 item 或 error。 */
-export function normalizeCommand(body) {
+export function normalizeCommand(body, ctx) {
   const b = (body && typeof body === 'object') ? body : {}
   let op = String(b.op || '').trim().toLowerCase()
   if (!op) op = (b.action != null && String(b.action).trim() !== '') ? 'action' : ''
@@ -150,7 +213,7 @@ export function normalizeCommand(body) {
   if (op === 'list') return { ok: false, error: 'list 不是入队命令' }
   if (op === 'reset') return { ok: true, item: { op: 'reset', note } }
   if (op === 'action') {
-    const n = normalizeAction(b.action)
+    const n = normalizeAction(b.action, ctx)
     if (!n.ok) return n
     return { ok: true, item: { op: 'action', action: n.action, kind: n.kind, note } }
   }
@@ -158,8 +221,11 @@ export function normalizeCommand(body) {
     const group = String(b.group == null ? 'idle' : b.group).trim()
     if (!group) return { ok: false, error: 'motion 需要 group（可先 op=list 看组名）' }
     if (!PARAM_NAME_RE.test(group)) return { ok: false, error: 'motion 组名非法：' + group }
+    const avail = availableMotionIds(ctx)
+    if (avail && !avail.has(group.toLowerCase())) return { ok: false, error: '当前形象没有 motion 组：' + group + '（可用：' + ([...avail].join('/') || '无') + '）' }
     const index = clampInt(b.index, 0, 999, 0)
     const priority = normalizePriority(b.priority)
+    if (priority === 0) return { ok: false, error: 'motion priority 不能为 0（0=NONE 不会播放）；请用 1..3' }
     return { ok: true, item: { op: 'motion', group, index, priority, note } }
   }
   if (op === 'params') {
@@ -170,6 +236,40 @@ export function normalizeCommand(body) {
     const easing = String(b.easing || 'easeOut').trim()
     if (EASINGS.indexOf(easing) < 0) return { ok: false, error: '未知 easing：' + easing + '（' + EASINGS.join('/') + '）' }
     return { ok: true, item: { op: 'params', params: p.params, durationMs, easing, hold, note } }
+  }
+  if (op === 'expression') {
+    const name = String(b.name == null ? (b.expression == null ? '' : b.expression) : b.name).trim()
+    if (!name) return { ok: false, error: 'expression 需要 name（可先 op=list 看模型表达式列表）' }
+    if (!/^[A-Za-z0-9_\-]{1,48}$/.test(name)) return { ok: false, error: 'expression 名称非法：' + name }
+    const exAvail = availableExpressionNames(ctx)
+    if (exAvail && !exAvail.has(name.toLowerCase())) return { ok: false, error: '当前形象没有表情：' + name + '（可用：' + ([...exAvail].join('/') || '无') + '）' }
+    return { ok: true, item: { op: 'expression', name, note } }
+  }
+  if (op === 'emotion') {
+    const raw = b.emotion != null ? b.emotion : b.action
+    const e = resolveEmotion(raw)
+    if (!e) return { ok: false, error: '未知情绪：' + String(raw == null ? '' : raw) + '。可用：' + describeEmotions() }
+    const iv = Number(b.intensity)
+    const intensity = Number.isFinite(iv) ? Math.max(0, Math.min(1, iv)) : 0.6
+    return { ok: true, item: { op: 'emotion', emotion: e.id, label: e.label, preset: e.preset, expression: e.expression || null, intensity, note } }
+  }
+  if (op === 'perform') {
+    const rawSteps = Array.isArray(b.steps) ? b.steps : []
+    if (!rawSteps.length) return { ok: false, error: 'perform 需要 steps 数组（1..8 步）' }
+    if (rawSteps.length > 8) return { ok: false, error: 'perform 最多 8 步' }
+    const steps = []
+    let elapsed = 0
+    for (const raw of rawSteps) {
+      if (!raw || typeof raw !== 'object') return { ok: false, error: 'perform 的每一步必须是对象' }
+      const subOp = String(raw.op || '').trim().toLowerCase()
+      if (subOp === 'list' || subOp === 'perform') return { ok: false, error: 'perform 不能嵌套 list/perform' }
+      const n = normalizeCommand(Object.assign({}, raw, { note: undefined }), ctx)
+      if (!n.ok) return { ok: false, error: 'perform 第 ' + (steps.length + 1) + ' 步无效：' + n.error }
+      const delay = clampInt(raw.delayMs, 0, 5000, 0)
+      elapsed += delay
+      steps.push(Object.assign({}, n.item, { delayMs: elapsed }))
+    }
+    return { ok: true, item: { op: 'perform', steps, note } }
   }
   // look
   const follow = b.follow === true
@@ -183,16 +283,24 @@ export function normalizeCommand(body) {
 
 /** 从 model3.json 提取 motion 组与每组条数（op=list 用；读不到就返回空数组，不编造）。 */
 export function modelMetaFromModel3(json) {
-  const out = { groups: [], params: [] }
+  const out = { groups: [], params: [], expressions: [] }
   try {
     const m = (json && json.FileReferences && json.FileReferences.Motions) || {}
     for (const k of Object.keys(m)) {
       const arr = Array.isArray(m[k]) ? m[k] : []
       out.groups.push({ group: k, count: arr.length })
     }
+    const ex = (json && json.FileReferences && json.FileReferences.Expressions) || []
+    if (Array.isArray(ex)) {
+      for (const e of ex) {
+        if (e && typeof e.Name === 'string' && e.Name) out.expressions.push({ name: e.Name, file: String(e.File || '') })
+      }
+    }
   } catch { /* ignore */ }
   return out
 }
+
+export { EMOTIONS }
 
 /** 有界命令队列：seq 单调递增；默认保留 120s / 100 条，避免旧命令在形象重新加载后被补播。 */
 export function createActionQueue(opts = {}) {

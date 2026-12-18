@@ -25,6 +25,7 @@ STEPS = (
     ("self_emotion.py", []),
     ("scar_upgrade.py", []),
     ("she_state.py", []),                    # 已不存在
+    ("social_daily.py", []),                 # 真实记忆/对话 → 社交提案（仅提案）
     ("check_snapshot_coverage.py", []),
 )
 

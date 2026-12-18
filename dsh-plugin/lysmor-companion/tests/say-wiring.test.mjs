@@ -734,7 +734,7 @@ test('M-3 X9 路由：turn/end(completed) 后 idle 的「停」零 cancel（none
 
 // ── 3. 客户端静态断言 ───────────────────────────────────────────────────────
 
-test('客户端：deliverText 先 POST /voice/say（成功 markMsg ack）、失败回退 stepDelivery 不丢话；barge commit 带 cancel:false', () => {
+test('客户端：deliverText 只走 /voice/say（成功 markMsg ack）、失败只提示不回退 composer；barge commit 带 cancel:false', () => {
   const src = fs.readFileSync(srcClient, 'utf8')
   assert.ok(src.includes("say: '/__lysmor-companion/voice/say'"), 'API 表必须有 say 路由')
   const i0 = src.indexOf('function deliverText(text) {')
@@ -742,19 +742,20 @@ test('客户端：deliverText 先 POST /voice/say（成功 markMsg ack）、失�
   assert.ok(i0 >= 0 && i1 > i0, '必须找到 deliverText 区段')
   const deliver = src.slice(i0, i1)
   assert.ok(deliver.includes('/voice/say'), 'deliverText 必须先走 /voice/say')
-  assert.ok(deliver.includes('stepDelivery'), '失败必须回退现有 stepDelivery 输入框路径')
+  assert.equal(deliver.includes('stepDelivery'), false, '按会话语音发消息的 stepDelivery 回退必须清除')
+  assert.equal(deliver.includes('inputActions'), false, '不得触碰当前会话输入框')
   assert.ok(deliver.includes('d.ack'), '成功应使用回执 ack 更新提示')
-  assert.ok(!deliver.includes('setDraft'), '成功路径不得写草稿')
+  assert.ok(!deliver.includes('setDraft'), '任何路径都不得写当前会话草稿')
   // barge commit：切片 startVad..endCall；非注释代码行里不得出现无 cancel:false 的 reportInterrupt(sid, ms)
   const v0 = src.indexOf('function startVad(callKind) {')
   const v1 = src.indexOf('function endCall() {', v0)
   const vad = src.slice(v0, v1)
-  assert.ok(vad.includes('reportInterrupt(sid, ms, { cancel: false })'), 'barge commit 必须带 cancel:false 调 reportInterrupt')
+  assert.ok(vad.includes('reportInterrupt(sid, ms, { cancel: true })'), '全局通话 barge commit 必须带 cancel:true 真正取消服务端 turn')
   const codeCalls = vad.split('\n').map((l) => l.trim()).filter((l) => /^reportInterrupt\(sid, ms\)/.test(l))
-  assert.deepEqual(codeCalls, [], 'code 中不得残留无 cancel:false 的 reportInterrupt(sid, ms) 调用')
-  // reportInterrupt 实现必须把 cancel:false 放进请求体
+  assert.deepEqual(codeCalls, [], 'code 中不得残留无 cancel 参数的 reportInterrupt(sid, ms) 调用')
+  // reportInterrupt 实现必须把 cancel:true 放进请求体（真实取消服务端 turn）
   const rf0 = src.indexOf('function reportInterrupt(sid, ms, opts) {')
   const rf1 = src.indexOf('// 打断：播放中用户点击或按键', rf0)
   const rf = src.slice(rf0, rf1)
-  assert.ok(rf.includes('opts.cancel === false') && rf.includes('body.cancel = false'), 'reportInterrupt 必须透传 cancel:false')
+  assert.ok(rf.includes('opts.cancel === true') && rf.includes('body.cancel = true'), 'reportInterrupt 必须透传 cancel:true')
 })

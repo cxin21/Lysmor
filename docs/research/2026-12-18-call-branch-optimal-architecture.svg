@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1090" viewBox="0 0 1600 1090" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#4b5a52"/></marker><marker id="arB" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#3b5b8c"/></marker><marker id="arO" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#a56a1e"/></marker></defs>
+<rect width="1600" height="1090" fill="#f7f5f0"/>
+<text x="48" y="50" font-size="29" font-weight="700" fill="#1f2a24">最优形态（v5）：按截止时间分层的通话控制面</text>
+<text x="48" y="78" font-size="14.5" fill="#5b6b62">不是把分支做得更聪明，而是把“停播 / 对谁说 / 要不要接 / 改不改任务 / 怎么说”拆给不同截止时间；W 仍是唯一执行者与事实源（目标架构，非当前实现）</text>
+<rect x="40" y="102" width="1520" height="234" rx="18" fill="#eaf3ee" stroke="#9fc4b3" stroke-width="1.5"/>
+<text x="62" y="132" font-size="18.5" font-weight="700" fill="#1f2a24">① 感知、反射与记录层（常驻 · 设备侧优先 · 并联运行）</text>
+<text x="62" y="153" font-size="13" fill="#5b6b62">证据带时间戳与置信度；声纹只是说话人/回声线索，永远不是“要不要回应”的开关</text>
+<rect x="64" y="168" width="332" height="146" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="80" y="197" font-size="16.5" font-weight="700" fill="#1f2a24">采集与感知</text>
+<text x="80" y="221" font-size="12.8" fill="#33423a">AEC/NS → VAD → 流式 ASR</text>
+<text x="80" y="241.2" font-size="12.8" fill="#33423a">partial 草稿与 final 同时产出</text>
+<text x="80" y="261.4" font-size="12.8" fill="#33423a">声纹/声学：只作说话人/回声线索</text>
+<text x="80" y="281.59999999999997" font-size="12.8" fill="#33423a">证据带时间戳与置信度，供上层融合</text>
+<text x="80" y="301.79999999999995" font-size="12.8" fill="#33423a">模式/日历/会议身份进入上下文</text>
+<rect x="412" y="168" width="342" height="146" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="428" y="197" font-size="16.5" font-weight="700" fill="#1f2a24">D0 本地抢话反射</text>
+<rect x="672.2" y="179" width="69.80000000000001" height="21" rx="10.5" fill="#a33a2a" opacity="0.92"/><text x="707.1" y="193.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">≤200 ms</text>
+<text x="428" y="221" font-size="12.8" fill="#33423a">非回声人声 → 立即 duck / 停播</text>
+<text x="428" y="241.2" font-size="12.8" fill="#33423a">记录已播位置，清空未播 TTS 队列</text>
+<text x="428" y="261.4" font-size="12.8" fill="#33423a">不等 ASR final，也不等判听结果</text>
+<text x="428" y="281.59999999999997" font-size="12.8" fill="#33423a">假打断/backchannel → 从原位置恢复</text>
+<text x="428" y="301.79999999999995" font-size="12.8" fill="#33423a">只把实际播出的文本写入历史</text>
+<rect x="770" y="168" width="372" height="146" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="786" y="197" font-size="16.5" font-weight="700" fill="#1f2a24">D1 记录旁路（需同意）</text>
+<text x="786" y="221" font-size="12.8" fill="#33423a">全量转写/音频引用 → 追加日志</text>
+<text x="786" y="241.2" font-size="12.8" fill="#33423a">不经过回应闸，不依赖 Listener 判定</text>
+<text x="786" y="261.4" font-size="12.8" fill="#33423a">异步：纠错 → 分人 → 笔记/会末摘要</text>
+<text x="786" y="281.59999999999997" font-size="12.8" fill="#33423a">说话人优先用平台身份/多路音频</text>
+<text x="786" y="301.79999999999995" font-size="12.8" fill="#33423a">声纹仅参考；隐私与保留策略显式</text>
+<rect x="1158" y="168" width="378" height="146" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="1174" y="197" font-size="16.5" font-weight="700" fill="#1f2a24">场景与多模态证据</text>
+<text x="1174" y="221" font-size="12.8" fill="#33423a">摄像头可用：本地低帧率注视/头部/口型</text>
+<text x="1174" y="241.2" font-size="12.8" fill="#33423a">会议平台身份、日历、多路音频优先</text>
+<text x="1174" y="261.4" font-size="12.8" fill="#33423a">模式：陪伴 / 工作任务 / 会议</text>
+<text x="1174" y="281.59999999999997" font-size="12.8" fill="#33423a">隐私开关；无摄像头/无权限自动降级</text>
+<text x="1174" y="301.79999999999995" font-size="12.8" fill="#33423a">不把视觉或声纹单独当结论</text>
+<rect x="40" y="348" width="1520" height="262" rx="18" fill="#eef2f8" stroke="#a8bdd8" stroke-width="1.5"/>
+<text x="62" y="378" font-size="18.5" font-weight="700" fill="#1f2a24">② 热控制层：有界状态 + 规则 → 小模型 → LLM 兜底 + 可撤销的投机</text>
+<text x="62" y="399" font-size="13" fill="#5b6b62">不做每句话的 W 全量 fork；常驻的是“小控制器 + 显式状态”，不是一个越滚越大的聊天记录</text>
+<rect x="64" y="412" width="300" height="120" rx="14" fill="#ffffff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="80" y="441" font-size="16.5" font-weight="700" fill="#1f2a24">规则快路径</text>
+<rect x="289.6" y="423" width="62.400000000000006" height="21" rx="10.5" fill="#2f6b57" opacity="0.92"/><text x="320.8" y="437.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">&lt;50 ms</text>
+<text x="80" y="465" font-size="12.6" fill="#33423a">唤醒词 / 称呼 / 名字 + 直接提问</text>
+<text x="80" y="484.5" font-size="12.6" fill="#33423a">按住说话、按钮、明确续问</text>
+<text x="80" y="504" font-size="12.6" fill="#33423a">停止词；“开会别接话”等偏好</text>
+<text x="80" y="523.5" font-size="12.6" fill="#33423a">命中 → respond 或 stop；否则下沉</text>
+<rect x="400" y="412" width="416" height="120" rx="14" fill="#ffffff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="416" y="441" font-size="16.5" font-weight="700" fill="#1f2a24">级联判听（小模型为主）</text>
+<text x="416" y="462" font-size="12.6" fill="#33423a">输入：partial 转写 + 模式 + 最近 2–4 轮</text>
+<text x="416" y="480.2" font-size="12.6" fill="#33423a">     + 视觉/声学证据 + W 任务摘要/版本</text>
+<text x="416" y="498.4" font-size="12.6" fill="#33423a">输出：{respond, backchannel, listen, clarify, defer}</text>
+<text x="416" y="516.6" font-size="12.6" fill="#33423a">     + 置信度；灰区交 LLM；不确定就弃权</text>
+<rect x="852" y="412" width="664" height="120" rx="14" fill="#ffffff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="868" y="441" font-size="16.5" font-weight="700" fill="#1f2a24">投机预生成：提前做、但先不提交</text>
+<text x="868" y="465" font-size="12.7" fill="#33423a">证据过 eager 阈值：先起草回复前缀/预合成 ack 音频；保持静默，不进历史、不发声</text>
+<text x="868" y="486" font-size="12.7" fill="#33423a">final / commit 才提交；TurnResumed、转写变化或超时 → 丢弃草稿（Deepgram Flux / Pipecat Eager）</text>
+<text x="868" y="507" font-size="12.7" fill="#33423a">省的是“等待”，不拿“过早接话 / 错应答”去换；投机请求带同一证据版本，避免重复动作</text>
+<line x1="364" y1="472" x2="398" y2="472" stroke="#3b5b8c" stroke-width="2.2" marker-end="url(#arB)"/>
+<line x1="816" y1="472" x2="850" y2="472" stroke="#3b5b8c" stroke-width="2.2" marker-end="url(#arB)"/>
+<rect x="64" y="544" width="1452" height="46" rx="11" fill="#dde7f3" stroke="#a8bdd8" stroke-width="1.2"/>
+<text x="82" y="573" font-size="13.4" fill="#1f2a24"><tspan font-weight="700">三模式阈值（非对称代价）：</tspan>陪伴 = 默认回应，可选 S2S 社交前台　｜　工作任务 = 先 ack 再执行　｜　会议 = 默认静默，点名/直接问才答（记录始终旁路）</text>
+<rect x="40" y="628" width="1520" height="356" rx="18" fill="#f6efe3" stroke="#d3bd97" stroke-width="1.5"/>
+<text x="62" y="658" font-size="18.5" font-weight="700" fill="#1f2a24">③ 任务与语音：W 仍是唯一执行者；语音是 W 的一等输出通道，不是完成后的第二次改写</text>
+<text x="62" y="679" font-size="13" fill="#5b6b62">命令带版本与幂等，由 W 确认；语音事件随任务进度发出，只有实际播出的内容进入对话历史</text>
+<rect x="64" y="694" width="330" height="264" rx="14" fill="#ffffff" stroke="#a56a1e" stroke-width="2"/>
+<text x="80" y="723" font-size="16.5" font-weight="700" fill="#1f2a24">任务命令总线（唯一入口到 W）</text>
+<text x="80" y="748" font-size="12.6" fill="#33423a">steer：改约束/补充要求，下一安全点生效</text>
+<text x="80" y="769.5" font-size="12.6" fill="#33423a">queue：当前完成后再做</text>
+<text x="80" y="791" font-size="12.6" fill="#33423a">amend：改参数（周五→周三），旧结果作废</text>
+<text x="80" y="812.5" font-size="12.6" fill="#33423a">cancel：真取消；W 确认后才播报</text>
+<text x="80" y="834" font-size="12.6" fill="#33423a">query：只读状态；不打断 W</text>
+<text x="80" y="855.5" font-size="12.6" fill="#33423a">每条带 command_id / base_version</text>
+<text x="80" y="877" font-size="12.6" fill="#33423a">幂等 + 显式 accepted/rejected ack</text>
+<text x="80" y="898.5" font-size="12.6" fill="#33423a">“停止朗读”永远不改任务</text>
+<rect x="422" y="694" width="380" height="264" rx="14" fill="#ffffff" stroke="#a56a1e" stroke-width="2"/>
+<text x="438" y="723" font-size="16.5" font-weight="700" fill="#1f2a24">W（DSH 主会话，单一写者）</text>
+<text x="438" y="748" font-size="12.6" fill="#33423a">持久状态、工具调用、长任务执行</text>
+<text x="438" y="769.5" font-size="12.6" fill="#33423a">唯一事实源；任务带版本号</text>
+<text x="438" y="791" font-size="12.6" fill="#33423a">旧版本结果与迟到结果丢弃</text>
+<text x="438" y="812.5" font-size="12.6" fill="#33423a">不因每句通话 fork；需要隔离时</text>
+<text x="438" y="834" font-size="12.6" fill="#33423a">只读查询 fork（不写回、不抢锁）</text>
+<text x="438" y="855.5" font-size="12.6" fill="#33423a">把事实、状态、已验证结果写进语音事件</text>
+<text x="438" y="877" font-size="12.6" fill="#33423a">权限/确认/业务记录仍由应用与 W 负责</text>
+<rect x="830" y="694" width="360" height="264" rx="14" fill="#ffffff" stroke="#a56a1e" stroke-width="2"/>
+<text x="846" y="723" font-size="16.5" font-weight="700" fill="#1f2a24">语音事件流（随 W 进度发出）</text>
+<text x="846" y="748" font-size="12.6" fill="#33423a">ack：已接受/马上看（模板或缓存短句）</text>
+<text x="846" y="769.5" font-size="12.6" fill="#33423a">progress：仅已验证里程碑；限速、可 silent</text>
+<text x="846" y="791" font-size="12.6" fill="#33423a">final：canonical + speakable</text>
+<text x="846" y="812.5" font-size="12.6" fill="#33423a">       默认 ≤ 2–3 句、先给结果</text>
+<text x="846" y="834" font-size="12.6" fill="#33423a">blocked/error：短说明 + 下一步</text>
+<text x="846" y="855.5" font-size="12.6" fill="#33423a">每条带 task_id / version / 优先级</text>
+<text x="846" y="877" font-size="12.6" fill="#33423a">W 不调用 TTS，不照读全文/代码/URL</text>
+<rect x="1218" y="694" width="318" height="264" rx="14" fill="#ffffff" stroke="#a56a1e" stroke-width="2"/>
+<text x="1234" y="723" font-size="16.5" font-weight="700" fill="#1f2a24">语音呈现与播放</text>
+<rect x="1491.2" y="705" width="32.8" height="21" rx="10.5" fill="#3b5b8c" opacity="0.92"/><text x="1507.6" y="719.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">流式</text>
+<text x="1234" y="748" font-size="12.6" fill="#33423a">有 speakable → 直接流式 TTS</text>
+<text x="1234" y="769.5" font-size="12.6" fill="#33423a">缺/过长 → 微型渲染器兜底</text>
+<text x="1234" y="791" font-size="12.6" fill="#33423a">先 ack（预合成缓存），再进度/终稿</text>
+<text x="1234" y="812.5" font-size="12.6" fill="#33423a">长任务：定时短句安抚，或静默</text>
+<text x="1234" y="834" font-size="12.6" fill="#33423a">结果先行、不念列表；问 ≤1 个问题</text>
+<text x="1234" y="855.5" font-size="12.6" fill="#33423a">只把实际播出的写回通话历史</text>
+<line x1="394" y1="848" x2="420" y2="848" stroke="#a56a1e" stroke-width="2.2" marker-end="url(#arO)"/>
+<line x1="802" y1="848" x2="828" y2="848" stroke="#a56a1e" stroke-width="2.2" marker-end="url(#arO)"/>
+<line x1="1190" y1="848" x2="1216" y2="848" stroke="#a56a1e" stroke-width="2.2" marker-end="url(#arO)"/>
+<rect x="64" y="1000" width="1452" height="48" rx="11" fill="#ffffff" stroke="#d3bd97" stroke-width="1.2"/>
+<text x="82" y="1029" font-size="12.7" fill="#33423a"><tspan font-weight="700">可选：</tspan>陪伴/闲聊的社交全双工 S2S 前台（仅陪伴模式；任务/动作仍归 W 与应用）。　<tspan font-weight="700">目标 SLO（待实测）：</tspan>停播 p95 ≤200ms；点名/指令→ack 首音 p50 ≤1.0s；灰区回应 p50 ≤1.5s；W 终稿→可听 p50 ≤1.0s。</text>
+<text x="48" y="1074" font-size="11.5" fill="#5b6b62">依据：Full-Duplex-Bench v1.5（2026）、Pipecat Eager/WaitReassurance、Deepgram Flux Eager EOT、GPT-Live delegation、火山引擎 Seeduplex 混合编排、Temporal Signals/Updates 等；详见 2026-12-18-call-branch-deep-dive.md</text>
+</svg>

@@ -394,8 +394,13 @@ export async function classifyUtterance(input) {
     const verdict = rules({ text, digest: p.digest, workPhase: p.workPhase, toolRunning: p.toolRunning, latencyMs })
     if (verdict && typeof verdict === 'object' && typeof verdict.route === 'string') return verdict
     if (p.modelEnabled !== false && p.classifier && typeof p.classifier.classify === 'function') {
-      const result = await p.classifier.classify({ text, digest: p.digest, workPhase: p.workPhase, toolRunning: p.toolRunning })
-      if (result && typeof result === 'object' && ROUTES.indexOf(result.route) >= 0 && (result.source === 'model' || result.source === 'default')) return result
+      const result = await p.classifier.classify({ text, digest: p.digest, workPhase: p.workPhase, toolRunning: p.toolRunning, session: p.session, utteranceId: p.utteranceId, acoustic: p.acoustic })
+      // 通话分支控制面是受信任的扩展分类器：显式标记 extendedRoutes 时允许 stop/backchannel 与 rule 快路径，
+      // 保留 noCancel 等语义字段；普通模型分类器仍严格限定 ROUTES（stop/backchannel 由规则层专属）。
+      const extended = !!(result && result.extendedRoutes === true)
+      const allowedRoutes = extended ? ['work', 'talk', 'note', 'newtask', 'stop', 'backchannel'] : ROUTES
+      const allowedSource = result && (result.source === 'model' || result.source === 'default' || (extended && result.source === 'rule'))
+      if (result && typeof result === 'object' && allowedRoutes.indexOf(result.route) >= 0 && allowedSource) return result
     }
     return fallbackVerdict(latencyMs)
   } catch {

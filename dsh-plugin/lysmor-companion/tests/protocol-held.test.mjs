@@ -673,7 +673,7 @@ test('真 apply：伪造 protocolVersion=999 → 对话/工具仍可用、writeb
     assert.equal(seam.protoState.reason, 'version')
     assert.equal(seam.protoState.remote.protocolVersion, 999)
     // 对话/工具面仍可用：工具数保持 16，outbox 路由可读协议快照
-    assert.equal(h.rec.tools.length, 16)
+  assert.equal(h.rec.tools.length, 26)
     const rOutbox = await h.call('/__lysmor-companion/outbox')
     assert.equal(rOutbox.status, 200)
     assert.equal(rOutbox.json.protocol.compatible, false)

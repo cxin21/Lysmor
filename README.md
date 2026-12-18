@@ -130,6 +130,7 @@ python code\app\obs_overlay.py --port 9455
 | 文档 | 内容 |
 |---|---|
 | [配置清单](docs/setup-checklist.md) | 从下载到跑起来的完整步骤 |
+| [新机部署说明](docs/deploy-new-machine.md) | 新机依赖、DSH 插件安装、MiMo 音色设置、Live2D 临时形象下载地址与许可 |
 | [模型需求清单](docs/model-requirements.md) | 本地模型、软件环境与可选工具 |
 | [登入清单](docs/login-checklist.md) | 需要准备的账号与密钥 |
 | [架构总览](docs/architecture.md) | 模块关系与数据流 |

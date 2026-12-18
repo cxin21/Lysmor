@@ -1,6 +1,7 @@
 /** P1/P2 客户端契约的源码级回归（不启动浏览器）：
  *  - 按句播放：watcher 走 SPEECH.enqueue（追加、不打断上一句），不再用 speak() 逐句 stop；队列游标用 seq + init=1。
- *  - 免提 VAD、三态、提交重试、弹窗免提入口：关键代码存在且语义点齐全。
+ *  - 免提 VAD、三态、弹窗语音/视频入口：关键代码存在且语义点齐全；
+ *  - 按会话“用语音给当前会话发消息”的旧 composer 草稿/提交链路已移除。
  * 这是「接线存在性」检查，不是行为验证——真正的麦克风/回声/打断时序需要真浏览器，见设计文档 §6。 */
 import test from 'node:test'
 import assert from 'node:assert'
@@ -33,7 +34,7 @@ test('P1：播放器有 enqueue（追加不打断）与代际号；watcher 用 e
 })
 
 test('P2：免提 VAD 参数与打断接线', () => {
-  assert.ok(src.includes('var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 1800'), '通话门限与默认 1.8s 静音断句必须写死在可审计的位置')
+  assert.ok(src.includes('var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 800'), '通话门限与默认 800ms 静音断句必须写死在可审计的位置')
   assert.ok(src.includes('asrCfg.silenceMs'), 'startVad 必须读取 /voice/status 下发的静音等待配置')
   assert.ok(src.includes('asrCfg.maxSegmentMs'), 'startVad 必须读取 /voice/status 下发的单段上限配置')
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
@@ -41,19 +42,20 @@ test('P2：免提 VAD 参数与打断接线', () => {
   assert.ok(vad.includes('v.barge.frame('), '打断必须走 L1 状态机（duck→suspend→commit/resume）')
   assert.ok(vad.includes('SPEECH.duck()'), '首个有声帧必须 duck（冻结播放位置、不清队列）')
   assert.ok(vad.includes("ev.type === 'commit'") && vad.includes('SPEECH.stop()'), '2s 后仍有人说才提交打断：停播并清队列')
-  assert.ok(vad.includes('reportInterrupt(sid, ms)'), '真打断必须上报 played_ms')
+  assert.ok(vad.includes('reportInterrupt(sid, ms, { cancel: true })'), '真打断必须上报 played_ms 并取消服务端当前 turn（真实打断）')
   assert.ok(vad.includes('VAD.silenceMs'), '静音断句用统一常量')
   assert.ok(vad.includes('VAD.maxSegmentMs'), '单段必须封顶，不能一直录')
   assert.ok(src.includes('function stopVad()'), '必须有统一的停止/清理入口（卸载、切模式都走它）')
 })
 
-test('P2：提交重试不丢话、不覆盖用户草稿', () => {
-  const delivery = slice('function stepDelivery() {', 'function deliverText(text) {')
-  assert.ok(delivery.includes("phase !== 'plain'"), '输入框忙（sending/claimed/adjudicating）时必须等，不得硬提交')
-  assert.ok(delivery.includes("d.state = 'submitted'"), '提交后要进入确认态，确认草稿被清空才算完成')
-  assert.ok(delivery.includes('d.tries > 6'), '重试必须有上限，失败如实告知')
-  assert.ok(delivery.includes("if (draft !== '') { pendingRef.current = ''"), '草稿里有用户自己打的字时不得覆盖')
-  assert.ok(src.includes('useInput'), '必须用宿主暴露的 useInput 读 phase/draft，不靠猜')
+test('按会话语音发消息入口已移除：不得残留 composer 草稿/提交与重试链路', () => {
+  for (const legacy of ['function stepDelivery()', 'function stopDelivery()', 'pendingRef', 'deliveryTimer', 'deliverRef', 'useInput', 'inputActions', 'HER_CTL.stopVoice']) {
+    assert.equal(src.includes(legacy), false, '按会话语音发消息旧链路必须清除：' + legacy)
+  }
+  const deliver = slice('function deliverText(text) {', '// ---- 录音：一段音频')
+  assert.equal(deliver.includes('stepDelivery'), false, '失败不得回退到当前会话输入框提交')
+  assert.equal(deliver.includes('setDraft'), false, '不得写当前会话草稿')
+  assert.ok(deliver.includes('failDelivery'), '失败走显式提示并恢复聆听')
 })
 
 test('通话：三态与弹窗通话入口', () => {
@@ -65,64 +67,100 @@ test('通话：三态与弹窗通话入口', () => {
   assert.ok(src.includes('var toast = msgOfTalk'), '免提时也要能看到识别文本/错误 toast')
 })
 
-test('互斥：语音 / 视频同一时刻只允许一个会话运行；打断走队列 cut', () => {
-  assert.ok(src.includes("voiceMode: '/__lysmor-companion/voice/session-mode'"), '必须有会话模式接口（宿主据此门禁朗读）')
-  assert.ok(src.includes('function herVoiceMode(mode)'), '必须有唯一的会话模式切换入口')
-  const openCall = slice('function openCall() {', 'var subParts = []')
-  assert.ok(openCall.includes("if (HER_CTL.call) HER_CTL.call('video')"), '视频入口必须走统一通话状态机')
-  const call = slice('function startCall(kind) {', 'HER_CTL.call = startCall')
-  assert.ok(call.includes("var k = kind === 'video' ? 'video' : 'voice'"), '通话类型只有 voice / video')
+test('全局通话：/call/* 控制面、不依赖会话租约；打断走队列 cut', () => {
+  assert.ok(src.includes("callStart: '/__lysmor-companion/call/start'"))
+  assert.ok(src.includes("callHeartbeat: '/__lysmor-companion/call/heartbeat'"))
+  assert.ok(src.includes("callEnd: '/__lysmor-companion/call/end'"))
+  assert.ok(src.includes("callState: '/__lysmor-companion/call/state'"))
+  const call = slice('function startCall(kind) {', 'function ensureMonitor() {')
+  assert.ok(call.includes('postJson(API.callStart, startBody, 15000)') || call.includes('postJson(API.callStart, { mode: k, callId: st.callId, callToken: st.callToken }, 15000)'), '通话启动走全局 /call/start 并带超时/持有者凭据')
+  assert.ok(call.includes('startHeartbeat()'), '通话中按心跳续期')
+  assert.ok(call.includes('startVad(k)'), '服务端返回控制会话后才起麦克风')
+  assert.ok(call.includes("if (st.local && herCallIs(k)) { endCall(); return }"), '本地通话中再点同类型才挂断')
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
-  assert.ok(vad.includes('herVoiceMode(ck)'), '通话必须按类型切宿主模式（voice / video）')
-  assert.ok(src.includes('try { SPEECH.unlock() } catch (e) {}'), '通话入口必须同步解锁播放 AudioContext')
-  assert.ok(src.includes('var sid = HER_UI.sid || dshCurrentId()'), '朗读观察者必须与通话/绑定共用当前会话 id')
+  assert.ok(vad.includes('currentCallSid()'), '通话只能投给服务端分配的控制会话')
+  assert.equal(vad.includes('herVoiceMode('), false, '起麦不再依赖旧会话租约门禁')
+  assert.ok(vad.includes('resolveBargeGateStatus(stResp)'))
+  assert.ok(vad.includes('branchBargeMode = false'), '控制会话不走旧 Listener 分支')
+  assert.ok(src.includes('CALL.ensureMonitor()'), '全局通话监控在 applyVoice 常驻启动')
   const watcher = slice('function HerSpeakWatcher() {', 'function applyVoice(ctx) {')
-  assert.ok(watcher.includes('if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }'), '队列 cut 必须立刻停播并清未播')
-  const vcall = slice('function HerVideoCall() {', 'function sidOfNow() {')
-  assert.ok(vcall.includes('getUserMedia({ video: { width: 320, height: 240 }, audio: false })'), '视频通话使用本地摄像头画中画')
+  assert.ok(watcher.includes('var targetSid = (callOn && controlSid) ? controlSid'), '通话中朗读跟控制会话')
+  assert.ok(watcher.includes('if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }'))
+  const vcall = slice('function HerVideoCall() {', 'function HerCallHUD() {')
+  assert.ok(vcall.includes("herCallIs('video') && herCallOn() && HER_UI.call === true"), '视频窗以全局通话为准')
+  assert.ok(vcall.includes('var vc = { width: 320, height: 240 }') && vcall.includes('getUserMedia({ video: vc, audio: false })'), '视频通话使用本地摄像头画中画（支持 deviceId 约束）')
   assert.ok(vcall.includes('streamRef.current = st'), '视频通话必须持有本地摄像头流')
   assert.ok(vcall.includes('st.getTracks().forEach'), '视频窗卸载必须停摄像头')
-  for (const legacy of ['toggleRec', 'VideoPanel', 'CompanionView', '说一句', '按住说话', '停止说话', '停止录音', 'videoAudio', 'wsVideo', 'videoJson', 'videoLook', 'ws/video', 'video/audio', 'video/json', 'video/look']) {
+  for (const legacy of ['toggleRec', 'VideoPanel', 'CompanionView', '说一句', '按住说话', '停止说话', '停止录音', 'videoAudio', 'wsVideo', 'videoJson', 'videoLook', 'ws/video', 'video/audio', 'video/json', 'video/look', '再点一下停止', '点麦克风可打断', "if (n === 'mic')", "if (n === 'wave')", 'speakMessage']) {
     assert.equal(src.includes(legacy), false, '旧说一句/按住说话或 8003 旧视频舞台残留必须清除：' + legacy)
   }
-  assert.equal((src.match(/data-lysmor-call':/g) || []).length, 2, '只保留语音/视频通话两个入口')
-  assert.ok(src.includes('function herSetHandsfreeLocal(v)'), '免提状态函数必须存在（此前只有调用没有定义，免提会 ReferenceError）')
+  assert.equal((src.match(/data-lysmor-call':/g) || []).length, 4, '按会话弹窗与全局通话弹窗各有语音/视频两个入口（共 4 个按钮）')
+  assert.ok(src.includes('function herSetHandsfreeLocal(v)'), '免提状态函数必须存在')
 })
 
-test('会话互斥：别的会话持有时语音/视频按钮禁用，宿主 409 兜底，持有期间续租', () => {
-  // 本地门禁：宿主 gate.canStart=false 时语音 / 视频入口全部禁用，并显示原因。
-  assert.ok(src.includes('function herGateBlocked()'), '必须有统一的会话互斥门禁判断')
-  assert.ok(src.includes('function herGateTitle()'), '必须能说明是哪个会话占用了通话')
+test('全局单例与按会话弹窗：无旧会话互斥门禁，切换会话不断线；HUD 理智只切控制会话', () => {
+  for (const legacy of ['function herGateBlocked()', 'function herGateTitle()', 'function herVoiceMode(', 'HER_CTL.mode', 'HER_CTL.sid', 'HER_WORK.open(sid)']) {
+    assert.equal(src.includes(legacy), false, '旧按会话通话门禁残留：' + legacy)
+  }
   const popup = slice('function HerPopup() {', 'function HerVideoCall() {')
-  assert.ok(popup.includes('disabled: gateBlocked && !herCallOn()'), '通话按钮被别的会话占用时必须 disabled（自己已持有时可挂断）')
-  assert.ok(popup.includes('data-lysmor-gate'), '被占用时弹窗要展示原因（data-lysmor-gate）')
-  assert.ok(popup.includes('postJson(API.voiceMode, { session: sid, mode: m, hb: 1 })'), '持有通话期间必须按 hb 续租')
-  const openCall = slice('function openCall() {', 'var subParts = []')
-  assert.ok(openCall.includes('if (herGateBlocked()'), '开视频前必须查会话互斥门禁')
-  const call = slice('function startCall(kind) {', 'HER_CTL.call = startCall')
-  assert.ok(call.includes('if (herGateBlocked())'), '开始通话前必须查会话互斥门禁')
-  const vad = slice('function startVad(callKind) {', 'function endCall() {')
-  assert.ok(vad.includes('if (herGateBlocked())'), '起麦前必须查会话互斥门禁')
-  // 宿主 409 兜底：被拒时本地退回 off 并提示，不进入通话。
-  const mode = slice('function herVoiceMode(mode) {', 'function herSetHandsfreeLocal(v)')
-  assert.ok(mode.includes('d && d.ok'), '必须检查宿主返回 409/ok=false')
-  assert.ok(mode.includes("HER_CTL.mode = 'off'"), '被拒时必须把本地模式退回 off')
-  // 切会话/卸载：本会话持有的语音通话一并释放，别的会话才能开。
-  assert.ok(src.includes("if ((HER_CTL.mode === 'voice' || HER_CTL.mode === 'video') && HER_CTL.sid === sid)"), '切会话必须释放本会话持有的通话租约')
+  assert.ok(popup.includes('var open = bound && !HER_UI.hidden && HER_UI.open === true'), '按会话弹窗仍只在当前会话绑定+悬停时出现')
+  assert.ok(popup.includes("HER_CTL.call('voice')") && popup.includes("HER_CTL.call('video')"))
+  assert.ok(popup.includes("jsx(RationalIcon, { key: 'rat', sessionId: sidOfNow()"), '弹窗理智仍绑定当前会话')
+  const hud = slice('function HerCallHUD() {', 'function sidOfNow() {')
+  assert.ok(hud.includes('data-lysmor-call-hud'), '全局 HUD 常驻')
+  assert.ok(hud.includes("sessionId: HER_UI.controlSid, scopeLabel: '通话控制会话', surface: 'call'"), 'HUD 理智只绑控制会话')
+  assert.ok(src.includes("scope.slots.register({ name: 'shell.overlay', id: 'lysmor-call-hud', order: 93 }, HerCallHUD)"))
+  const dock = slice('function HerDock(props) {', '// 精简图标')
+  for (const bad of ['stopVad()', 'endCall()', 'herVoiceMode(', 'HER_WORK.open(', 'API.voiceMode']) assert.equal(dock.includes(bad), false, 'HerDock 挂载/卸载不得操作全局通话：' + bad)
 })
 
 test('通话：连续性与相位（听 → 想 → 说 → 再听），不因播放结束掉出通话', () => {
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
-  assert.ok(vad.includes("herSet({ callKind: ck, callPhase: 'listening', callSince: Date.now()"), '起麦即进入通话态（callKind + 相位 + 起始时间）')
+  assert.ok(vad.includes("herSet({ callKind: ck, callPhase: 'listening', callSince: st.startedAt || Date.now()"), '起麦即进入通话态（callKind + 相位 + 起始时间）')
   assert.ok(vad.includes("if (herCallOn()) herSet({ callPhase: 'listening' })"), '检测到用户开口即回到聆听相位')
   assert.ok(src.includes("if (herCallOn()) herSet({ callPhase: 'thinking' })"), 'ASR 提交后进入思考相位')
-  assert.ok(src.includes("if (herCallOn()) { var ph = on ? 'speaking' : 'listening'"), '播放状态驱动 说 / 听 相位，通话中不释放租约')
+  assert.ok(src.includes("if (herCallOn()) { var ph = on ? 'speaking' : (HER_UI.callDegraded ? 'degraded' : 'listening')"), '播放状态驱动 说 / 听 / 降级 相位，通话中不释放租约')
   const end = slice('function endCall() {', 'function startCall(kind) {')
   assert.ok(end.includes('stopVad()'), '挂断必须停麦')
   assert.ok(end.includes('SPEECH.stop()'), '挂断必须停播并清队列')
-  assert.ok(end.includes("herSet({ call: false, callSid: null, callKind: '', callPhase: 'idle', callSince: 0 })"), '挂断必须清通话态')
+  assert.ok(end.includes('resetUiCall()'), '挂断必须清通话态')
+  assert.ok(src.includes("herSet({ call: false, callKind: '', callPhase: 'idle', callSince: 0, callSid: null, callId: '', controlSid: '', callWorkspace: null, handsfree: false })"), '全局通话态复位字段齐全')
   assert.ok(src.includes('function herCallLabel()'), '通话条必须有相位文案')
   assert.ok(src.includes('function herCallClock(since)'), '通话条必须有时长')
-  assert.ok(src.includes('function herLocked() { return herCallHere() || herCallOn()'), '通话中弹窗锁住不自动关闭')
+  assert.ok(src.includes('function herLocked() { return herCallOn() || HER_CTL.rec === true }'), '通话/录音中弹窗锁住不自动关闭')
   assert.ok(src.includes('data-lysmor-her-call'), '视频通话窗必须存在')
+})
+
+test('全局通话弹窗：任意会话常驻、绑定 Lysmor-Sessions 控制会话、高级流光边框与从会话弹窗升级的 FLIP 动效', () => {
+  const hud = slice('function HerCallHUD() {', 'function sidOfNow() {')
+  assert.ok(hud.includes("className: 'lh-global-pop'"), '全局通话弹窗使用独立全局样式')
+  assert.ok(hud.includes("'data-lysmor-global-popup': 'open'"), '全局弹窗可定位')
+  assert.ok(hud.includes("'data-lysmor-control-sid': HER_UI.controlSid || ''"), '全局弹窗绑定控制会话')
+  assert.ok(hud.includes("HER_UI.callWorkspace && HER_UI.callWorkspace.title") && hud.includes('Lysmor-Sessions'), '全局弹窗展示绑定工作区')
+  assert.ok(hud.includes('useFetch(API.studio'), '全局弹窗复用她的状态数据')
+  assert.ok(hud.includes('el.animate(') && hud.includes('HER_UI.callOrigin'), '从会话弹窗升级时按旧矩形做 FLIP 展开动效')
+  assert.ok(hud.includes("scopeLabel: '通话控制会话'") && hud.includes("surface: 'call'"), '全局弹窗理智开关只作用控制会话')
+  assert.ok(hud.includes("herCallIs('voice')") && hud.includes("herCallIs('video')") && hud.includes('HER_CTL.hangup'), '全局弹窗内可切换通话模式/挂断')
+  const cssStart = src.indexOf("'.lh-global-pop{")
+  const cssEnd = src.indexOf("'.lh-call-stage{", cssStart)
+  assert.ok(cssStart >= 0 && cssEnd > cssStart)
+  const css = src.slice(cssStart, cssEnd)
+  assert.ok(css.includes('.lh-global-pop::before') && css.includes('lh-rim-spin') && css.includes('conic-gradient'), '全局弹窗边框使用 conic 金属流光 + 内高光高级样式')
+  assert.ok(src.includes('@property --lh-rim-angle') && css.includes('backdrop-filter'), '注册可动画的角度属性并带玻璃内层高光')
+  assert.ok(css.includes('data-lysmor-global-dragging') && css.includes('backdrop-filter'), '拖拽态与玻璃内层高光样式存在')
+  assert.ok(hud.includes('onPointerDown: onDragDown') && hud.includes('onPointerMove: onDragMove') && hud.includes('saveGlobalPopPos'), '全局弹窗支持指针拖拽并持久化位置')
+  assert.ok(src.includes("localStorage.getItem('lysmor-global-pop-pos')"), '全局弹窗位置在切换会话/重挂后可恢复')
+  assert.ok(src.includes('window.PIXI.Application') && src.includes('LIVE2D_STAGE') && src.includes('live2dStagePick') && src.includes('live2dStageRegister'), 'Live2D 舞台为跨会话单例，按 active/priority 选唯一 host，不随会话切换销毁')
+  assert.ok(src.includes("className: 'lh-stage-host'") && src.includes('live2dStageRegister(host, { active: active, priority: priority, tag: tag })'), 'Live2DView 使用 React 托管的稳定 host，避免重渲染误删 canvas')
+  assert.ok(src.includes("active: !herCallIs('video'), priority: 10, tag: 'global', quiet: true"), '全局弹窗舞台优先级 10，视频窗打开时让位')
+  assert.ok(src.includes("priority: 20, tag: 'video'"), '视频窗舞台优先级 20')
+  const popupStage = slice('function HerPopup() {', 'function HerVideoCall() {')
+  assert.ok(popupStage.includes("active: !herCallOn()"), '通话中会话弹窗舞台非 active，挂断/切换时按优先级重新选 owner')
+  assert.ok(css.includes('lh-global-enter'), '全局弹窗有入场动效')
+  assert.ok(css.includes('prefers-reduced-motion'), '尊重减少动效偏好')
+  const popup = slice('function HerPopup() {', 'function HerVideoCall() {')
+  assert.ok(popup.includes('var open = bound && !HER_UI.hidden && HER_UI.open === true && !herCallOn()'), '通话中按会话弹窗让位给全局弹窗')
+  const start = slice('function startCall(kind) {', 'function ensureMonitor() {')
+  assert.ok(start.includes('[data-lysmor-her-popup="open"]') && start.includes('HER_UI.callOrigin = org'), '升级前记录会话弹窗的位置')
+  assert.ok(src.includes('HER_UI.callOrigin = null'), '结束通话时清空升级起点')
 })

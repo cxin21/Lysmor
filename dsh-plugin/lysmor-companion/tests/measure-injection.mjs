@@ -44,7 +44,7 @@ function check(tier, round, field, cond, detail) {
 if (process.argv.includes('--uninit')) {
   const TMP2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-uninit-state-'))
   process.env.LYSMOR_COMPANION_DIR = TMP2
-  for (const k of ['LYSMOR_DATA_ROOT', 'FISH_DATA_ROOT', 'FISH_ROOT', 'LYSMOR_HOME']) delete process.env[k]
+  for (const k of ['LYSMOR_DATA_DIR', 'LYSMOR_DATA_ROOT', 'FISH_DATA_ROOT', 'FISH_ROOT', 'LYSMOR_HOME']) delete process.env[k]
   const persona = await import(pathToFileURL(path.join(PLUGIN, 'src', 'persona.js')).href)
   const sectionMod = await import(pathToFileURL(path.join(PLUGIN, 'src', 'section.js')).href)
   persona.resetPersonaCache()
@@ -54,7 +54,8 @@ if (process.argv.includes('--uninit')) {
   for (let i = 0; i < ROUNDS_A; i++) {
     const sid = 't5-uninit-' + i
     store[sid] = { bound: true, rational: false }
-    const text = sectionMod.buildSectionText(sid, store, {}, ROOTS)
+    // 必须是真实未初始化分支：只传空 opts，不能把真实仓库根带进来。
+    const text = sectionMod.buildSectionText(sid, store, {}, {})
     check(tier, i, 'card.init', card.initialized === false, 'readPersonaCard().initialized=' + card.initialized)
     check(tier, i, 'text.uninit', text.includes('她的身份文件尚未初始化'), '缺未初始化说明')
     check(tier, i, 'text.noFakeName', !/小满|阿澈/.test(text), '未初始化时不得出现真实 onboarding 姓名')
@@ -104,6 +105,11 @@ async function readRealMemHead() {
 const personaMod = await import(pathToFileURL(path.join(PLUGIN, 'src', 'persona.js')).href)
 const realCard = personaMod.readPersonaCard()
 const sectionMod2 = await import(pathToFileURL(path.join(PLUGIN, 'src', 'section.js')).href)
+const socialMod = await import(pathToFileURL(path.join(PLUGIN, 'src', 'social.js')).href)
+const socialRead = socialMod.readSocialSnapshot(ROOTS)
+const expectedPeopleText = socialRead && socialRead.ok
+  ? String((socialMod.renderRelevantPeople(socialRead.snapshot, { text: '' }) || {}).text || '').trim()
+  : ''
 function readStore() {
   try { return JSON.parse(fs.readFileSync(path.join(process.env.LYSMOR_COMPANION_DIR || '', 'session-state.json'), 'utf8')) } catch { return {} }
 }
@@ -122,19 +128,20 @@ for (let i = 0; i < ROUNDS_B; i++) {
   const vol = String(sectionMod2.buildVolatileText(sid, readStore(), {}, ROOTS) || '')
   check(tierB, i, 'text.nonempty', text.length > 400, 'len=' + text.length)
   check(tierB, i, 'volatile.nonempty', vol.length > 300, 'volatile len=' + vol.length)
-  // persona 五身份文件 → 四字段
+  // persona：self-only 人格卡（自我人格） + 动态 people（社交快照按需）
   check(tierB, i, 'persona.head', text.includes('【她是谁 · 只读人格卡（来自鱼脑身份文件）】'), '缺人格卡标题')
   check(tierB, i, 'persona.sheIs', text.includes('## 身份（identity.txt 原文）') && text.includes('小满'), '缺「她是：」或真实姓名')
-  check(tierB, i, 'persona.anchor', text.includes('## 关系锚点（identity_anchor.txt）') && text.includes('阿澈'), '缺「关系锚点：」或真实称呼')
+  check(tierB, i, 'persona.anchorSkipped', !text.includes('## 关系锚点') && !text.includes('关系锚点：'), 'self-only 人格卡不得输出旧关系锚点')
   check(tierB, i, 'persona.traits', text.includes('## 性格参数（traits.json · 已签署）') && text.includes('温柔度：0.78'), '缺「性格要点：」或真实特质值')
   check(tierB, i, 'persona.beliefs', /她相信的事（beliefs\.jsonl · 置信度前 \d+ \/ 共 \d+ 条）/.test(text), '缺「长期信念：N 条」')
-  check(tierB, i, 'persona.noFake', !text.includes('爸爸'), '身份卡不得出现教材式「爸爸」称呼')
+  check(tierB, i, 'persona.noFake', !/爸爸|老爸/.test(text), '稳定前缀不得出现旧默认称呼「爸爸/老爸」')
   // 生命状态：与真实文件逐轮对齐
   const live = readRealLife()
   check(tierB, i, 'life.head', vol.includes('【她此刻的生理状态'), '缺生命段标题')
   if (live && typeof live.o.hunger === 'number') {
-    check(tierB, i, 'life.hunger', new RegExp('饥饿 ' + live.o.hunger + '(；|$)').test(vol), '期望饥饿 ' + live.o.hunger + '，源 ' + live.path)
-    check(tierB, i, 'life.energy', new RegExp('精力 ' + live.o.energy).test(vol), '期望精力 ' + live.o.energy)
+    const fmtNum = (v) => String(Math.round(v * 1000) / 1000)
+    check(tierB, i, 'life.hunger', new RegExp('饥饿 ' + fmtNum(live.o.hunger) + '(?:（|；|$)').test(vol), '期望饥饿 ' + fmtNum(live.o.hunger) + '，源 ' + live.path)
+    check(tierB, i, 'life.energy', new RegExp('精力 ' + fmtNum(live.o.energy) + '(?:；|$)').test(vol), '期望精力 ' + fmtNum(live.o.energy))
   } else {
     check(tierB, i, 'life.hunger', vol.includes('生命状态暂不可读'), '无生命文件时必须如实说明不可读')
   }
@@ -147,20 +154,30 @@ for (let i = 0; i < ROUNDS_B; i++) {
   // 转述契约 + 快照段
   check(tierB, i, 'rules', text.includes('DSH 是这个大脑的唯一思考场所') && text.includes('lysmor_send 是可选辅助通道'), '缺转述契约')
   check(tierB, i, 'snapshot', vol.includes('【她此刻的快照（只读，来自鱼脑桥）】'), '缺桥快照段')
+  // 动态 people：有有效社交快照时按需进入 volatile；缺失时中性/为空，绝不回退旧默认称呼。
+  if (expectedPeopleText) {
+    check(tierB, i, 'people.dynamic', vol.includes('【相关人物') && vol.includes(expectedPeopleText), '缺按需 people 段或与快照解析不一致')
+  } else {
+    check(tierB, i, 'people.neutral', !vol.includes('【相关人物') || !/爸爸|老爸/.test(vol), '无有效快照时 people 应中性/为空')
+  }
+  check(tierB, i, 'people.noOldDefault', !/爸爸|老爸/.test(vol), 'volatile 不得回退旧默认称呼')
 }
 
-// C 档：理智模式
+// C 档：理智模式（叠加契约，保留人格卡；pre-step 只补模式声明与时间锚，不注入状态/召回）
 for (let i = 0; i < ROUNDS_C; i++) {
   const sid = 't5-rat-' + String(i).padStart(3, '0')
-  await postState({ session: sid, bound: true, rational: true })
+  const r = await postState({ session: sid, bound: true, rational: true })
+  if (r.status !== 200) { check(tierC, i, 'state.rational', false, 'POST /rational status=' + r.status); continue }
   const text = String(textFor(sid) || '')
   const vol = String(sectionMod2.buildVolatileText(sid, readStore(), {}, ROOTS) || '')
-  check(tierC, i, 'rational.exact', text === sectionMod2.RATIONAL_PROMPT, '理智模式必须只返回 RATIONAL_PROMPT，len=' + text.length)
-  check(tierC, i, 'rational.noPersona', !text.includes('【她是谁'), '理智模式不得注入人格卡')
+  check(tierC, i, 'rational.contract', text.includes(sectionMod2.RATIONAL_CONTRACT), '理智模式必须追加 RATIONAL_CONTRACT，len=' + text.length)
+  check(tierC, i, 'rational.rules', text.includes(sectionMod2.USAGE_RULES), '理智模式必须保留转述契约')
+  check(tierC, i, 'rational.persona', text.includes('【她是谁 · 只读人格卡'), '理智模式人格卡应保留（叠加而非替换）')
   check(tierC, i, 'rational.noLife', !text.includes('【她此刻的生理状态'), '理智模式不得注入生命状态')
   check(tierC, i, 'rational.noMemory', !text.includes('【她记得的事'), '理智模式不得注入记忆')
-  check(tierC, i, 'rational.head', text.includes('【绝对理智模式 · 本会话已启用】'), '缺理智模式标题')
-  check(tierC, i, 'rational.volatileEmpty', vol === '', '理智模式 volatile 必须为空，len=' + vol.length)
+  check(tierC, i, 'rational.head', text.includes('【绝对理智模式 · 本会话已启用'), '缺理智模式标题')
+  check(tierC, i, 'rational.volatileMode', vol.includes('当前模式】绝对理智') && vol.includes('【时间锚】'), '理智模式 volatile 必须声明当前模式与时间锚，len=' + vol.length)
+  check(tierC, i, 'rational.volatileNoState', !/【她此刻的快照|【她此刻的生理状态|【她记得的事|【相关人物/.test(vol), '理智模式 volatile 不得注入状态/记忆/人物：' + vol.slice(0, 120))
 }
 
 // D 档：未绑定 = 零注入

@@ -170,7 +170,7 @@ test('语音路由与自动朗读：真 apply 后按契约打到 MiMo（stub）�
 
 test('流式朗读路由：POST /voice/stream 走 mimo-v2.5-tts SSE，按块回 pcm 并收尾 done', async (t) => {
   const { loadConfig, saveConfig } = await import(pathToFileURL(cfgEntry).href)
-  const { TTS_MODELS } = await import(pathToFileURL(voiceEntry).href)
+  const { TTS_MODELS, HER_VOICE_PROMPT } = await import(pathToFileURL(voiceEntry).href)
   const before = loadConfig()
   saveConfig({ voice: { enabled: true, apiKey: 'k-stream', autoSpeak: false } })
   const seen = []
@@ -220,7 +220,8 @@ test('流式朗读路由：POST /voice/stream 走 mimo-v2.5-tts SSE，按块回 
   assert.ok(events.some((e) => e.done === true && e.chunks === 2), '收尾要带 done 与分块数')
   const call0 = seen.find((x) => x.body && x.body.stream === true)
   assert.ok(call0, '必须真的向上游发流式请求')
-  assert.equal(call0.body.model, TTS_MODELS.preset, '真流式只能走 mimo-v2.5-tts')
+  assert.equal(call0.body.model, TTS_MODELS.design, '默认按自定义音色 voicedesign 走流式，不再硬编码预置音色')
+  assert.ok(String(call0.body.messages[0].content).includes(HER_VOICE_PROMPT), '流式 user 消息带她的自定义音色描述')
   assert.equal(call0.body.audio.format, 'pcm16')
   assert.equal(call0.headers['api-key'], 'k-stream')
   // 缺文本必须 400，不假装成功

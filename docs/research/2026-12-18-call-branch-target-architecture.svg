@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1020" viewBox="0 0 1480 1020" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#4b5a52"/></marker><marker id="arB" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#3b5b8c"/></marker><marker id="arO" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#a56a1e"/></marker></defs>
+<rect width="1480" height="1020" fill="#f7f5f0"/>
+<text x="48" y="52" font-size="30" font-weight="700" fill="#1f2a24">建议目标架构：通话平面 / 工作平面分离</text>
+<text x="48" y="80" font-size="15" fill="#5b6b62">对照 GPT-Live 的 conversation/backend delegation、Gemini Live 的 proactive audio + 异步调度、LiveKit/Pipecat 的 turn-taking；这是改进方向，不是当前已实现架构</text>
+<rect x="40" y="104" width="1400" height="236" rx="18" fill="#eaf3ee" stroke="#9fc4b3" stroke-width="1.5"/>
+<text x="62" y="134" font-size="19" font-weight="700" fill="#1f2a24">A　通话平面（常驻热会话，掌管“听 / 停 / 说”）</text>
+<text x="62" y="156" font-size="13.5" fill="#5b6b62">一个连续会话保存通话状态；它不随 W 每次更新而重建，不做全量 fork</text>
+<rect x="64" y="170" width="250" height="126" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="80" y="199" font-size="17" font-weight="700" fill="#1f2a24">① 采集与回声门控</text>
+<text x="80" y="222" font-size="13.2" fill="#33423a">AEC → VAD → 流式 ASR 草稿</text>
+<text x="80" y="242.5" font-size="13.2" fill="#33423a">声纹 / 声学：只是证据</text>
+<text x="80" y="263" font-size="13.2" fill="#33423a">视频可用时：视线、口型等视觉证据</text>
+<rect x="348" y="170" width="232" height="126" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="364" y="199" font-size="17" font-weight="700" fill="#1f2a24">② 本地反射</text>
+<text x="364" y="222" font-size="13.2" fill="#33423a">检测抢话 → 立即暂停并清空</text>
+<text x="364" y="242.5" font-size="13.2" fill="#33423a">未播放 TTS，不等语义判定</text>
+<text x="364" y="263" font-size="13.2" fill="#33423a">“停止朗读”≠“取消任务”</text>
+<rect x="614" y="170" width="258" height="126" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="630" y="199" font-size="17" font-weight="700" fill="#1f2a24">③ 轻量判听</text>
+<text x="630" y="222" font-size="13.2" fill="#33423a">规则快路径 + 小模型 / 专用会话</text>
+<text x="630" y="242.5" font-size="13.2" fill="#33423a">对谁说？要不要回应？要不要入 W？</text>
+<text x="630" y="263" font-size="13.2" fill="#33423a">输入：摘要 + 最近通话 + 策略</text>
+<rect x="906" y="170" width="250" height="126" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="922" y="199" font-size="17" font-weight="700" fill="#1f2a24">④ 语音表达</text>
+<text x="922" y="222" font-size="13.2" fill="#33423a">先 ack / filler，再进度、终稿</text>
+<text x="922" y="242.5" font-size="13.2" fill="#33423a">只说已验证事实，不照读全文</text>
+<text x="922" y="263" font-size="13.2" fill="#33423a">首句就绪即流式 TTS</text>
+<rect x="1190" y="170" width="220" height="126" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="1206" y="199" font-size="17" font-weight="700" fill="#1f2a24">⑤ 播放</text>
+<text x="1206" y="222" font-size="13.2" fill="#33423a">首音预算 ≈ 1 s</text>
+<text x="1206" y="242.5" font-size="13.2" fill="#33423a">可被本地反射立即打断</text>
+<text x="1206" y="263" font-size="13.2" fill="#33423a">只把实际播出的内容记入历史</text>
+<line x1="314" y1="233" x2="346" y2="233" stroke="#4b5a52" stroke-width="2.2"  marker-end="url(#ar)"/>
+<line x1="580" y1="233" x2="612" y2="233" stroke="#4b5a52" stroke-width="2.2"  marker-end="url(#ar)"/>
+<line x1="872" y1="233" x2="904" y2="233" stroke="#4b5a52" stroke-width="2.2"  marker-end="url(#ar)"/>
+<line x1="1156" y1="233" x2="1188" y2="233" stroke="#4b5a52" stroke-width="2.2"  marker-end="url(#ar)"/>
+<rect x="40" y="364" width="1400" height="246" rx="18" fill="#f3eee4" stroke="#d3bd97" stroke-width="1.5"/>
+<text x="62" y="394" font-size="19" font-weight="700" fill="#1f2a24">B　三档闸门（把“记录 / 回应 / 改任务”拆开）</text>
+<text x="62" y="416" font-size="13.5" fill="#5b6b62">记录 ≠ 回应；回应 ≠ 改 W；停止朗读 ≠ 取消任务</text>
+<rect x="64" y="440" width="400" height="150" rx="14" fill="#fffaf0" stroke="#a56a1e" stroke-width="2"/>
+<text x="80" y="469" font-size="17" font-weight="700" fill="#1f2a24">B1　记录闸（旁路，异步）</text>
+<text x="80" y="492" font-size="13.2" fill="#33423a">输入：始终开启的音频 / 转写旁路</text>
+<text x="80" y="512.5" font-size="13.2" fill="#33423a">→ 会议笔记：批量、可后处理 diarization、会末摘要</text>
+<text x="80" y="533" font-size="13.2" fill="#33423a">不依赖判听是否回应；不写 W 记忆</text>
+<text x="80" y="553.5" font-size="13.2" fill="#33423a">对应 Google Meet / Granola / Otter 的“只记不抢话”</text>
+<rect x="540" y="440" width="400" height="150" rx="14" fill="#ffffff" stroke="#2f6b57" stroke-width="2"/>
+<text x="556" y="469" font-size="17" font-weight="700" fill="#1f2a24">B2　回应闸（只影响通话平面）</text>
+<text x="556" y="492" font-size="13.2" fill="#33423a">输入：判听判定“对我说、该接话”</text>
+<text x="556" y="512.5" font-size="13.2" fill="#33423a">→ Talk / 直接答复 / 简短确认</text>
+<text x="556" y="533" font-size="13.2" fill="#33423a">不写入 W，不打断 W 的工作</text>
+<text x="556" y="553.5" font-size="13.2" fill="#33423a">失败：短停顿提示，不长时间静默</text>
+<rect x="1010" y="440" width="400" height="150" rx="14" fill="#f7f9ff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="1026" y="469" font-size="17" font-weight="700" fill="#1f2a24">B3　任务闸（唯一能改 W）</text>
+<text x="1026" y="492" font-size="13.2" fill="#33423a">输入：判听判定“要改任务 / 新任务”</text>
+<text x="1026" y="512.5" font-size="13.2" fill="#33423a">→ steer 改当前任务 / inject 只入收件箱</text>
+<text x="1026" y="533" font-size="13.2" fill="#33423a">→ followup 排新任务 / cancel 取消</text>
+<text x="1026" y="553.5" font-size="13.2" fill="#33423a">结果带版本、过期丢弃；应用决定后台继续或取消</text>
+<line x1="743" y1="296" x2="743" y2="436" stroke="#4b5a52" stroke-width="2.2"  marker-end="url(#ar)"/>
+<text x="756" y="430" font-size="12" fill="#4b5a52" text-anchor="start" font-weight="600">判听命中：回应</text>
+<rect x="40" y="636" width="1400" height="312" rx="18" fill="#eaecf4" stroke="#a9b1d0" stroke-width="1.5"/>
+<text x="62" y="666" font-size="19" font-weight="700" fill="#1f2a24">C　工作平面 W（唯一执行者 / 唯一事实源）</text>
+<text x="62" y="688" font-size="13.5" fill="#5b6b62">W 照常推理与调工具；只有任务闸能改变它；写回记忆只认 W canonical</text>
+<rect x="360" y="724" width="760" height="166" rx="14" fill="#ffffff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="376" y="753" font-size="18" font-weight="700" fill="#1f2a24">W　主会话（canonical）</text>
+<text x="376" y="776" font-size="13.2" fill="#33423a">执行当前 / 新任务；工具调用；中间状态只播报“已验证的进度”</text>
+<text x="376" y="796.5" font-size="13.2" fill="#33423a">完成时一次产出：canonical final（屏幕 / 记忆 / 写回）+ voiceSummary（可朗读短稿）</text>
+<text x="376" y="817" font-size="13.2" fill="#33423a">若结果很长或没有 voiceSummary：才让语音表达层改写；不新增事实、不整篇照读</text>
+<text x="376" y="837.5" font-size="13.2" fill="#33423a">每份结果带版本 / 任务号；W 更新不要求重建通话会话</text>
+<rect x="64" y="724" width="260" height="166" rx="14" fill="#f7f9ff" stroke="#3b5b8c" stroke-width="2"/>
+<text x="80" y="753" font-size="16" font-weight="700" fill="#1f2a24">W → 通话平面（增量）</text>
+<text x="80" y="776" font-size="13.2" fill="#33423a">状态摘要、进度事件、完成事件</text>
+<text x="80" y="796.5" font-size="13.2" fill="#33423a">只推需要的摘要，不灌整段历史</text>
+<text x="80" y="817" font-size="13.2" fill="#33423a">判听 / 表达按需读取快照</text>
+<text x="80" y="837.5" font-size="13.2" fill="#33423a">解决：每个 W 版本冷 fork</text>
+<rect x="1160" y="724" width="250" height="166" rx="14" fill="#fffaf0" stroke="#a56a1e" stroke-width="2"/>
+<text x="1176" y="753" font-size="16" font-weight="700" fill="#1f2a24">异步会议后处理</text>
+<text x="1176" y="776" font-size="13.2" fill="#33423a">输入：B1 的全量转写 / 音频</text>
+<text x="1176" y="796.5" font-size="13.2" fill="#33423a">批量分人、纠错、摘要；离线即可</text>
+<text x="1176" y="817" font-size="13.2" fill="#33423a">不抢话、不写 W、不阻塞通话</text>
+<text x="1176" y="837.5" font-size="13.2" fill="#33423a">解决：只记进入 Listener 的句子</text>
+<line x1="1060" y1="590" x2="1060" y2="720" stroke="#3b5b8c" stroke-width="2.2"  marker-end="url(#arB)"/>
+<text x="1072" y="708" font-size="12" fill="#3b5b8c" text-anchor="start" font-weight="600">只走任务闸 → W</text>
+<line x1="360" y1="808" x2="326" y2="808" stroke="#3b5b8c" stroke-width="2.2"  marker-end="url(#arB)"/>
+<line x1="326" y1="840" x2="358" y2="840" stroke="#3b5b8c" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#arB)"/>
+<path d="M 1090 890 V 926 H 1432 V 312 H 1100 V 300" fill="none" stroke="#3b5b8c" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#arB)"/>
+<text x="1290" y="918" font-size="12.5" fill="#3b5b8c" text-anchor="middle" font-weight="600">完成 / 进度事件：canonical final + voiceSummary（带版本）</text>
+<text x="1290" y="326" font-size="12" fill="#3b5b8c" text-anchor="middle" font-weight="600">事件上送 → 语音表达层决定怎么说</text>
+<rect x="40" y="964" width="1400" height="38" rx="10" fill="#e9e6dd"/>
+<text x="60" y="989" font-size="13.5" fill="#3c4a42">读图：实线 = 控制 / 流程；虚线 = 数据 / 事件旁路。目标预算（建议值，需实测）：本地停播 100–200 ms；回应或 ack 首音 ≈ 1 s；W 完成后终稿首音 ≤ 1–1.5 s。</text>
+</svg>

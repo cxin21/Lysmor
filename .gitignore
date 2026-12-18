@@ -59,6 +59,7 @@ desktop/build-test/*.spec
 .harness/
 .logs/
 .out/
+.out_*
 .tmp-*/
 .tmp-*
 
@@ -69,3 +70,6 @@ code/lab/voice/people/
 # ---- 本机运行数据与旧运行时备份（保留本机，不提交）----
 data/
 runtime/fish_runtime.bak-*/
+
+# ---- 临时测试 Live2D 模型（DeepSeek-chan，按原作者须知的本地副本，不提交/不分发）----
+dsh-plugin/lysmor-companion/assets/live2d/model/deepseek-chan/

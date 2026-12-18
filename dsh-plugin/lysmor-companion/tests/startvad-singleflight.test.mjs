@@ -52,6 +52,9 @@ function makeHarness() {
     createWorkletVadEngine: (opts) => { state.engineCalls += 1; state.engines.push(opts); return engineImpl(opts) },
     VAD: { threshold: 0.045, duringSpeech: 0.09, minSpeechMs: 350, silenceMs: 700, maxSegmentMs: 15000, intervalMs: 80 },
     sid: 's-startvad-race',
+    st: { vad: null, hands: false, rec: false, local: false, chunks: [], callId: 'call-vm', controlSid: 's-startvad-race' },
+    currentCallSid: () => 's-startvad-race',
+    endCall: () => { state.endCalls = (state.endCalls || 0) + 1 },
     window: { AudioContext: FakeAC, __lysmorSpeaker: null },
     AudioWorkletNode: class {},
   }
@@ -72,14 +75,14 @@ test('M-1 重复点击在 /voice/status pending 期间只发一次 status、只�
   await tick()
   assert.equal(h.state.fetchCalls.length, 1, '重复点击不得重复请求 /voice/status')
   assert.equal(h.state.getUserMediaCalls, 0, 'status pending 期间不得请求麦克风')
-  assert.equal(h.sandbox.handsRef.current, true, '入口应同步占位')
+  assert.equal(h.sandbox.st.hands, true, '入口应同步占位')
   ds.resolve({ ok: true, addressee: { bargeGate: { enabled: false } } })
   for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.getUserMediaCalls, 1, '只应调用一次 getUserMedia')
   assert.equal(h.state.engineCalls, 1, '只应创建一个引擎')
   assert.equal(h.state.acCreated, 1, '只应创建一个 AudioContext')
   assert.equal(h.state.streams.length, 1)
-  assert.ok(h.sandbox.vadRef.current && h.sandbox.vadRef.current.stream === h.state.streams[0])
+  assert.ok(h.sandbox.st.vad && h.sandbox.st.vad.stream === h.state.streams[0])
   h.startVad('voice')
   await tick()
   assert.equal(h.state.getUserMediaCalls, 1, '已启动后再次点击不得重复开麦')
@@ -112,8 +115,8 @@ test('M-1 pending 期间 stopVad：取消 /voice/status pending，不请求麦�
   h.startVad('voice')
   await tick()
   h.stopVad()
-  assert.equal(h.sandbox.handsRef.current, false)
-  assert.equal(h.sandbox.vadRef.current, null)
+  assert.equal(h.sandbox.st.hands, false)
+  assert.equal(h.sandbox.st.vad, null)
   ds.resolve({ ok: true })
   for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.getUserMediaCalls, 0, '已取消的 pending 不得再开麦')
@@ -129,8 +132,8 @@ test('M-1 pending 期间 stopVad：晚到的 getUserMedia stream 被 stop，不�
   for (let i = 0; i < 5; i += 1) await tick()
   assert.equal(h.state.getUserMediaCalls, 1)
   h.stopVad()
-  assert.equal(h.sandbox.handsRef.current, false)
-  assert.equal(h.sandbox.vadRef.current, null)
+  assert.equal(h.sandbox.st.hands, false)
+  assert.equal(h.sandbox.st.vad, null)
   dm.resolve(h.makeStream())
   for (let i = 0; i < 6; i += 1) await tick()
   assert.equal(h.state.tracksStopped, 1, '晚到 stream 的 track 必须被 stop')
@@ -139,32 +142,29 @@ test('M-1 pending 期间 stopVad：晚到的 getUserMedia stream 被 stop，不�
   assert.equal(h.state.streams.length, 1)
 })
 
-test('M-1 herVoiceMode 返回 false（409/无 sid）时不拉 status、不启动麦克风', async () => {
+test('M-1 没有控制会话（无 controlSid）时不拉 status、不启动麦克风', async () => {
   const h = makeHarness()
-  h.setMode(() => Promise.resolve(false))
+  h.sandbox.currentCallSid = () => ''
   h.startVad('voice')
   for (let i = 0; i < 6; i += 1) await tick()
-  assert.deepEqual(h.state.modeCalls, ['voice'])
-  assert.equal(h.state.fetchCalls.length, 0, 'mode 被拒绝不得请求 status')
-  assert.equal(h.state.getUserMediaCalls, 0, 'mode 被拒绝不得请求麦克风')
+  assert.equal(h.state.fetchCalls.length, 0, '无控制会话不得请求 status')
+  assert.equal(h.state.getUserMediaCalls, 0, '无控制会话不得请求麦克风')
   assert.equal(h.state.engineCalls, 0)
   assert.equal(h.state.acCreated, 0)
-  assert.equal(h.sandbox.handsRef.current, false, '失败后应释放入口占位')
-  assert.equal(h.sandbox.vadRef.current, null)
+  assert.equal(h.sandbox.st.hands, false, '失败后应释放入口占位')
+  assert.equal(h.sandbox.st.vad, null)
 })
 
-test('M-1 herVoiceMode pending 时不提前请求 status/getUserMedia，resolve(true) 后才继续', async () => {
+test('M-1 status pending 时不提前请求 getUserMedia，状态返回后才继续', async () => {
   const h = makeHarness()
-  const dm = deferred()
-  h.setMode(() => dm.promise)
+  const ds = deferred()
+  h.setStatus(() => ds.promise)
   h.startVad('voice')
   await tick()
-  assert.deepEqual(h.state.modeCalls, ['voice'])
-  assert.equal(h.state.fetchCalls.length, 0)
-  assert.equal(h.state.getUserMediaCalls, 0)
-  dm.resolve(true)
-  for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.fetchCalls.length, 1)
+  assert.equal(h.state.getUserMediaCalls, 0)
+  ds.resolve(true)
+  for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.getUserMediaCalls, 1)
   assert.equal(h.state.engineCalls, 1)
 })
@@ -175,8 +175,8 @@ test('M-1 getUserMedia reject：清理占位并提示，之后可重新启动', 
   h.startVad('voice')
   for (let i = 0; i < 8; i += 1) await tick()
   assert.ok(h.state.messages.some((m) => m.includes('麦克风不可用')), '失败应提示麦克风不可用')
-  assert.equal(h.sandbox.handsRef.current, false, '失败后 handsRef 应复位')
-  assert.equal(h.sandbox.vadRef.current, null, '失败后 vadRef 应清空')
+  assert.equal(h.sandbox.st.hands, false, '失败后 handsRef 应复位')
+  assert.equal(h.sandbox.st.vad, null, '失败后 vadRef 应清空')
   assert.equal(h.state.acCreated, 0)
   assert.equal(h.state.engineCalls, 0)
   h.setMedia(() => Promise.resolve(h.makeStream()))
@@ -184,7 +184,7 @@ test('M-1 getUserMedia reject：清理占位并提示，之后可重新启动', 
   for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.getUserMediaCalls, 2)
   assert.equal(h.state.engineCalls, 1, '重试应能正常创建引擎')
-  assert.ok(h.sandbox.vadRef.current, '重试后应有活动 vad')
+  assert.ok(h.sandbox.st.vad, '重试后应有活动 vad')
 })
 
 test('M-1 正常启动后 stopVad 释放 engine/stream/AudioContext；晚到 engine 也会被关闭', async () => {
@@ -198,20 +198,20 @@ test('M-1 正常启动后 stopVad 释放 engine/stream/AudioContext；晚到 eng
   h.stopVad()
   assert.equal(h.state.tracksStopped, 1, 'stopVad 应 stop stream tracks')
   assert.equal(h.state.acClosed, 1, 'stopVad 应 close AudioContext')
-  assert.equal(h.sandbox.handsRef.current, false)
-  assert.equal(h.sandbox.vadRef.current, null)
+  assert.equal(h.sandbox.st.hands, false)
+  assert.equal(h.sandbox.st.vad, null)
   let lateClosed = 0
   de.resolve({ close() { lateClosed += 1 } })
   for (let i = 0; i < 4; i += 1) await tick()
   assert.equal(lateClosed, 1, 'stopVad 之后晚到的 engine 必须被 close')
 })
 
-test('VAD 断句配置：/voice/status.asr.silenceMs/maxSegmentMs 注入引擎，缺省 1800/30000', async () => {
+test('VAD 断句配置：/voice/status.asr.silenceMs/maxSegmentMs 注入引擎，缺省 800/30000', async () => {
   const h = makeHarness()
   h.startVad('voice')
   for (let i = 0; i < 8; i += 1) await tick()
   assert.equal(h.state.engineCalls, 1)
-  assert.equal(h.state.engines[0].silenceMs, 1800, '默认静音等待 1800ms（避免自然停顿被提前提交）')
+  assert.equal(h.state.engines[0].silenceMs, 800, '默认静音等待 800ms（降低说完到识别的空窗）')
   assert.equal(h.state.engines[0].maxSegmentMs, 30000, '默认单段上限 30000ms')
   h.stopVad()
   const h2 = makeHarness()

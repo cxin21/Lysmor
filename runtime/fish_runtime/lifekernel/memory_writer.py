@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 FTS_TABLE = "livingmemory_memories_fts"
+TOMBSTONE_TABLE = "memory_tombstones"
 LOCAL_TIME_FMT = "%Y-%m-%d %H:%M:%S"
 _LOCAL_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 
@@ -133,6 +134,41 @@ def _table_exists(con, name):
     return con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1", (name,)
     ).fetchone() is not None
+
+
+def ensure_tombstone_schema(con):
+    """遗忘/纠错墓碑：阻止已删除或已归档的派生记忆被回放重新抽取。"""
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS " + TOMBSTONE_TABLE + " ("
+        "doc_id TEXT PRIMARY KEY, original_id INTEGER, action TEXT, "
+        "reason TEXT, why TEXT, at TEXT)"
+    )
+
+
+def record_tombstone(con, doc_id, *, original_id=None, action="forget", reason="", why=""):
+    if not doc_id:
+        raise ValueError("tombstone 需要 doc_id")
+    ensure_tombstone_schema(con)
+    con.execute(
+        "INSERT OR REPLACE INTO " + TOMBSTONE_TABLE +
+        " (doc_id, original_id, action, reason, why, at) VALUES (?,?,?,?,?,?)",
+        (str(doc_id), original_id, str(action or "")[:40], str(reason or "")[:120],
+         str(why or "")[:400], time.strftime(LOCAL_TIME_FMT)),
+    )
+
+
+def is_tombstoned(con, doc_id):
+    if not doc_id:
+        return False
+    try:
+        if not _table_exists(con, TOMBSTONE_TABLE):
+            return False
+        return con.execute(
+            "SELECT 1 FROM " + TOMBSTONE_TABLE + " WHERE doc_id = ? LIMIT 1",
+            (str(doc_id),),
+        ).fetchone() is not None
+    except sqlite3.Error:
+        return False
 
 
 def _has_id_column(con):

@@ -239,7 +239,7 @@ test('已播字符换算：AudioContext 已播秒 / 本句总秒 × 字符数，
 
 test('watcher：并发预取（不再串行等上一句），仍经 SPEECH.enqueue 且带 sentenceId/lane/turn/seq/session', () => {
   assert.ok(watcher.includes('SPEECH.enqueue({ text: it.text, _id: it.id })'), '必须保留既有 enqueue 调用字面（旧静态断言）')
-  assert.ok(watcher.includes('SPEECH.meta({ _id: it.id, sentenceId: it.sentenceId || it.sentence_id, lane: it.lane || \'work\', turn: it.turn, seq: it.seq, session: sid'))
+  assert.ok(watcher.includes('SPEECH.meta({ _id: it.id, sentenceId: it.sentenceId || it.sentence_id, lane: it.lane || \'work\', turn: it.turn, seq: it.seq, session: target'))
   assert.equal(watcher.includes('SPEECH.speak('), false, '自动朗读不得用 speak() 打断上一句')
   assert.equal(watcher.includes('chainRef.current.then'), false, '不得再串行等待上一句请求完成才发下一句')
   assert.ok(watcher.includes("if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }"), 'cut 仍立即停播')
@@ -318,13 +318,15 @@ test('老宿主降级：无 EventSource 直接走轮询；close/切会话清理 
   assert.ok(td.includes('st.lastTurn = null'))
   assert.ok(td.includes('HER_UI.work = null'))
   assert.ok(work.includes('function close() { teardown(true) }'))
-  assert.ok(src.includes('if (sid && bound) HER_WORK.open(sid)'))
-  assert.ok(src.includes('else if (!herCallOn()) HER_WORK.close()'))
-  assert.ok(src.includes('return function () { HER_WORK.close() }'))
+  // 全局通话不使用按会话 HER_WORK；切换会话/卸载 HerDock 不得释放通话。
+  assert.equal(src.includes('HER_WORK.open(sid)'), false)
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
-  assert.ok(vad.includes('HER_WORK.open(sid)'), '起麦即开启进度订阅')
+  assert.equal(vad.includes('HER_WORK.open(sid)'), false, '起麦不再由当前会话开启进度订阅')
   const end = slice('function endCall() {', 'function startCall(kind) {')
-  assert.ok(end.includes('HER_WORK.close()'), '挂断必须清理进度订阅与 work')
+  assert.ok(end.includes('stopVad()') && end.includes('SPEECH.stop()'), '挂断清理全局麦克风/播放')
+  assert.ok(src.includes('CALL.ensureMonitor()'), '全局监控常驻，不依赖 HerDock 挂载')
+  const dock = slice('function HerDock(props) {', '// 精简图标')
+  assert.equal(dock.includes('stopVad()'), false, '切换会话/卸载 HerDock 不得停麦')
 })
 
 test('herCallLabel 类别表与 src/turn/progress.js CATEGORY_LABELS 逐项一致', () => {
@@ -338,52 +340,35 @@ test('herCallLabel 类别表与 src/turn/progress.js CATEGORY_LABELS 逐项一�
   for (const v of Object.values(clientTable)) assert.equal(typeof v, 'string')
 })
 
-test('herCallLabel 合并规则：speaking 优先；thinking/tool/streaming/finalizing/aborted/idle 文案', () => {
-  const labelSrc = slice('function herWorkSec(w) {', 'function herCallClock(since) {')
+test('herCallLabel 只反映全局通话相位：speaking 优先，thinking/听', () => {
+  const labelSrc = slice('function herCallLabel() {', 'function herCallClock(since) {')
   function labelWith(HER_UI, playing) {
     const sandbox = {
       HER_UI,
       SPEECH: { isActive: () => playing === true },
-      CATEGORY_LABELS: JSON.parse(JSON.stringify(SERVER_CATEGORY_LABELS)),
-      isNum: (v) => typeof v === 'number' && Number.isFinite(v),
       herCallOn: () => HER_UI.callKind === 'voice' || HER_UI.callKind === 'video',
     }
     vm.runInNewContext(labelSrc + '; globalThis.__label = herCallLabel', sandbox)
     return sandbox.__label()
   }
-  const now = Date.now()
-  const base = { callKind: 'voice', callPhase: 'listening', work: null }
-  // 非通话为空
+  const base = { callKind: 'voice', callPhase: 'listening' }
   assert.equal(labelWith({ ...base, callKind: '' }, false), '')
-  // speaking 优先（callPhase speaking 或 SPEECH 正在播），即便 work 是 tool
-  assert.equal(labelWith({ ...base, callPhase: 'speaking', work: { phase: 'tool', category: 'shell', step: 2, elapsedMs: 9000, at: now } }, false), '她在说')
-  assert.equal(labelWith({ ...base, work: { phase: 'tool', category: 'shell', step: 2, elapsedMs: 9000, at: now } }, true), '她在说')
-  // thinking 带秒数（elapsedMs + 本地流逝）
-  assert.equal(labelWith({ ...base, work: { phase: 'thinking', category: '', step: null, elapsedMs: 3200, at: now } }, false), '她在想… · 3s')
-  // tool：类别中文 + 第 N 步 + 秒；无 step 省略第 N 步；未知类别回落 忙一下
-  assert.equal(labelWith({ ...base, work: { phase: 'tool', category: 'shell', step: 2, elapsedMs: 8000, at: now } }, false), '跑命令… · 第 2 步 · 8s')
-  assert.equal(labelWith({ ...base, work: { phase: 'tool', category: 'fs-read', step: null, elapsedMs: 8000, at: now } }, false), '看文件… · 8s')
-  assert.equal(labelWith({ ...base, work: { phase: 'tool', category: 'shell', step: 0, elapsedMs: 8000, at: now } }, false), '跑命令… · 8s')
-  assert.equal(labelWith({ ...base, work: { phase: 'tool', category: 'weird', step: 1, elapsedMs: 1000, at: now } }, false), '忙一下… · 第 1 步 · 1s')
-  // 其余阶段 / idle 回落既有 听/想 逻辑
-  assert.equal(labelWith({ ...base, work: { phase: 'streaming', elapsedMs: 0, at: now } }, false), '她在说')
-  assert.equal(labelWith({ ...base, work: { phase: 'finalizing', elapsedMs: 0, at: now } }, false), '她在整理…')
-  assert.equal(labelWith({ ...base, work: { phase: 'aborted', elapsedMs: 0, at: now } }, false), '已停止')
-  assert.equal(labelWith({ ...base, work: { phase: 'idle', elapsedMs: 0, at: now } }, false), '在听你说')
-  assert.equal(labelWith({ ...base, callPhase: 'thinking', work: null }, false), '她在想…')
-  assert.equal(labelWith({ ...base, callPhase: 'idle', work: null }, false), '在听你说')
+  assert.equal(labelWith({ ...base, callPhase: 'speaking' }, false), '她在说')
+  assert.equal(labelWith({ ...base, callPhase: 'listening' }, true), '她在说')
+  assert.equal(labelWith({ ...base, callPhase: 'thinking' }, false), '她在想…')
+  assert.equal(labelWith({ ...base, callPhase: 'idle' }, false), '在听你说')
 })
 
 test('deliverText body 仅在 turnBefore 为有限数字时携带；语音起点从 work/state 或 /turn/state 取轮号', () => {
   assert.ok(deliver.includes('var turnBefore = arguments.length > 1 ? arguments[1] : undefined'))
-  assert.ok(deliver.includes('var tb = isNum(turnBefore) ? turnBefore : (HER_WORK && HER_WORK.currentTurn ? HER_WORK.currentTurn() : null)'))
+  assert.ok(deliver.includes('var tb = isNum(turnBefore) ? turnBefore : null'))
   assert.ok(deliver.includes('var sayBody = { session: sid, text: txt, utteranceId: utteranceId }'))
   assert.ok(deliver.includes('if (isNum(tb)) sayBody.turnBefore = tb'), '仅有限数字才加 turnBefore 字段')
   assert.ok(deliver.includes('body: JSON.stringify(sayBody)'))
   assert.ok(!deliver.includes('setDraft'), 'deliverText 成功路径不得写草稿')
   assert.equal(/JSON\.stringify\(\{[^}]*turnBefore/.test(deliver), false, 'turningBefore 不得无条件放进 body')
   const rec = slice('function startRecorder(stream, opts) {', '// ---- 通话（VAD）')
-  assert.ok(rec.includes('var turnBefore = HER_WORK.currentTurn()'), 'ASR 开始提交时读取当前轮号')
+  assert.ok(rec.includes('var turnBefore = null'), 'ASR 开始提交时读取当前轮号')
   assert.ok(rec.includes('var t0 = Date.now()'), 'MediaRecorder 旧路径也记录语音终点时刻 t0')
   assert.ok(rec.includes('var epoch = PAGE_EPOCH'), '旧路径沿用页面级 epoch')
   assert.ok(rec.includes('var seq = nextPageFinalSeq()'), '旧路径每发 final 递增页面级 seq')

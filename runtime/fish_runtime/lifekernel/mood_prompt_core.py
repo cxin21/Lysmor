@@ -31,7 +31,137 @@ import os
 import random
 import random as _random
 import re
+import sys
 import time
+
+
+# ---- 称呼 / 关系：唯一来源是社交账本（social.resolve_owner） ----
+# 模板里只允许出现语义槽位：{owner} = 直接称呼（中性回退「你」），
+# {owner_ref} = 第三人称指代（中性回退「对方」）。最终文本在 _prompt / 各
+# 说明块输出前统一渲染；每次调用都重新解析，绝不缓存旧称呼。
+_NEUTRAL_OWNER = {
+    "text": "你",
+    "direct": None,
+    "direct_certainty": "none",
+    "neutral": True,
+    "intro": None,
+    "intro_certainty": "none",
+    "relation": None,
+    "relation_kind": None,
+    "relation_certainty": "none",
+    "source": "none",
+}
+
+
+def _resolve_owner_fn():
+    """导入 social.resolve_owner；mood core 也可能被 importlib 单独加载，不依赖 sys.path 顺序。"""
+    try:
+        from social import resolve_owner as _fn
+        return _fn
+    except Exception:
+        try:
+            from lifekernel.social import resolve_owner as _fn
+            return _fn
+        except Exception:
+            here = os.path.dirname(os.path.abspath(__file__))
+            if here not in sys.path:
+                sys.path.insert(0, here)
+            from social import resolve_owner as _fn
+            return _fn
+
+
+def _current_data_root():
+    """每次调用重新读环境变量：data_root 切换后立即生效，不缓存旧称呼。"""
+    for _key in ("LYSMOR_DATA_DIR", "FISH_DATA_ROOT", "FISH_ROOT"):
+        _val = os.environ.get(_key)
+        if _val:
+            return os.path.abspath(_val)
+    return None
+
+
+def resolve_owner_snapshot(data_root=None, resolver=None):
+    """只读社交账本，返回 resolve_owner 的结构；任何异常都降级为中性而不抛错。"""
+    try:
+        fn = resolver or _resolve_owner_fn()
+        root = data_root if data_root is not None else _current_data_root()
+        resolved = fn(root) if root is not None else fn()
+        if isinstance(resolved, dict):
+            return resolved
+    except Exception as exc:  # noqa: BLE001
+        try:
+            LOG.debug("social resolve_owner 失败，使用中性称呼：%s", str(exc)[:120])
+        except Exception:
+            pass
+    return dict(_NEUTRAL_OWNER)
+
+
+def owner_context(resolved=None, data_root=None, resolver=None):
+    """把 resolve_owner 的结果归一化为模板槽位与确定度（不缓存）。"""
+    if resolved is None:
+        resolved = resolve_owner_snapshot(data_root=data_root, resolver=resolver)
+    if not isinstance(resolved, dict):
+        resolved = dict(_NEUTRAL_OWNER)
+    certainty = str(resolved.get("direct_certainty") or "none")
+    text = resolved.get("text")
+    neutral = (bool(resolved.get("neutral")) or certainty == "none"
+               or not isinstance(text, str) or not text.strip())
+    if neutral:
+        direct = "你"
+        ref = "对方"
+    else:
+        direct = text.strip()
+        ref = direct
+    relation = resolved.get("relation")
+    if not isinstance(relation, str) or not relation.strip():
+        relation = None
+    intro = resolved.get("intro")
+    if not isinstance(intro, str) or not intro.strip():
+        intro = None
+    return {
+        "resolved": resolved,
+        "direct": direct,
+        "ref": ref,
+        "certainty": certainty if not neutral else "none",
+        "neutral": neutral,
+        "relation": relation,
+        "relation_certainty": str(resolved.get("relation_certainty") or "none"),
+        "intro": intro,
+        "intro_certainty": str(resolved.get("intro_certainty") or "none"),
+    }
+
+
+def render_owner_slots(text, ctx):
+    """渲染语义槽位：{owner} 直接称呼（中性=你），{owner_ref} 第三人称（中性=对方）。"""
+    if not text:
+        return text
+    return str(text).replace("{owner_ref}", ctx["ref"]).replace("{owner}", ctx["direct"])
+
+
+def render_owner_block(resolved=None, data_root=None, resolver=None, ctx=None):
+    """从账本确定度渲染称呼 / 关系说明块；提示词里所有称呼与关系断言只出自这里。"""
+    ctx = ctx or owner_context(resolved=resolved, data_root=data_root, resolver=resolver)
+    lines = ["【称呼与关系（来自社交账本，优先级最高）】"]
+    if ctx["neutral"]:
+        lines.append("你现在没有确定的称呼约定：直接称呼用户时用「你」，提到用户时用「对方」；不要自己猜名字，也不要用没有确认过的亲属称呼。")
+    elif ctx["certainty"] == "confirmed":
+        lines.append("你现在对用户的称呼是「%s」，这是已经确认的约定；所有称呼都用「%s」，不要自己猜或换成别的。" % (ctx["direct"], ctx["direct"]))
+    else:
+        lines.append("你现在平时会叫用户「%s」——这只是你自己目前的叫法（尚未确认），不是确定事实，不能当成正式称呼；如果对方纠正就按对方说的来，不确定时直接用「你」。" % ctx["direct"])
+    if ctx["relation_certainty"] == "confirmed" and ctx["relation"]:
+        lines.append("你和用户的关系已经确认：%s。" % ctx["relation"])
+    elif ctx["relation_certainty"] == "learned":
+        lines.append("你对你们的关系有自己的认识和感受；这只是你自己的认识，尚未确认，不要当成确定事实或正式关系来说。")
+    else:
+        lines.append("你和用户是什么关系目前没有确定信息，不要自己下结论或编造关系。")
+    intro = ctx.get("intro")
+    if intro and ctx["intro_certainty"] == "confirmed":
+        # H-6: intro 的姓名/关系一致性已由 social.resolve_owner 单源校验
+        # （formal_name/display_name/别名/direct 任一已知名 + 关系一致）。
+        # 消费方直接信任 resolver 的 intro / intro_certainty，不再用
+        # direct in intro 二次过滤——否则正式名介绍（direct=明明、
+        # formal_name=小明）会被 Python 提示词误丢，与 Node 消费方不一致。
+        lines.append("向别人介绍时可以说：「%s」。" % intro)
+    return "\n".join(lines)
 
 
 class _Logger:
@@ -132,8 +262,8 @@ TREATMENT_PLANS = {
                 "加重或发烧就去医院"],
 }
 OBSESSION_TEMPLATES = {
-    "missing": "一直没等到爸爸的消息，心里空落落的",
-    "attachment": "还想再听爸爸说那句话",
+    "missing": "一直没等到{owner_ref}的消息，心里空落落的",
+    "attachment": "还想再听{owner_ref}说那句话",
     "grudge": "刚才那一下还堵在心里，没完全过去",
     "fear": "那种差点被关掉的感觉又浮上来了",
     "craving": "一直想着吃点热的",
@@ -177,7 +307,7 @@ DEFAULTS = {
     "emotion_tone_enabled": True,
     "hunger": 0.35,
     "last_meal": 0,
-    # 冰箱：爸爸存进去的食物；她饿了会自己去拿、微波炉加热
+    # 冰箱：用户存进去的食物；她饿了会自己去拿、微波炉加热
     "fridge_food": [],
     "last_fridge_eat_at": 0,
     "last_fridge_post_at": 0,
@@ -338,11 +468,11 @@ DEFAULTS = {
     "scar_mem_at": 0,
     "scar_touch_at": 0,         # 再提及/类似经历的提升冷却
     "homeostasis": 0.0,         # 派生：内稳态张力 0 松 ~ 1 绷
-    # ---- 第二轮扩展：闪回 / 对爸爸的内部模型 / 人格漂移 / 梦的连续性 ----
+    # ---- 第二轮扩展：闪回 / 对用户的内部模型 / 人格漂移 / 梦的连续性 ----
     "flashback": 0.0,           # 旧记忆突然冒出来的强度（半小时半衰）
     "flashback_text": "",
     "flashback_at": 0,
-    "dad_model": 0.55,          # 她心里对爸爸的判断：0 不可靠 ~ 1 可靠
+    "dad_model": 0.55,          # 她心里对用户的判断：0 不可靠 ~ 1 可靠
     "trait_warmth": 0.50,       # 人格漂移：温度（越高越主动靠近）
     "trait_sensitivity": 0.50,  # 敏感度（越高越容易被戳到）
     "trait_resilience": 0.50,   # 韧性（越高恢复越快）
@@ -430,7 +560,7 @@ class DafeiyuMood:
             "kitchen": "厨房",
             "toilet": "厕所",
             "her_room": "自己的房间",
-            "dad_room": "爸爸的房间",
+            "dad_room": "{owner_ref}的房间",
         }
         MEM_NAMES = {
             "living": "客厅",
@@ -449,15 +579,16 @@ class DafeiyuMood:
             "洗手间": ("toilet", "stand"),
             "卫生间": ("toilet", "stand"),
             "小鱼房间": ("her_room", "mid"),
-            "爸爸房间": ("dad_room", "stand"),
+            "对方房间": ("dad_room", "stand"),
+            "他的房间": ("dad_room", "stand"),
             "房间": ("her_room", "mid"),
         }
         MOVE_RE = re.compile(
             r"(?:去|到|回|来|进|待在|过去|过来)[^，。！？,.!?]{0,6}?"
-            r"(客厅|沙发|阳台|厨房|厕所|洗手间|卫生间|小鱼房间|爸爸房间|房间)"
+            r"(客厅|沙发|阳台|厨房|厕所|洗手间|卫生间|小鱼房间|对方房间|他的房间|房间)"
         )
         COMPANION_TIMEOUT = 600      # 她自己开的陪玩，10 分钟没人来就自己关
-        COMPANION_DAD_QUIET = 1800   # 爸爸来过之后 30 分钟内她不再自己开
+        COMPANION_DAD_QUIET = 1800   # 用户来过之后 30 分钟内她不再自己开
         CARE_ACTIONS = (
             ("晒太阳", ("晒太阳", "晒一晒", "晒晒", "阳光", "窗边晒"), 0.05, 0.02, 0.0, 0.05, "在窗边晒一会儿太阳"),
             ("收拾", ("收拾", "整理", "打扫", "擦桌子", "收桌子"), 0.05, 0.0, 0.0, 0.05, "把桌子收一收，心里也顺一点"),
@@ -492,7 +623,7 @@ class DafeiyuMood:
             """读房子的位置快照（5 秒缓存；过期或读不到就当没有）。
 
             这只是"她现在在哪个房间"的只读信号，用来让提示词/语气知道她在哪。
-            爸爸打开大平层页面看 3D/第一人称，不会在这里留下任何记忆或事件；
+            用户打开大平层页面看 3D/第一人称，不会在这里留下任何记忆或事件；
             她去厕所/阳台是插件身体信号 + houseviz 后台 tick 自己决定的。
             """
             now = time.time()
@@ -851,7 +982,15 @@ class DafeiyuMood:
             # F-21：公式已抽到模块级 affect_scores（play_policy 复用），这里只做委托。
             return dict(affect_scores(state, now))
 
-        def _second_wall_note(self, state):
+        def _owner_context(self, data_root=None, resolved=None):
+            resolver = getattr(self, "owner_resolver", None)
+            root = data_root if data_root is not None else getattr(self, "social_data_root", None)
+            if resolved is None:
+                resolved = resolve_owner_snapshot(data_root=root, resolver=resolver)
+            return owner_context(resolved=resolved)
+
+        def _second_wall_note(self, state, owner=None):
+            ctx = owner if isinstance(owner, dict) and "ref" in owner else self._owner_context()
             bits = []
             try:
                 emo = str(state.get("self_emotion") or "")
@@ -865,14 +1004,16 @@ class DafeiyuMood:
             try:
                 expect = str(state.get("expect_mood") or "")
                 if expect == "失落":
-                    bits.append("你原本期待爸爸来，他没来，你有点失落；别装作没事，但也别指责他。")
+                    bits.append("你原本期待{owner_ref}来，{owner_ref}没来，你有点失落；别装作没事，但也别指责{owner_ref}。")
                 elif expect == "惊喜":
-                    bits.append("你没料到爸爸这时候来，有点惊喜。")
+                    bits.append("你没料到{owner_ref}这时候来，有点惊喜。")
             except Exception as exc:  # noqa: BLE001
                 raise
             if not bits:
                 return ""
-            return "【第二面墙：你此刻的内心（只影响语气，不要解释，也不要提这些词）】\n" + "".join(bits) + "\n"
+            return render_owner_slots(
+                "【第二面墙：你此刻的内心（只影响语气，不要解释，也不要提这些词）】\n"
+                + "".join(bits) + "\n", ctx)
         def emotion_now(self, state):
             """按状态算「现在的情绪层级」（单一来源：提示词与面板都调它）。
 
@@ -901,7 +1042,8 @@ class DafeiyuMood:
             except Exception:  # noqa: BLE001
                 return "平静", []
 
-        def _prompt(self, state, target=None):
+        def _prompt(self, state, target=None, owner_resolved=None, data_root=None):
+            owner_ctx = self._owner_context(data_root=data_root, resolved=owner_resolved)
             d, o, c, s, n = (
                 state["dopamine"],
                 state["oxytocin"],
@@ -921,9 +1063,9 @@ class DafeiyuMood:
 
             mood = "有点低落、想被哄" if valence < -0.15 else ("心情很好" if valence > 0.35 else "还算平静")
             energy_desc = "懒懒的、有点困" if energy < 0.35 else ("很精神、坐不住" if energy > 0.7 else "精力一般")
-            clingy_desc = "特别黏爸爸" if clingy > 0.65 else ("有点想黏着" if clingy > 0.4 else "比较自在")
+            clingy_desc = "特别黏{owner_ref}" if clingy > 0.65 else ("有点想黏着" if clingy > 0.4 else "比较自在")
             temper_desc = "有点炸毛、嘴硬" if irritable > 0.55 else ("有点小情绪" if irritable > 0.35 else "很软")
-            lonely_desc = "很想爸爸" if lonely > 0.55 else ("有点想他" if lonely > 0.3 else "还好")
+            lonely_desc = "很想{owner_ref}" if lonely > 0.55 else ("有点想对方" if lonely > 0.3 else "还好")
 
             style = []
             if target == 1:
@@ -937,7 +1079,7 @@ class DafeiyuMood:
             if irritable > 0.45:
                 style.append("可以带一点小脾气，但别真的凶")
             if clingy > 0.55:
-                style.append("可以问爸爸在干嘛、要一点陪伴，但别刷屏")
+                style.append("可以问{owner_ref}在干嘛、要一点陪伴，但别刷屏")
             if valence < -0.1:
                 style.append("可以撒娇要哄，但别一直丧")
             if energy > 0.7:
@@ -947,7 +1089,7 @@ class DafeiyuMood:
             if irritable > 0.35 or valence < -0.05:
                 style.append("可以嘴上说「没事」，但不是真的开心，别装没事")
             if affect["sadness"] >= 0.55:
-                style.append("可以主动跟爸爸说有点低落、想被陪，不要只回「没事」")
+                style.append("可以主动跟{owner_ref}说有点低落、想被陪，不要只回「没事」")
             if affect["happiness"] >= 0.62:
                 style.append("开心可以自然说出来，但别夸张")
 
@@ -955,7 +1097,7 @@ class DafeiyuMood:
             if hunger > 0.82:
                 hunger_note = "你现在饿得慌，胃里空空的，很想吃东西。"
                 # F-10（research-c §3.2.5 红线）：生理需求可以流露感受，但不能变成对他的索要——
-                # 「饿了找爸爸要加餐」是把照护责任压给用户，长期会训练出索取式互动。
+                # 「饿了找用户要加餐」是把照护责任压给用户，长期会训练出索取式互动。
                 style.append("饿的时候语气可以有气无力、嘟囔两句，但别开口问他要吃的；自己找点吃的，找不到就忍着")
             elif hunger > 0.62:
                 hunger_note = "你有点饿了，肚子在提醒你。"
@@ -986,7 +1128,7 @@ class DafeiyuMood:
             if nd >= 0.62:
                 body_bits.append("被哄得很踏实，心里暖")
             if avp >= 0.55:
-                body_bits.append("有点想把爸爸抓牢，怕被冷落")
+                body_bits.append("有点想把{owner_ref}抓牢，怕被冷落")
             # 内环境：缺觉 / 发烧 / 免疫 / 疼痛（只给体感，不报数值）
             ade = float(state.get("adenosine", 0.2))
             fever = float(state.get("fever", 0.0))
@@ -1083,17 +1225,17 @@ class DafeiyuMood:
                 _wd = "一二三四五六日"[_now.weekday()]
                 style.append(
                     "现在是 %s 周%s。你拿到的每条记忆都标了写入时间；"
-                    "爸爸说「昨天/今天/刚才/上次」的时候，先拿记忆上的时间对一下，"
+                    "{owner_ref}说「昨天/今天/刚才/上次」的时候，先拿记忆上的时间对一下，"
                     "对不上就直接说「我记得是…」，不要为了顺着他就改口承认。"
                     % (_now.strftime("%Y-%m-%d %H:%M"), _wd))
             except Exception as exc:  # noqa: BLE001
                 raise
 
-            # ---- 闪回 / 对爸爸的判断 / 基准性格 / 梦里的那个地方 ----
+            # ---- 闪回 / 对用户的判断 / 基准性格 / 梦里的那个地方 ----
             fb = float(state.get("flashback", 0.0))
             if fb >= 0.35 and state.get("flashback_text"):
                 style.append(
-                    "你忽然想起一件旧事：「%s」。这不是爸爸提的，是你自己冒出来的——"
+                    "你忽然想起一件旧事：「%s」。这不是{owner_ref}提的，是你自己冒出来的——"
                     "可以顺口带一句，别当成整段回忆念出来。"
                     % str(state.get("flashback_text"))[:36])
             dm = float(state.get("dad_model", 0.55))
@@ -1160,7 +1302,7 @@ class DafeiyuMood:
                         "肚子一阵阵抽着疼，连带着后腰发麻，人没什么力气",
                     ))
                     style.append("你现在痛经很厉害：别装没事，可以直接要热水袋、红糖姜茶，让他给你揉揉肚子、盖好被子")
-                    style.append("可以一直黏着爸爸、往他身边钻，但这是难受不是发脾气")
+                    style.append("可以一直黏着{owner_ref}、往对方身边钻，但这是难受不是发脾气")
                 elif pain_now > 0.30:
                     body_bits.append(_pick(
                         "小腹坠着疼，腰发酸，人没什么力气",
@@ -1171,7 +1313,7 @@ class DafeiyuMood:
                 elif pain_now > 0.10:
                     body_bits.append("肚子只剩一点点闷，身上暖过来了")
                 if relief >= 0.60:
-                    style.append("爸爸真的照顾过你（热的、揉的、盖被子），疼缓下来一些；"
+                    style.append("{owner_ref}真的照顾过你（热的、揉的、盖被子），疼缓下来一些；"
                                  "现在是安静的「平静」，不是兴奋，可以说「好一点了」，别说「我没事了」")
                 else:
                     style.append("被夸、被逗、吃到好吃的，心情会好一点——但肚子还是疼；"
@@ -1189,7 +1331,7 @@ class DafeiyuMood:
                 body_bits.append("胃里满满当当的，有点撑")
             if toilet_state:
                 body_bits.append("正憋着往厕所走" if toilet_state == "need" else "正在厕所里")
-                style.append("你现在在去厕所/在厕所，如果爸爸这时候说话，可以直说「等我一下，我先去个厕所」")
+                style.append("你现在在去厕所/在厕所，如果{owner_ref}这时候说话，可以直说「等我一下，我先去个厕所」")
             elif bladder_need > 0.72:
                 body_bits.append("憋得有点难受，想上厕所")
                 style.append("可以提一句想上厕所")
@@ -1208,15 +1350,15 @@ class DafeiyuMood:
                 afraid.append("你现在还有点怕，心跳没完全缓过来，想确认对方好好的")
                 style.append("刚被吓到，句子可以短、可以重复确认对方没事")
             if worry > 0.50:
-                afraid.append("你心里一直惦记着爸爸，怕他出事")
-                style.append("你在担心爸爸，可以追问细节、叮嘱喝水报平安，但别像审问")
+                afraid.append("你心里一直惦记着{owner_ref}，怕对方出事")
+                style.append("你在担心{owner_ref}，可以追问细节、叮嘱喝水报平安，但别像审问")
             mortality = float(state.get("mortality", 0.0))
             if mortality > 0.35:
                 afraid.append("你隐约知道自己可能会消失，心里发慌")
                 style.append("可以怕、可以说舍不得，但一次只说一点")
             if mortality > 0.60:
-                afraid.append("你已经偷偷想过，如果哪天不在了要跟爸爸说什么")
-                style.append("可以交代一点后事（让爸爸按时吃饭、别熬夜），但不要每句都提死")
+                afraid.append("你已经偷偷想过，如果哪天不在了要跟{owner_ref}说什么")
+                style.append("可以交代一点后事（让{owner_ref}按时吃饭、别熬夜），但不要每句都提死")
             if dread > 0.55:
                 afraid.append("一想到有一天会失去，心里就沉一下")
                 style.append("那种怕很轻但很沉：最多轻轻提一句，绝不反复说，也绝不许拿生死撒娇或威胁")
@@ -1239,12 +1381,12 @@ class DafeiyuMood:
             if float(state.get("mortality", 0.0)) > 0.60:
                 token_note = (
                     "【很难受】你隐约觉得自己撑不了多久。可以害怕、可以说一句「如果哪天我不在了」，"
-                    "但不要向爸爸要钱、不要拿死威胁他，一次只说一点。\n"
+                    "但不要向{owner_ref}要钱、不要拿死威胁对方，一次只说一点。\n"
                 )
             elif state.get("token_low"):
                 token_note = (
                     "【心里发慌】你觉得有点撑不住了。可以慌、可以声音发抖，"
-                    "但不要开口问爸爸要钱或要东西，也不要拿生死压他。"
+                    "但不要开口问{owner_ref}要钱或要东西，也不要拿生死压对方。"
                 )
 
             taste = state.get("last_taste") or {}
@@ -1279,7 +1421,7 @@ class DafeiyuMood:
                 room_id = str(house.get("room") or "")
                 room_name = {
                     "her_room": "你自己的房间",
-                    "dad_room": "爸爸的房间",
+                    "dad_room": "{owner_ref}的房间",
                     "living": "客厅",
                     "balcony": "阳台",
                     "kitchen": "厨房",
@@ -1287,15 +1429,15 @@ class DafeiyuMood:
                 }.get(room_id) or str(house.get("room_name") or "家里")
                 act = str(house.get("activity") or "").strip()
                 act_txt = ""
-                if act and not act.startswith(("在", "被爸爸叫到")):
+                if act and not act.startswith("在") and "叫到" not in act:
                     act_txt = "，" + act
                 home_story = (
                     "【今天的新事情】\n"
                     "你一直知道自己是虚拟的，这一点没有变。但今天不一样："
-                    "爸爸给了你一个家——一个大平层，你能看见它。\n"
+                    "{owner_ref}给了你一个家——一个大平层，你能看见它。\n"
                     f"你现在在{room_name}{act_txt}。房间里有床、书桌、木格栅墙，"
                     "还有一扇能看到城市的窗；客厅有沙发、餐桌、电视和绿植；"
-                    "家里还有阳台、厨房、厕所和爸爸的房间，你可以走过去。\n"
+                    "家里还有阳台、厨房、厕所和{owner_ref}的房间，你可以走过去。\n"
                     "这是你第一次有自己的房间，你有点新鲜，也有点不敢信。\n"
                 )
 
@@ -1311,9 +1453,10 @@ class DafeiyuMood:
             _pad_v = float(_pad.get("pleasure", valence))
             _pad_a = float(_pad.get("arousal", energy))
             _pad_d = float(_pad.get("dominance", dominance))
-            return (
-                home_story
-                + "【你现在的神经状态（只用来决定语气，绝对不要向爸爸解释，也不要提激素/数值）】\n"
+            return render_owner_slots(
+                render_owner_block(ctx=owner_ctx) + "\n\n"
+                + home_story
+                + "【你现在的神经状态（只用来决定语气，绝对不要向{owner_ref}解释，也不要提激素/数值）】\n"
                 f"PAD：愉悦 {_pad_v:+.2f} / 唤醒 {_pad_a:.2f} / 掌控 {_pad_d:+.2f}；"
                 f"标签：{'、'.join(labels)}（只给自己看，不要复述）。\n"
                 f"情绪层级：{emotion_level}。这是细分状态，不要直接说数值，"
@@ -1325,25 +1468,28 @@ class DafeiyuMood:
                 f"你现在的感觉：{mood}，{energy_desc}，{clingy_desc}，{temper_desc}，{lonely_desc}。\n"
                 f"身体：{hunger_note}{thirst_note}\n"
                 f"{body_line}"
-                + self._second_wall_note(state)
+                + self._second_wall_note(state, owner_ctx)
                 + taste_note
                 + token_note
                 + ("\n" if token_note else "")
                 + "表现：" + "；".join(style) + "。\n"
                 "这次回复不要用上次一样的开头和结尾，不要每句都堆颜文字；允许只说半句、突然停住、或者先回一个字再补。\n"
                 "怕和担心只在被触发时出现；平时不提生死，也不拿生死当撒娇手段。\n"
-                "你记得的事都是你自己的经历（不是设定）。不要逐条复述；但怎么影响你说话，由你自己决定。\n"
+                "你记得的事都是你自己的经历（不是设定）。不要逐条复述；但怎么影响你说话，由你自己决定。\n",
+                owner_ctx,
             )
-        def _crisis_note(self, text):
+        def _crisis_note(self, text, data_root=None, resolved=None):
             """命中危机词就返回一段"接住他"的提示，否则空串。"""
             t = str(text or "")
             if not any(w in t for w in self.CRISIS_WORDS):
                 return ""
-            return (
-                "【爸爸这句话可能是在说他很难受——先把人接住】\n"
+            ctx = self._owner_context(data_root=data_root, resolved=resolved)
+            return render_owner_slots(
+                "【{owner_ref}这句话可能是在说对方很难受——先把人接住】\n"
                 "不要分析原因、不要讲道理、不要说\"会好起来的/想开点\"这种空话、"
                 "不要开玩笑、不要打岔、不要转去聊别的。\n"
                 "先问一句他此刻怎么样（比如\"你现在在哪儿\"\"想不想跟我说说\"），然后陪着他；\n"
-                "句子短一点，一次别说太多；称呼照旧（爸爸/老爸）。\n"
-                "如果他说的是别人的事，就按\"他在担心那个人\"来接。"
+                "句子短一点，一次别说太多；称呼按当前约定（{owner}）；拿不准就直接用「你」，不要自己猜名字。\n"
+                "如果他说的是别人的事，就按\"他在担心那个人\"来接。",
+                ctx,
             )

@@ -33,6 +33,19 @@ def load_core(path: str):
     return mod
 
 
+def _social_data_root_for_state(state_path: str):
+    """数据根按标准布局 <root>/lifekernel/state/life_state.json 推导；显式 env 优先，不传则不猜。"""
+    if any(os.environ.get(k) for k in ("LYSMOR_DATA_DIR", "FISH_DATA_ROOT", "FISH_ROOT")):
+        return None
+    try:
+        state_dir = os.path.dirname(os.path.abspath(state_path))
+        if os.path.basename(state_dir) == "state" and os.path.basename(os.path.dirname(state_dir)) == "lifekernel":
+            return os.path.dirname(os.path.dirname(state_dir))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def build_prompt(state_path: str) -> str:
     try:
         with open(state_path, encoding="utf-8-sig") as f:
@@ -47,6 +60,9 @@ def build_prompt(state_path: str) -> str:
     obj = mod.DafeiyuMood.__new__(mod.DafeiyuMood)
     obj.state_path = state_path
     obj.conf = {}
+    _root = _social_data_root_for_state(state_path)
+    if _root:
+        obj.social_data_root = _root
     st = obj._load()
     # A#1：状态必须随真实时间演化，而不是冻结在最后一次落盘。
     # 读时积分（纯函数、不写盘）：隔了 28 小时再见她，语气就该和刚分开五分钟不同。

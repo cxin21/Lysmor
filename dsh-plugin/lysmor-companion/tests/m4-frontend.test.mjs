@@ -325,7 +325,7 @@ test('client.js 静态：旧 Number(item.priority) || 3 与硬编码 motion(...,
   assert.equal(clientSrc.includes('model.motion(action, 0, 3)'), false, 'F-1：live2dDispatch 硬编码 3 必须移除')
   assert.ok(clientSrc.includes('Number.isFinite(Number(item.priority)) ? Number(item.priority) : 2'), 'motion 默认 2 且保留显式 0')
   assert.ok(clientSrc.includes('var pr = Number.isFinite(Number(priority)) ? Number(priority) : 2'), 'dispatch 同样默认 NORMAL=2 且保留 0')
-  assert.ok(clientSrc.includes('live2dInvokeMotion(model, action, 0, pr)'), 'dispatch 经统一拒绝记录路径')
+  assert.ok(clientSrc.includes('live2dInvokeMotion(model, groupKey, 0, pr)'), 'dispatch 经统一拒绝记录路径（支持模型 motion 组名大小写不敏感匹配）')
   assert.ok(clientSrc.includes('__lysmorMotionRejected'), 'F-2：拒绝记录窗口存在')
   assert.ok(clientSrc.includes('动作被模型拒绝'), 'F-2：拒绝要有可见提示')
 })
@@ -486,14 +486,14 @@ test('client.js VM：healthStatusOf 只接受四态；extractTimings 优先 rece
   assert.equal(t.fmtClock(''), '—')
 })
 
-test('client.js 静态：通话线轮询 /talk/state 且不可用显示「通话线不可用」', () => {
-  assert.ok(clientSrc.includes("talkState: '/__lysmor-companion/talk/state'"))
-  assert.ok(clientSrc.includes('fetchJson(API.talkState)'))
-  assert.ok(clientSrc.includes('talkStateUnavailable'))
-  assert.ok(clientSrc.includes('通话线不可用'))
-  assert.ok(clientSrc.includes('HER_UI.talkUnavailable'), '通话条/视频通话条使用同一 talk 不可用状态')
-  const occurrences = clientSrc.split('通话线不可用').length - 1
-  assert.ok(occurrences >= 2, '两条通话条（弹窗 + 视频窗）都应显示不可用提示')
+test('client.js 静态：全局通话 HUD 与 /call/state；旧 Talk 通话线提示已移除', () => {
+  assert.ok(clientSrc.includes("callState: '/__lysmor-companion/call/state'"))
+  assert.ok(clientSrc.includes("callStart: '/__lysmor-companion/call/start'"))
+  assert.ok(clientSrc.includes('fetchJson(API.callState)'))
+  assert.ok(clientSrc.includes('HerCallHUD'))
+  assert.ok(clientSrc.includes('data-lysmor-call-hud'))
+  assert.equal(clientSrc.includes('通话线不可用'), false)
+  assert.equal(clientSrc.includes('HER_UI.talkUnavailable'), false)
 })
 
 test('client.js VM：talkStateUnavailable 对失败/降级/探针失败为 true，对未启用/正常为 false', () => {

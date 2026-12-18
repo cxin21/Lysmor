@@ -20,6 +20,8 @@ export const ADDRESSEE_DEFAULTS = Object.freeze({
     serviceUrl: '',
     serviceToken: '',
     serviceTimeoutMs: 800,
+    diarizeTimeoutMs: 1200,
+    failCloseOnUnavailable: false,
   }),
   bargeGate: Object.freeze({ enabled: true }),
 })
@@ -91,6 +93,17 @@ export function sanitizeAddresseeEvidence(raw) {
     if (raw.duringPlayback === true) out.duringPlayback = true
     if (typeof raw.echoRisk === 'number' && Number.isFinite(raw.echoRisk) && raw.echoRisk >= 0 && raw.echoRisk <= 1) out.echoRisk = raw.echoRisk
     if (typeof raw.speechMs === 'number' && Number.isFinite(raw.speechMs) && raw.speechMs >= 0) out.speechMs = raw.speechMs
+    // 声纹拆分元数据（说话人档案标签、片段归属、是否经过 diarization）；只读透传，不改变旧判定语义。
+    if (typeof raw.speakerKey === 'string' && raw.speakerKey) out.speakerKey = raw.speakerKey.slice(0, 120)
+    if (typeof raw.speakerLabel === 'string' && raw.speakerLabel) out.speakerLabel = raw.speakerLabel.slice(0, 80)
+    if (typeof raw.personId === 'string' && raw.personId) out.personId = raw.personId.slice(0, 120)
+    // 侧车 /diarize 签发的一次性内存凭据：仅供 /voice/say 转发 /call/utterance，不参与本地声纹判定。
+    if (typeof raw.voiceToken === 'string' && raw.voiceToken) out.voiceToken = raw.voiceToken.slice(0, 120)
+    if (raw.profileMatched === true) out.profileMatched = true
+    if (typeof raw.owner === 'boolean') out.owner = raw.owner
+    if (raw.diarized === true) out.diarized = true
+    if (typeof raw.segmentStartMs === 'number' && Number.isFinite(raw.segmentStartMs) && raw.segmentStartMs >= 0) out.segmentStartMs = Math.round(raw.segmentStartMs)
+    if (typeof raw.segmentEndMs === 'number' && Number.isFinite(raw.segmentEndMs) && raw.segmentEndMs >= 0) out.segmentEndMs = Math.round(raw.segmentEndMs)
     return out
   } catch {
     return defaultEvidence()
@@ -272,7 +285,24 @@ export function createAddresseeJudge(opts) {
       // 声纹 other 仍可被语义层覆盖为 her（非主人直接对她说）；其余规则早停。
       if (rule && rule.reason !== 'voiceprint-other') return finish(Object.assign({}, rule, { respond: rule.target === 'her' }))
       let semantic = null
-      if (cfg.semanticEnabled !== false && typeof callModel === 'function') {
+      if (cfg.semanticEnabled !== false && typeof o.semanticJudge === 'function') {
+        // 通话分支模式：语义层由可见 Listener 子代理分支给建议；规则仍在上方毫秒级早停。
+        try {
+          const baseCtx = isPlainObject(it.context) ? it.context : {}
+          const sem = await o.semanticJudge({
+            text: it.text,
+            acoustic: ac,
+            context: Object.assign({}, baseCtx, { duringPlayback: ac.duringPlayback === true }),
+            config: cfg,
+            session: it.session,
+            utteranceId: it.utteranceId,
+          })
+          const parsed = parseAddresseeOutput(sem)
+          if (parsed && parsed.target !== 'uncertain' && parsed.confidence >= cfg.minConfidence) semantic = parsed
+        } catch {
+          semantic = null
+        }
+      } else if (cfg.semanticEnabled !== false && typeof callModel === 'function') {
         const baseCtx = isPlainObject(it.context) ? it.context : {}
         const { system, user } = buildAddresseePrompt({ text: it.text, context: Object.assign({}, baseCtx, { duringPlayback: ac.duringPlayback === true }) })
         const ctrl = new AbortController()

@@ -48,12 +48,40 @@ export const DEFAULTS = {
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800, diarizeTimeoutMs: 1200, failCloseOnUnavailable: false },
     // M7 Stage 1：播放态 barge 说话人门（默认开启；无 provider 或关闭时与旧路径完全一致）。
     bargeGate: { enabled: true },
   },
   // M3-4：通话旁路线 T（§5.4 / §3.9）；默认关闭，关时走 O4 单线。
   talk: { enabled: false, carrier: 'probe', maxTokens: 160, firstAudioBudgetMs: 1200 },
+  // 2026-12-18 通话可见分支（v4）：DSH 本地子代理 fork 分支做语义判听/语音表达/闲聊；
+  // enabled 且宿主 subagents+fork provider 可用时生效，否则透明退回旧路径。旧分支不自动删除。
+  callBranches: {
+    enabled: true,
+    provider: 'fork',
+    reasoningEffort: 'off',
+    listenerTimeoutMs: 12000,
+    speakerTimeoutMs: 15000,
+    talkTimeoutMs: 12000,
+    meetingTimeoutMs: 10000,
+    // 真实模型（deepseek-v4.1-flash 经 anthropic-messages 网关）的 reasoning 内容也计入 maxTokens；
+    // 160/320 的旧上限会被 reasoning 吃满（stopReason=max-tokens、正文空/JSON 截断），分支必失败。
+    // 512 仍远小于超时与宿主上限，给最终口语/JSON 留足输出空间。
+    listenerMaxTokens: 512,
+    speakerMaxTokens: 512,
+    talkMaxTokens: 512,
+    meetingMaxTokens: 512,
+    listenerMinConfidence: 0.65,
+    meetingMode: false,
+    retryStaleOnce: true,
+    fallbackSpeech: true,
+    // v5：默认主路径本地渲染 speakable 直接入 TTS；branch 仅作可选回退。
+    speechMode: 'local',
+    speechMaxChars: 96,
+    classifierEnabled: true,
+    classifierBudgetMs: 800,
+    classifierMaxTokens: 96,
+  },
   // M3-4：进度静默 nudge（§5.5 / §3.9）；默认关闭，永不触发。
   progress: { nudgeEnabled: false, nudgeAfterMs: 20000, nudgeEveryMs: 30000 },
   // M4-1：W 线上下文装配（§5.6）。assemblerEnabled=false 回滚到旧 800/1500ms + stale 路径；
@@ -118,8 +146,8 @@ export const DEFAULTS = {
       preview: false,
       previewMinMs: 400,
       reopenMs: 800,
-      // 2026-12-18 语音体验：默认静音等待 1800ms 才判说完（原 700ms 会在自然停顿处提前提交）；单段上限 30000ms。
-      silenceMs: 1800,
+      // 2026-12-18 语音体验：默认静音等待 800ms，降低说话结束到识别的空窗；可配置到 10000ms。
+      silenceMs: 800,
       maxSegmentMs: 30000,
     },
   },
@@ -208,15 +236,28 @@ const NUM_RANGES = {
   'addressee.speaker.matchThreshold': [0, 1, false],
   'addressee.speaker.rejectThreshold': [0, 1, false],
   'addressee.speaker.probeTimeoutMs': [10, 1000, true],
+  'addressee.speaker.diarizeTimeoutMs': [200, 5000, true],
   'talk.maxTokens': [16, 1000, true],
   'talk.firstAudioBudgetMs': [200, 10000, true],
+  'callBranches.listenerTimeoutMs': [200, 30000, true],
+  'callBranches.speakerTimeoutMs': [200, 30000, true],
+  'callBranches.talkTimeoutMs': [200, 30000, true],
+  'callBranches.meetingTimeoutMs': [200, 30000, true],
+  'callBranches.listenerMaxTokens': [32, 1000, true],
+  'callBranches.speakerMaxTokens': [32, 1000, true],
+  'callBranches.talkMaxTokens': [16, 1000, true],
+  'callBranches.meetingMaxTokens': [32, 1000, true],
+  'callBranches.listenerMinConfidence': [0, 1, false],
+  'callBranches.speechMaxChars': [24, 400, true],
+  'callBranches.classifierBudgetMs': [120, 3000, true],
+  'callBranches.classifierMaxTokens': [32, 400, true],
   'progress.nudgeAfterMs': [1000, 600000, true],
   'progress.nudgeEveryMs': [1000, 600000, true],
 }
-const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled', 'addressee.bargeGate.enabled']
+const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled', 'addressee.speaker.failCloseOnUnavailable', 'addressee.bargeGate.enabled', 'callBranches.enabled', 'callBranches.meetingMode', 'callBranches.retryStaleOnce', 'callBranches.fallbackSpeech', 'callBranches.classifierEnabled']
 const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
 const ADDRESSEE_DEFAULT_WAKE_WORDS = ['小满', '小满同学', 'Lysmor']
-const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 }
+const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800, diarizeTimeoutMs: 1200, failCloseOnUnavailable: false }
 const ADDRESSEE_DEFAULT_BARGE_GATE = { enabled: true }
 const ADDRESSEE_WAKE_MAX_ITEMS = 16
 const ADDRESSEE_WAKE_MAX_CHARS = 32
@@ -450,7 +491,40 @@ export function normalizeConfig(cfg) {
     fixes.push({ key: 'gate.defaultRoute', from: rawRoute, to: 'work' })
   }
   normalizeAddressee(out, fixes)
+  normalizeCallBranches(out, fixes)
   return { config: out, fixes }
+}
+
+/** callBranches 补齐与专属归一：缺省字段补默认，provider 只允许 fork/spawn 且默认为 fork。 */
+function normalizeCallBranches(out, fixes) {
+  const defaults = DEFAULTS.callBranches
+  const raw = out.callBranches
+  if (raw === undefined) return
+  if (!isObj(raw)) {
+    out.callBranches = JSON.parse(JSON.stringify(defaults))
+    fixes.push({ key: 'callBranches', from: raw, to: JSON.parse(JSON.stringify(defaults)) })
+    return
+  }
+  const cb = raw
+  for (const key of Object.keys(defaults)) {
+    if (cb[key] === undefined) cb[key] = JSON.parse(JSON.stringify(defaults[key]))
+  }
+  if (cb.provider !== 'fork') {
+    const from = cb.provider
+    cb.provider = 'fork'
+    fixes.push({ key: 'callBranches.provider', from, to: 'fork' })
+  }
+  const efforts = ['off', 'low', 'medium', 'high', 'inherit']
+  if (typeof cb.reasoningEffort !== 'string' || efforts.indexOf(cb.reasoningEffort) < 0) {
+    const from = cb.reasoningEffort
+    cb.reasoningEffort = defaults.reasoningEffort
+    fixes.push({ key: 'callBranches.reasoningEffort', from, to: cb.reasoningEffort })
+  }
+  if (cb.speechMode !== 'local' && cb.speechMode !== 'branch') {
+    const from = cb.speechMode
+    cb.speechMode = defaults.speechMode
+    fixes.push({ key: 'callBranches.speechMode', from, to: cb.speechMode })
+  }
 }
 
 /** 纯函数配置迁移（M4-5 §3.9 / §7.3）：
@@ -808,6 +882,7 @@ export function configMeta(cfg) {
   const ad = (cfg && cfg.addressee && typeof cfg.addressee === 'object') ? cfg.addressee : {}
   const sp = (ad.speaker && typeof ad.speaker === 'object') ? ad.speaker : {}
   const bg = (ad.bargeGate && typeof ad.bargeGate === 'object') ? ad.bargeGate : {}
+  const cb = (cfg && cfg.callBranches && typeof cfg.callBranches === 'object') ? cfg.callBranches : {}
   return {
     sections: [
       {
@@ -886,7 +961,7 @@ export function configMeta(cfg) {
           { key: 'voice.speakMaxChars', label: '每轮朗读总字数上限（0=不限）', type: 'number', min: 0, max: 20000, step: 100, value: cfg.voice.speakMaxChars, source: 'config.json → voice.speakMaxChars', desc: 'H-4：每个 W 线 turn 实际送入 TTS 的朗读文本上限（按码点计、句末优先截断；写回与记忆仍保留完整文本）。默认 800，长报告只念前缀，其余在屏幕上。0 = 不限制。' },
           { key: 'voice.streamSpeak', label: '流式投机朗读', type: 'boolean', value: cfg.voice.streamSpeak !== false, source: 'config.json → voice.streamSpeak', desc: '开启时边生成边念（检测到工作轮/工具调用会撤回未播旁白）；关闭则整轮静音、只在轮末朗读最终回复。' },
           { key: 'voice.graceMs', label: '首句投机窗口（毫秒）', type: 'number', min: 0, max: 5000, step: 50, value: cfg.voice.graceMs, source: 'config.json → voice.graceMs', desc: '流式首句入队前等待的窗口；窗口内出现工具调用则丢弃该旁白。' },
-          { key: 'voice.asr.silenceMs', label: '静音断句等待（毫秒）', type: 'number', min: 300, max: 10000, step: 100, value: cfg.voice.asr.silenceMs, source: 'config.json → voice.asr.silenceMs', desc: '说话停顿达到该时长才判说完并提交；默认 1800ms（原 700ms 太短，会在自然停顿处截断）。' },
+          { key: 'voice.asr.silenceMs', label: '静音断句等待（毫秒）', type: 'number', min: 300, max: 10000, step: 100, value: cfg.voice.asr.silenceMs, source: 'config.json → voice.asr.silenceMs', desc: '说话停顿达到该时长才判说完并提交；默认 800ms，降低反馈延迟；可调高到 1800ms 以上减少自然停顿截断。' },
           { key: 'voice.asr.maxSegmentMs', label: '单段最长语音（毫秒）', type: 'number', min: 3000, max: 120000, step: 1000, value: cfg.voice.asr.maxSegmentMs, source: 'config.json → voice.asr.maxSegmentMs', desc: '连续说话超过该时长强制切段；默认 30000ms。' },
           { key: 'playback.concurrency', label: '播放并发数', type: 'number', min: 1, max: 4, step: 1, value: (cfg.playback && cfg.playback.concurrency != null) ? cfg.playback.concurrency : 2, source: 'config.json → playback.concurrency', desc: 'TTS 预取/播放并发上限（1..4，默认 2）；实际播放队列按该值并行。' },
         ],
@@ -896,7 +971,7 @@ export function configMeta(cfg) {
       {
         id: 'addressee',
         title: '说话对象感知（旁聊过滤 / 打断门 / 本地声纹）',
-        note: '全双工插话的说话人判定。默认 fail-open（1:1 通话中阿澈说话默认算对她）；本地声纹 provider 需另外启动 code/lab/voice/speaker_service.py 并登记 owner 声纹（people/voices.npz + people.json，见脚本文件头）；provider=none 时不启动侧车、不加载模型。barge 门只在朗读中声纹判为旁人（且非唤醒词）时抑制暂停/打断；无 provider/超时/异常时保持旧打断行为。',
+        note: '全双工插话的说话人判定。默认 fail-open（1:1 通话中当前用户说话默认算对她）；本地声纹 provider 需另外启动 code/lab/voice/speaker_service.py 并登记 owner 声纹（people/voices.npz + people.json，见脚本文件头）；provider=none 时不启动侧车、不加载模型。barge 门只在朗读中声纹判为旁人（且非唤醒词）时抑制暂停/打断；无 provider/超时/异常时保持旧打断行为。',
         items: [
           { key: 'addressee.enabled', label: '启用说话对象判定', type: 'boolean', value: ad.enabled !== false, source: 'config.json → addressee.enabled', desc: '关闭后所有语音输入走旧的插话链路（不判定说话对象）。' },
           { key: 'addressee.semanticEnabled', label: '启用语义兜底判定', type: 'boolean', value: ad.semanticEnabled !== false, source: 'config.json → addressee.semanticEnabled', desc: '规则证据不足时调用一次分类模型判断是否在对她说话；超时/失败回退默认目标，不阻塞交付。' },
@@ -909,9 +984,34 @@ export function configMeta(cfg) {
           { key: 'addressee.speaker.serviceUrl', label: '本地声纹侧车地址（http/https）', type: 'text', value: sp.serviceUrl || '', source: 'config.json → addressee.speaker.serviceUrl', desc: '例如 http://127.0.0.1:8765/verify；仅本机回环（127.0.0.1 / localhost / ::1），必须 http/https，不带账号密码、查询串或 hash；不接受重定向。' },
           { key: 'addressee.speaker.serviceToken', label: '侧车 Bearer Token（可选）', type: 'password', value: sp.serviceToken || '', source: 'config.json → addressee.speaker.serviceToken', desc: '有值时插件调用侧车会带 Authorization: Bearer；保存后回显为 ***，不会泄漏或写成 ***。' },
           { key: 'addressee.speaker.serviceTimeoutMs', label: '侧车代理超时（毫秒）', type: 'number', min: 100, max: 5000, step: 50, value: sp.serviceTimeoutMs, source: 'config.json → addressee.speaker.serviceTimeoutMs', desc: '插件等待本地声纹侧车上游响应的超时；失败/超时客户端回退无证据（旧行为）。' },
-          { key: 'addressee.speaker.matchThreshold', label: '本人匹配阈值', type: 'number', min: 0, max: 1, step: 0.01, value: sp.matchThreshold, source: 'config.json → addressee.speaker.matchThreshold', desc: 'cosine ≥ 该值判为阿澈本人（默认 0.70）。' },
+          { key: 'addressee.speaker.matchThreshold', label: '本人匹配阈值', type: 'number', min: 0, max: 1, step: 0.01, value: sp.matchThreshold, source: 'config.json → addressee.speaker.matchThreshold', desc: 'cosine ≥ 该值判为当前用户本人（默认 0.70）。' },
           { key: 'addressee.speaker.rejectThreshold', label: '旁人拒绝阈值', type: 'number', min: 0, max: 1, step: 0.01, value: sp.rejectThreshold, source: 'config.json → addressee.speaker.rejectThreshold', desc: 'cosine ≤ 该值判为旁人（默认 0.45）；中间区间交语义判定。也用于 barge 门。' },
           { key: 'addressee.speaker.probeTimeoutMs', label: '客户端声纹探测等待（毫秒）', type: 'number', min: 10, max: 1000, step: 10, value: sp.probeTimeoutMs, source: 'config.json → addressee.speaker.probeTimeoutMs', desc: '客户端等待声纹结果（与 ASR 并发）的预算；超时保持 ownerScore=null（旧行为）。' },
+          { key: 'addressee.speaker.diarizeTimeoutMs', label: '声纹拆分等待预算（毫秒）', type: 'number', min: 200, max: 5000, step: 100, value: sp.diarizeTimeoutMs != null ? sp.diarizeTimeoutMs : 1200, source: 'config.json → addressee.speaker.diarizeTimeoutMs', desc: '说完后同步等待本地声纹拆分的上限；超时直接回退单段 ASR，避免长时间静默。默认 1200ms。' },
+          { key: 'addressee.speaker.failCloseOnUnavailable', label: '声纹不可用时拒绝投递', type: 'boolean', value: sp.failCloseOnUnavailable === true, source: 'config.json → addressee.speaker.failCloseOnUnavailable', desc: '默认关闭：声纹侧车故障/超时导致没有任何声学证据时放行并标记降级，避免整通电话失声；开启后失败一律忽略。明确识别出的旁人、灰区仍拒绝。' },
+        ],
+      },
+      {
+        id: 'callBranches',
+        title: '通话可见分支（DSH 子代理会话）',
+        note: '音/视频通话热控制：规则快路径 → 轻量语义分类器 → 可见 Listener 分支兜底；W 结果默认本地渲染短 speakable 直接 TTS（不再等第二个 Speaker 冷 fork）；Talk 闲聊仍走可见分支。W 任一 seq 更新后旧分支冻结保留、不自动删除；分支无工具/不写回。需要宿主提供 subagents 与 fork provider，否则自动回落旧路径。',
+        items: [
+          { key: 'callBranches.enabled', label: '启用通话可见分支', type: 'boolean', value: cb.enabled !== false, source: 'config.json → callBranches.enabled', desc: '打开且宿主 subagents + fork provider 可用时生效；关闭恢复旧直连语义与 W 原文朗读路径。' },
+          { key: 'callBranches.provider', label: '子代理 provider', type: 'text', value: cb.provider || 'fork', source: 'config.json → callBranches.provider', desc: '只允许 fork（继承 W 已完成轮次上下文）；非法值归一为 fork。' },
+          { key: 'callBranches.listenerTimeoutMs', label: 'Listener 超时（毫秒）', type: 'number', min: 200, max: 30000, step: 100, value: cb.listenerTimeoutMs, source: 'config.json → callBranches.listenerTimeoutMs', desc: '语义判听分支等待上限；超时只冻结/中断该活分支，不回应不插入；旧分支保留不删。' },
+          { key: 'callBranches.reasoningEffort', label: '分支模型思考强度', type: 'string', value: cb.reasoningEffort, source: 'config.json → callBranches.reasoningEffort', desc: 'off/low/medium/high/inherit；默认 off：分支只做判听/短口语稿，关闭思考降低延迟；inherit 则沿用父会话设置。需当前模型支持所选档位。' },
+          { key: 'callBranches.speakerTimeoutMs', label: 'Speaker 超时（毫秒）', type: 'number', min: 200, max: 30000, step: 100, value: cb.speakerTimeoutMs, source: 'config.json → callBranches.speakerTimeoutMs', desc: '任务完成口语稿等待上限；超时走短模板/静音，绝不读 W 全文。' },
+          { key: 'callBranches.talkTimeoutMs', label: 'Talk 超时（毫秒）', type: 'number', min: 200, max: 30000, step: 100, value: cb.talkTimeoutMs, source: 'config.json → callBranches.talkTimeoutMs', desc: '闲聊分支等待上限；失败回 O4 ack，不假装成功。' },
+          { key: 'callBranches.listenerMinConfidence', label: 'Listener 最低置信度', type: 'number', min: 0, max: 1, step: 0.01, value: cb.listenerMinConfidence, source: 'config.json → callBranches.listenerMinConfidence', desc: '低于该值的 Listener 建议视为非法，不回应不插入。' },
+          { key: 'callBranches.meetingMode', label: '会议记录策略（默认只记不答）', type: 'boolean', value: cb.meetingMode === true, source: 'config.json → callBranches.meetingMode', desc: '开启后 Listener prompt 按会议策略默认不回应，只有明确叫小满/称呼/直接提问才回应；进入 Listener 的语音由可见 Meeting 分支压缩为本地会议笔记（不写 W 记忆），可用 /__lysmor-companion/voice/meeting/notes 查看。' },
+          { key: 'callBranches.meetingTimeoutMs', label: 'Meeting 超时（毫秒）', type: 'number', min: 200, max: 30000, step: 100, value: cb.meetingTimeoutMs, source: 'config.json → callBranches.meetingTimeoutMs', desc: '会议记录分支等待上限；超时/非法则本条不记录，不影响 Listener 回应与 W。' },
+          { key: 'callBranches.meetingMaxTokens', label: 'Meeting 输出 token 上限', type: 'number', min: 32, max: 1000, step: 16, value: cb.meetingMaxTokens, source: 'config.json → callBranches.meetingMaxTokens', desc: '单条会议笔记生成的最大 token。' },
+          { key: 'callBranches.retryStaleOnce', label: 'W 更新时最多重拉一次', type: 'boolean', value: cb.retryStaleOnce !== false, source: 'config.json → callBranches.retryStaleOnce', desc: '分支运行中 W 更新导致 stale 时，最多用最新 W 新拉重试一次；关闭则直接安全失败。旧分支始终保留。' },
+          { key: 'callBranches.fallbackSpeech', label: 'Speaker 失败短模板兜底', type: 'boolean', value: cb.fallbackSpeech !== false, source: 'config.json → callBranches.fallbackSpeech', desc: 'Speaker 分支失败/非法时念固定短模板（如「这边做完了，详细结果在屏幕上了」）；关闭则静音。绝不回退读 W 全文。' },
+          { key: 'callBranches.speechMode', label: '终稿语音模式（local / branch）', type: 'text', value: cb.speechMode || 'local', source: 'config.json → callBranches.speechMode', desc: 'local（默认）：W canonical final 本地抽取短 speakable 立即 TTS；branch：兼容旧 Speaker 分支整轮改写（延迟更高）。' },
+          { key: 'callBranches.speechMaxChars', label: '终稿语音短稿上限（字）', type: 'number', min: 24, max: 400, step: 8, value: cb.speechMaxChars || 96, source: 'config.json → callBranches.speechMaxChars', desc: '本地渲染最多朗读的字数；超出只取结论句，其余留在屏幕。' },
+          { key: 'callBranches.classifierEnabled', label: '启用轻量热控制分类器', type: 'boolean', value: cb.classifierEnabled !== false, source: 'config.json → callBranches.classifierEnabled', desc: '规则无法高置信判断时，先调一次短上下文分类模型；失败/超时再回退可见 Listener 分支。' },
+          { key: 'callBranches.classifierBudgetMs', label: '热控制分类器预算（毫秒）', type: 'number', min: 120, max: 3000, step: 20, value: cb.classifierBudgetMs || 800, source: 'config.json → callBranches.classifierBudgetMs', desc: '轻量语义分类等待上限；超时交可见分支，避免长时间沉默。' },
         ],
       },
       {

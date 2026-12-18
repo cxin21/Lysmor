@@ -1,0 +1,428 @@
+{
+  "schema_version": 1,
+  "revision": 20,
+  "last_event_id": "evt_20",
+  "digest": "sha256:learned-fixture",
+  "self": {
+    "id": "self",
+    "name": "小满"
+  },
+  "owner_id": "p_owner",
+  "persons": {
+    "p_owner": {
+      "id": "p_owner",
+      "display_name": "阿澈",
+      "provisional": false,
+      "is_owner": true,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [
+        "澈"
+      ],
+      "claims": {
+        "formal_name": [
+          {
+            "id": "clm_owner_name",
+            "event_id": "evt_clm_owner_name",
+            "subject_type": "person",
+            "subject_id": "p_owner",
+            "field": "formal_name",
+            "value": "阿澈",
+            "layer": "confirmed",
+            "status": "active",
+            "writer": "owner",
+            "basis": "owner_explicit",
+            "confidence": 1,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": true
+          }
+        ]
+      },
+      "current": {
+        "formal_name": {
+          "id": "clm_owner_name",
+          "event_id": "evt_clm_owner_name",
+          "subject_type": "person",
+          "subject_id": "p_owner",
+          "field": "formal_name",
+          "value": "阿澈",
+          "layer": "confirmed",
+          "status": "active",
+          "writer": "owner",
+          "basis": "owner_explicit",
+          "confidence": 1,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": true
+        }
+      },
+      "relations": [],
+      "addresses": []
+    },
+    "p_friend": {
+      "id": "p_friend",
+      "display_name": "小林",
+      "provisional": false,
+      "is_owner": false,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [
+        "林林"
+      ],
+      "claims": {
+        "impression": [
+          {
+            "id": "clm_friend_imp",
+            "event_id": "evt_clm_friend_imp",
+            "subject_type": "person",
+            "subject_id": "p_friend",
+            "field": "impression",
+            "value": "最近感觉和他更亲近了",
+            "layer": "learned",
+            "status": "active",
+            "writer": "self",
+            "basis": "observed",
+            "confidence": 0.7,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": false
+          }
+        ],
+        "nickname_heard": [
+          {
+            "id": "clm_friend_nick",
+            "event_id": "evt_clm_friend_nick",
+            "subject_type": "person",
+            "subject_id": "p_friend",
+            "field": "nickname_heard",
+            "value": "小林",
+            "layer": "learned",
+            "status": "active",
+            "writer": "self",
+            "basis": "observed",
+            "confidence": 0.7,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": false
+          }
+        ]
+      },
+      "current": {
+        "impression": {
+          "id": "clm_friend_imp",
+          "event_id": "evt_clm_friend_imp",
+          "subject_type": "person",
+          "subject_id": "p_friend",
+          "field": "impression",
+          "value": "最近感觉和他更亲近了",
+          "layer": "learned",
+          "status": "active",
+          "writer": "self",
+          "basis": "observed",
+          "confidence": 0.7,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": false
+        },
+        "nickname_heard": {
+          "id": "clm_friend_nick",
+          "event_id": "evt_clm_friend_nick",
+          "subject_type": "person",
+          "subject_id": "p_friend",
+          "field": "nickname_heard",
+          "value": "小林",
+          "layer": "learned",
+          "status": "active",
+          "writer": "self",
+          "basis": "observed",
+          "confidence": 0.7,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": false
+        }
+      },
+      "relations": [],
+      "addresses": []
+    },
+    "p_new": {
+      "id": "p_new",
+      "display_name": "小区门口那位阿姨",
+      "provisional": true,
+      "is_owner": false,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [],
+      "claims": {
+        "impression": [
+          {
+            "id": "clm_new_imp",
+            "event_id": "evt_clm_new_imp",
+            "subject_type": "person",
+            "subject_id": "p_new",
+            "field": "impression",
+            "value": "看起来总是带着小狗",
+            "layer": "learned",
+            "status": "active",
+            "writer": "self",
+            "basis": "observed",
+            "confidence": 0.7,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": false
+          }
+        ]
+      },
+      "current": {
+        "impression": {
+          "id": "clm_new_imp",
+          "event_id": "evt_clm_new_imp",
+          "subject_type": "person",
+          "subject_id": "p_new",
+          "field": "impression",
+          "value": "看起来总是带着小狗",
+          "layer": "learned",
+          "status": "active",
+          "writer": "self",
+          "basis": "observed",
+          "confidence": 0.7,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": false
+        }
+      },
+      "relations": [],
+      "addresses": []
+    },
+    "p_coworker": {
+      "id": "p_coworker",
+      "display_name": "小周",
+      "provisional": false,
+      "is_owner": false,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [
+        "周周"
+      ],
+      "claims": {
+        "impression": [
+          {
+            "id": "clm_coworker_imp",
+            "event_id": "evt_clm_coworker_imp",
+            "subject_type": "person",
+            "subject_id": "p_coworker",
+            "field": "impression",
+            "value": "说话很快",
+            "layer": "learned",
+            "status": "active",
+            "writer": "self",
+            "basis": "observed",
+            "confidence": 0.7,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": false
+          }
+        ]
+      },
+      "current": {
+        "impression": {
+          "id": "clm_coworker_imp",
+          "event_id": "evt_clm_coworker_imp",
+          "subject_type": "person",
+          "subject_id": "p_coworker",
+          "field": "impression",
+          "value": "说话很快",
+          "layer": "learned",
+          "status": "active",
+          "writer": "self",
+          "basis": "observed",
+          "confidence": 0.7,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": false
+        }
+      },
+      "relations": [],
+      "addresses": []
+    },
+    "p_deep": {
+      "id": "p_deep",
+      "display_name": "阿远",
+      "provisional": false,
+      "is_owner": false,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [],
+      "claims": {},
+      "current": {},
+      "relations": [],
+      "addresses": []
+    },
+    "p_unrelated": {
+      "id": "p_unrelated",
+      "display_name": "老周",
+      "provisional": false,
+      "is_owner": false,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [
+        "周叔"
+      ],
+      "claims": {},
+      "current": {},
+      "relations": [],
+      "addresses": []
+    }
+  },
+  "relations": {
+    "rel_family": {
+      "id": "rel_family",
+      "from": "self",
+      "to": "p_owner",
+      "kind": "family",
+      "layer": "confirmed",
+      "status": "active",
+      "writer": "owner",
+      "basis": "owner_explicit",
+      "confidence": 1,
+      "evidence": [],
+      "recorded_at": "2026-12-17T09:00:00Z",
+      "supersedes": null
+    },
+    "rel_friend_coworker": {
+      "id": "rel_friend_coworker",
+      "from": "p_friend",
+      "to": "p_coworker",
+      "kind": "friend",
+      "layer": "learned",
+      "status": "active",
+      "writer": "self",
+      "basis": "observed",
+      "confidence": 0.6,
+      "evidence": [],
+      "recorded_at": "2026-12-17T11:00:00Z",
+      "supersedes": null
+    },
+    "rel_coworker_deep": {
+      "id": "rel_coworker_deep",
+      "from": "p_coworker",
+      "to": "p_deep",
+      "kind": "friend",
+      "layer": "confirmed",
+      "status": "active",
+      "writer": "owner",
+      "basis": "owner_explicit",
+      "confidence": 1,
+      "evidence": [],
+      "recorded_at": "2026-12-17T11:10:00Z",
+      "supersedes": null
+    }
+  },
+  "addresses": {
+    "addr_owner": {
+      "id": "addr_owner",
+      "speaker": "self",
+      "addressee": "p_owner",
+      "context": "default",
+      "direct": "阿澈",
+      "intro": "这是阿澈，我的家人",
+      "formal": true,
+      "layer": "confirmed",
+      "status": "active",
+      "writer": "owner",
+      "basis": "owner_explicit",
+      "recorded_at": "2026-12-17T09:00:00Z"
+    }
+  },
+  "resolved": {
+    "self>p_owner": {
+      "speaker": "self",
+      "addressee": "p_owner",
+      "context": "default",
+      "direct": "阿澈",
+      "direct_certainty": "confirmed",
+      "text": "阿澈",
+      "intro": "这是阿澈，我的家人",
+      "intro_certainty": "confirmed",
+      "relation": "家人",
+      "relation_kind": "family",
+      "relation_certainty": "confirmed",
+      "source": "owner",
+      "neutral": false
+    },
+    "self>p_friend": {
+      "speaker": "self",
+      "addressee": "p_friend",
+      "context": "default",
+      "direct": "小林",
+      "direct_certainty": "learned",
+      "text": "小林",
+      "intro": null,
+      "intro_certainty": "none",
+      "relation": "朋友",
+      "relation_kind": "friend",
+      "relation_certainty": "learned",
+      "source": "learned",
+      "neutral": false
+    }
+  },
+  "proposals": [
+    {
+      "id": "prop_kinship",
+      "kind": "claim",
+      "status": "pending",
+      "writer": "agent",
+      "summary": "猜测小林和她是恋人",
+      "subject_type": "person",
+      "subject_id": "p_friend",
+      "field": "kinship",
+      "value": "恋人",
+      "layer": "proposed",
+      "basis": "inferred",
+      "confidence": 0.32,
+      "evidence": [],
+      "created_at": "2026-12-17T12:00:00Z",
+      "decided_at": null,
+      "decided_by": null,
+      "decision_note": ""
+    },
+    {
+      "id": "prop_new_name",
+      "kind": "claim",
+      "status": "pending",
+      "writer": "agent",
+      "summary": "猜测阿姨姓王",
+      "subject_type": "person",
+      "subject_id": "p_new",
+      "field": "formal_name",
+      "value": "王阿姨",
+      "layer": "proposed",
+      "basis": "inferred",
+      "confidence": 0.25,
+      "evidence": [],
+      "created_at": "2026-12-17T12:05:00Z",
+      "decided_at": null,
+      "decided_by": null,
+      "decision_note": ""
+    }
+  ],
+  "locks": {},
+  "stats": {
+    "persons_active": 6,
+    "persons_archived": 0,
+    "persons_provisional": 1,
+    "relations_active": 3,
+    "pending_proposals": 2,
+    "events": 20
+  }
+}

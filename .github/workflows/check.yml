@@ -59,6 +59,8 @@ jobs:
         run: |
           node build.mjs
           git diff --exit-code -- lib
+          $drift = git status --porcelain -- lib
+          if ($drift) { Write-Error "lib has uncommitted or untracked files:`n$drift"; exit 1 }
       - name: Run plugin tests
         working-directory: dsh-plugin/lysmor-companion
         run: node --test tests/

@@ -1,4 +1,4 @@
-﻿// 前端诊断（2026-11-09）：把错误和关键动作用 sendBeacon 报到服务端，
+// 前端诊断（2026-11-09）：把错误和关键动作用 sendBeacon 报到服务端，
 // 这样即使手机/夸克看不到控制台，也能知道到底哪一步断了。
 (function () {
   function report(tag, msg) {
@@ -342,19 +342,26 @@
         thinking = data.status === 'thinking';
         speaking = data.status === 'speaking';
         if (thinking) {
+          if (data.turnId) activeTurnId = data.turnId;
           beginReplyAudio();
           resetStreamBubble();
           setStatus('她在想…', '#a78bfa');
-        } else if (speaking) setStatus('她在说… · 点麦克风可以打断', '#67e8f9');
+        } else if (speaking) {
+          if (data.turnId && activeTurnId !== '__stopped__') activeTurnId = data.turnId;
+          setStatus('她在说… · 点麦克风可以打断', '#67e8f9');
+        }
         else if (data.status === 'listening') setStatus('她在听…', '#a78bfa');
         else setStatus('在线 · 可以说话了', '#67e8f9');
       } else if (data.type === 'delta') {
         // 流式：字先出来，声音按句跟上，不用等整段合成完
+        if (data.turnId && activeTurnId && data.turnId !== activeTurnId) return;
         appendDelta(data.text || '');
       } else if (data.type === 'audio') {
+        if (data.turnId && activeTurnId && data.turnId !== activeTurnId) return;
         if (data.audio && !shouldSuppressReply(data.audio)) enqueueAudio(data.audio, data.seq);
         else if (data.seq !== undefined) enqueueAudio('', data.seq);   // 空句也要推进序号
       } else if (data.type === 'reply') {
+        if (data.turnId && activeTurnId && data.turnId !== activeTurnId) return;
         finishReply(data.text || '');
         // 兼容老服务端：整段音频还是走 reply
         if (data.audio && !shouldSuppressReply(data.audio)) enqueueAudio(data.audio);
@@ -474,6 +481,7 @@
   // 打断：她还在说话时你一开口，先把她的声音收掉，
   // 否则麦克风会把她的声音也录进去，变成自己跟自己说话。
   function stopHerVoice() {
+    activeTurnId = '__stopped__';
     clearAudioQueue();
     if (currentAudio && !currentAudio.paused) {
       try { currentAudio.pause(); } catch (e) {}
@@ -820,6 +828,7 @@
   // 分句合成的音频会并发到达，顺序不保证。按 seq 排队，凑齐顺序再播，
   // 听起来才是一整段，而不是几段互相打断。
   let audioQueue = [];
+  let activeTurnId = '';
 
   // 2026-11-09：每轮回复都要从头对齐，否则第二句/第二轮的 seq 对不上，
   // 表现就是"前半句没声，后半句才出声"。

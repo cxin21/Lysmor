@@ -93,3 +93,24 @@ import './speak-cap.test.mjs' // 2026-12-18 M7 Stage 2：H-4 长回复朗读上�
 import './speaker-bridge.test.mjs' // 2026-12-18 M7 Stage 3：本地声纹 provider 桥（HTTP 侧车契约 + 客户端 probe 回退 + barge gate HTTP provider）
 import './speaker-service-python.test.mjs' // 2026-12-18 M7 Stage 3：Python 侧车自动化（缺依赖降级 / 413 稳定 / host 校验 / 405 JSON）
 import './startvad-singleflight.test.mjs' // 2026-12-18 closure M-1：startVad 单飞与 pending 取消（防双麦克风/stream/AudioContext 泄漏）
+// 2026-12-19：实时视觉/长期记忆/情绪 Live2D/自定义音色流式降级 + 通话控制双角色流式朗读
+import './vision.test.mjs'
+import './memory-longterm.test.mjs'
+import './live2d-emotion.test.mjs'
+import './voice-custom.test.mjs'
+import './social-call-voice.test.mjs'
+// 2026-12-19 审计补齐：以下 14 个升级测试文件此前未被入口 import，CI 实际从未执行。
+import './call-speech.test.mjs'
+import './branch-protocol.test.mjs'
+import './call-control.test.mjs'
+import './call-branches.test.mjs'
+import './call-speech-wiring.test.mjs'
+import './social-wiring.test.mjs'
+import './call-tools.test.mjs'
+import './social-talk-persona.test.mjs'
+import './social-persona-section.test.mjs'
+import './social-snapshot.test.mjs'
+import './voice-diarize.test.mjs'
+import './call-branch-wiring.test.mjs'
+import './call-hardening.test.mjs'
+import './call-hub.test.mjs'

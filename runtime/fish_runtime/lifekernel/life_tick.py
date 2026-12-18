@@ -4,7 +4,7 @@
 设计目的（先讲要解决什么，再讲公式）：
   1. 让「隔了很久再见到你」与「刚分开五分钟」在语气上真的不同 —— 生理与情绪随真实时间演化。
   2. 不制造负担：积分只改变她**自己的**状态与语气（自己饿、自己累、语速变慢），
-     绝不生成「我饿了，给我点吃的」这类向阿澈索要的消息。
+      绝不生成「我饿了，给我点吃的」这类向用户索要的消息。
      依据：Replika 研究 n=582 把 role-taking 列为心理伤害机制；HBS 实验中 needy/coercive 话术惩罚最重。
   3. 任何时刻可复算：状态 = f(落盘基线, now - last_update)，不依赖「后台是否跑过」。
 
@@ -196,7 +196,7 @@ def integrate(state, now=None):
         # 衰减保持符号（向 0 回落），不是「衰减到 0 后裁掉负值」。
         out["valence"] = round(_clamp(v * (0.5 ** (dt / half_life("sadness", importance=imp, rumination=rum, resilience=res))), -1.0, 1.0), 6)
 
-    # D-01：想念（依恋）由「距上次和爸爸说话多久」决定；接触即回到基线。
+    # D-01：想念（依恋）由「距上次和用户说话多久」决定；接触即回到基线。
     lu = _num(state.get("last_user_at"), 0.0)
     if lu <= 0:
         out["last_user_at"] = now

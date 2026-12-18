@@ -149,6 +149,11 @@ export function createSayService(options) {
   const onAccepted = typeof o.onAccepted === 'function' ? o.onAccepted : null
   const modelEnabledFn = typeof o.modelEnabled === 'function' ? o.modelEnabled : null
   const modelEnabledConst = o.modelEnabled !== false
+  const branchModeFn = typeof o.branchMode === 'function' ? o.branchMode : null
+  function branchRulesActive(session) {
+    if (!branchModeFn) return false
+    try { return branchModeFn(session) === true } catch { return false }
+  }
   function readModelEnabled() {
     if (modelEnabledFn) { try { return modelEnabledFn() !== false } catch { return true } }
     return modelEnabledConst
@@ -744,8 +749,20 @@ export function createSayService(options) {
       const tStart = Number(now())
       let verdict
       if (classifier) {
+        // v5 通话分支模式：路由交给 Listener 分支/热控制统一判断；只保留确定性 backchannel 规则快路径。
+        // stop 不能在这里直接短路：gate 的 STOP_WORDS 同时含 yield（停/停一下）与 cancel（取消/别做了），
+        // 直接返回会漏掉 action 与 noCancel 标记，导致「停一下」被当成 cancel 任务；统一走 routeClassifier。
+        const routeRules = branchRulesActive(session)
+          ? (input) => {
+              try {
+                const r = gate.classifyByRules(input)
+                if (r && typeof r === 'object' && r.route === 'backchannel') return r
+                return null
+              } catch { return null }
+            }
+          : gate.classifyByRules
         verdict = await measured('route_ms', () => classifyUtterance({
-          text, digest, workPhase, toolRunning, rules: gate.classifyByRules, classifier, modelEnabled: readModelEnabled(),
+          text, digest, workPhase, toolRunning, rules: routeRules, classifier, modelEnabled: readModelEnabled(), session, utteranceId, acoustic: p.addressee,
         }))
       } else {
         verdict = await measured('route_ms', () => gate.classifyByRules({ text, digest, workPhase, toolRunning }))
@@ -765,6 +782,7 @@ export function createSayService(options) {
         routeInfo = { route, confidence, source, latencyMs }
         put(routeInfo, 'level', v.level)
         put(routeInfo, 'why', v.why)
+        if (v.noCancel === true) routeInfo.noCancel = true
       } else if (verdict && typeof verdict.route === 'string') {
         routeInfo = { route: verdict.route, confidence: Number.isFinite(Number(verdict.confidence)) ? Number(verdict.confidence) : 1, source: verdict.source || 'rule', latencyMs }
         put(routeInfo, 'level', verdict.level)
@@ -840,6 +858,19 @@ export function createSayService(options) {
           payload: put(put(put(put({}, 'id', utteranceId), 'result', idleAdm.result), 'turnBefore', tbPayload), 'route', routeInfo.route),
         })
         return { ok: true, session, utteranceId, route: routeInfo, admission: idleAdm, ack: ackFor(routeInfo, idleAdm) }
+      }
+
+      // v5：显式“停/别说了”只让语音层让出（客户端已本地 duck，accepted 后提交停播），
+      // 不进入任务总线、不取消 W 正在执行的任务；只有 cancel 动作才走下面的 admission.cancel。
+      if (routeInfo.route === 'stop' && routeInfo.noCancel === true) {
+        const yieldAdm = { result: 'none', action: 'none', why: 'stop-speaking-only', delivery: 'none' }
+        publishEvent({
+          session,
+          lane: 'work',
+          type: 'utterance/admitted',
+          payload: put(put(put(put({}, 'id', utteranceId), 'result', yieldAdm.result), 'turnBefore', tbPayload), 'route', 'stop'),
+        })
+        return { ok: true, session, utteranceId, route: routeInfo, admission: yieldAdm, ack: '好，停了' }
       }
 
       // X3 同轮语义去重：仅 work 的 steer 类；完全归一化相同才合并（不做模糊相似度）。

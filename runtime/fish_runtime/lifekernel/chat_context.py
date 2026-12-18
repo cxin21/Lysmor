@@ -72,6 +72,11 @@ def recall_memories_scored(memdb_path: str, text: str,
 
 
 def load_identity_anchor(root: str) -> str:
+    """LEGACY 兼容读取旧身份锚点（优先 identity_anchor.txt）。
+
+    仅保留给旧调用方/迁移工具；称呼与关系事实一律走 social.resolve_owner，
+    不得再把 identity_anchor.txt 注入聊天提示词或从里面解析称呼。
+    """
     for name in ("identity_anchor.txt", "identity.txt"):
         path = os.path.join(root, "state", "persona", name)
         try:

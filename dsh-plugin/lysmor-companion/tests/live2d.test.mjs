@@ -131,12 +131,36 @@ test('弹窗位置与 LLM 控制：拖拽移动弹窗而不是模型，关闭复
   const closeBlock = clientSrc.slice(clientSrc.indexOf('function herClose()'), clientSrc.indexOf('var HER_HIDDEN_KEY'))
   assert.ok(closeBlock.includes('HER_UI.drag = null'), '关闭必须回到初始位置')
   // 通话/录音期间固定打开。
-  assert.ok(clientSrc.includes('function herLocked() { return herCallHere() || herCallOn() || HER_CTL.rec === true }'), '通话/录音必须锁定弹窗')
-  assert.ok(clientSrc.includes("(rec || calling || herCallOn()) ? null : jsx('button', { key: 'x'"), '通话中不出收起按钮')
-  assert.ok(clientSrc.includes('var open = bound && !HER_UI.hidden && (HER_UI.open === true || calling || rec || herCallOn())'), '通话中弹窗必须保持打开')
+  assert.ok(clientSrc.includes('function herLocked() { return herCallOn() || HER_CTL.rec === true }'), '通话/录音必须锁定弹窗')
+  assert.ok(clientSrc.includes("(rec || herCallOn()) ? null : jsx('button', { key: 'x'"), '通话中不出收起按钮')
+  assert.ok(clientSrc.includes('var open = bound && !HER_UI.hidden && HER_UI.open === true'), '按会话弹窗只在悬停打开（通话的全局可见性由 HUD/视频窗负责）')
   // 形象常驻（隐藏而不是卸载），LLM 命令在弹窗关闭时也能执行；新命令到达会打开弹窗。
-  assert.ok(clientSrc.includes("jsx(HerStage, { key: 'st', onDouble: openCall })"), '形象必须常驻挂载')
+  assert.ok(clientSrc.includes("jsx(HerStage, { key: 'st', onDouble: openCall, active: !herCallOn() })"), '形象必须常驻挂载（通话中由全局弹窗按优先级接管同一舞台）')
   assert.equal(clientSrc.includes("open ? jsx(HerStage"), false, '不得在关闭时卸载形象')
-  assert.ok(clientSrc.includes('var seen = 0'), '首次轮询必须从 0 起取命令，避免丢掉刚下发的动作')
+  assert.ok(clientSrc.includes('var seen = null'), '首次轮询必须省略 since，不补播历史命令')
+  assert.ok(clientSrc.includes("seen == null ? '' : '?since=' + seen"), '首次轮询用无 since 的目录快照初始化 seen')
   assert.ok(clientSrc.includes('herSet({ open: true })'), '新命令到达时必须打开弹窗让她演出来')
+})
+
+test('模型感知校验：当前模型没有的 motion/expression 被拒绝，preset 仍可用', () => {
+  const ctx = { motionGroups: [{ group: 'idle', count: 1 }], expressions: [{ name: 'blush' }] }
+  assert.equal(normalizeAction('selfie', ctx).ok, false)
+  assert.equal(normalizeAction('nod', ctx).ok, true, '参数预设不依赖模型 motion 组')
+  assert.equal(normalizeAction('selfie').ok, true, '未传 ctx 的旧调用保持兼容')
+  assert.equal(normalizeCommand({ op: 'motion', group: 'selfie' }, ctx).ok, false)
+  assert.equal(normalizeCommand({ op: 'motion', group: 'idle' }, ctx).ok, true)
+  assert.equal(normalizeCommand({ op: 'expression', name: 'heart' }, ctx).ok, false)
+  assert.equal(normalizeCommand({ op: 'expression', name: 'blush' }, ctx).ok, true)
+  assert.equal(normalizeCommand({ op: 'params', params: { ParamAngleX: null } }).ok, false, 'null 不得被 Number() 变成 0')
+  assert.equal(normalizeCommand({ op: 'params', params: { ParamAngleX: true } }).ok, false, '布尔不得被 Number() 变成 1')
+  assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 0 }).ok, false, 'priority 0=NONE 不可播放')
+})
+
+test('客户端 Live2D 修正：视线先于预设、口型仅在发声时覆盖、reset 清表情与 perform 定时器', () => {
+  const hook = clientSrc.slice(clientSrc.indexOf('function live2dAttachHook(model)'), clientSrc.indexOf('function live2dApplyExpression'))
+  assert.ok(hook.indexOf("'ParamAngleX'") < hook.indexOf('var cur = model.__lxPreset'), 'look/follow 必须先于预设写入')
+  assert.ok(hook.includes('if (lv > 0.001 || audible || model.__lxMouthActive)'), '静音时不得覆盖表情嘴型')
+  const cmd = clientSrc.slice(clientSrc.indexOf('function live2dCommand(model, item)'), clientSrc.indexOf('function live2dDispatch'))
+  assert.ok(cmd.includes('live2dCancelPerform()'), 'reset/新 perform 必须取消旧定时器')
+  assert.ok(cmd.includes('live2dClearExpression(model)'), 'reset 与无表情情绪必须清掉残留 expression')
 })

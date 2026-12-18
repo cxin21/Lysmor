@@ -121,6 +121,31 @@ def main():
     else:
         print("白天补跑：跳过睡前回想")
     print("done")
+    _run_social_maintenance()
+
+
+def _run_social_maintenance():
+    """Best-effort social upkeep after the nightly brain finishes.
+
+    Runs the real memory/dialogue ingest + maintenance chain. Failures
+    (missing ledger, import issues, bad data root, ...) are logged and never
+    block the original nightly task."""
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        lifekernel = os.path.join(root, "runtime", "fish_runtime", "lifekernel")
+        if lifekernel not in sys.path:
+            sys.path.insert(0, lifekernel)
+        from social.ingest import run_social_ingest
+        result = run_social_ingest()
+        if isinstance(result, dict):
+            if not result.get("ok", True):
+                print("social maintenance failed:", result.get("error_details") or result.get("errors"))
+            elif result.get("error_details"):
+                print("social maintenance issues:", result.get("error_details"))
+        return result
+    except Exception as e:  # noqa: BLE001
+        print("social maintenance failed:", e)
+        return None
 
 
 if __name__ == "__main__":

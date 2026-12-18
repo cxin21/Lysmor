@@ -283,7 +283,7 @@ test('addressee 配置：DEFAULTS 结构值齐全且与 ADDRESSEE_DEFAULTS 一�
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800, diarizeTimeoutMs: 1200, failCloseOnUnavailable: false },
     bargeGate: { enabled: true },
   })
   assert.deepEqual(DEFAULTS.addressee, ADDRESSEE_DEFAULTS, 'config.js 与 addressee.js 默认值必须一致')
@@ -597,6 +597,8 @@ test('M7 Stage 3 addressee.speaker：provider/serviceUrl/serviceToken/serviceTim
   assert.equal(DEFAULTS.addressee.speaker.serviceUrl, '', 'serviceUrl 默认空串')
   assert.equal(DEFAULTS.addressee.speaker.serviceToken, '', 'serviceToken 默认空串')
   assert.equal(DEFAULTS.addressee.speaker.serviceTimeoutMs, 800, 'serviceTimeoutMs 默认 800')
+  assert.equal(DEFAULTS.addressee.speaker.diarizeTimeoutMs, 1200, 'diarizeTimeoutMs 默认 1200')
+  assert.equal(DEFAULTS.addressee.speaker.failCloseOnUnavailable, false, '侧车不可用默认降级放行')
   assert.deepEqual(DEFAULTS.addressee.speaker, ADDRESSEE_DEFAULTS.speaker, 'speaker 默认块与 ADDRESSEE_DEFAULTS 一致')
   assert.deepEqual(normalizeConfig({}).config.addressee.speaker, DEFAULTS.addressee.speaker, '缺省补齐 speaker 新字段且零修复')
   assert.deepEqual(normalizeConfig({}).fixes, [], '空配置补默认不产生 fixes')
@@ -686,7 +688,7 @@ test('configMeta 暴露 M7 新配置（voice.speakMaxChars / streamSpeak / grace
   const items = (meta.sections || []).flatMap((s) => s.items || [])
   const byKey = new Map(items.map((it) => [it.key, it]))
   for (const key of ['voice.speakMaxChars', 'voice.streamSpeak', 'voice.graceMs', 'playback.concurrency', 'voice.asr.silenceMs', 'voice.asr.maxSegmentMs']) assert.ok(byKey.has(key), '缺少 ' + key)
-  assert.equal(byKey.get('voice.asr.silenceMs').value, 1800)
+  assert.equal(byKey.get('voice.asr.silenceMs').value, 800)
   assert.equal(byKey.get('voice.asr.silenceMs').min, 300)
   assert.equal(byKey.get('voice.asr.silenceMs').max, 10000)
   assert.equal(byKey.get('voice.asr.maxSegmentMs').value, 30000)
@@ -702,6 +704,7 @@ test('configMeta 暴露 M7 新配置（voice.speakMaxChars / streamSpeak / grace
   const addressee = (meta.sections || []).find((s) => s.id === 'addressee')
   assert.ok(addressee, '缺少 addressee 配置分组')
   for (const key of ['addressee.enabled', 'addressee.semanticEnabled', 'addressee.defaultTarget', 'addressee.modelBudgetMs', 'addressee.minConfidence', 'addressee.bargeGate.enabled', 'addressee.speaker.enabled', 'addressee.speaker.provider', 'addressee.speaker.serviceUrl', 'addressee.speaker.serviceToken', 'addressee.speaker.serviceTimeoutMs', 'addressee.speaker.matchThreshold', 'addressee.speaker.rejectThreshold', 'addressee.speaker.probeTimeoutMs']) assert.ok(byKey.has(key), '缺少 ' + key)
+  for (const key of ['addressee.speaker.diarizeTimeoutMs', 'addressee.speaker.failCloseOnUnavailable']) assert.ok(byKey.has(key), '缺少 ' + key)
   assert.equal(byKey.get('addressee.speaker.serviceToken').type, 'password')
   assert.equal(byKey.get('addressee.speaker.serviceToken').value, '***')
   assert.equal(byKey.get('addressee.speaker.serviceUrl').value, 'http://127.0.0.1:8765/verify')

@@ -18,5 +18,12 @@
 
 ## 备注 / Notes
 
-- 这是一份**临时占位**形象：仓库里没有自有的 deepseek娘 模型，先用上游授权明确的鲸鱼娘顶上。
+- 这是一份**临时占位**形象：公开仓库/包只含上游授权明确的鲸鱼娘 c_0120 作为回退；本地临时测试形象 DeepSeek-chan（大肥鱼）不随公开仓库提交或打包分发（见下节）。
 - 缺模型或缺运行时，插件的悬浮弹窗会如实说明原因并退回原生 SVG 形象（不伪造模型）。
+
+## 临时测试形象：DeepSeek-chan（大肥鱼）
+
+- 来源：https://github.com/noire113-dev/deepseek-chan-plugin-for-dsh-with-KR `assets/model/**`（该仓库为 DeepSeek-chan 的 DSH 移植；模型原始出处为 https://github.com/YJackie-Li/DeepSeek-chan ，原画及拆分：神宫凉子；Live2D 建模：霓虹猫_NeonNeko）。
+- 许可与原作者须知：上游仓库代码为 MIT（Copyright © 2026 DeepSeek짱 contributors），但 **模型美术仍适用原作者的自定义使用须知**：允许个人学习/直播/展示与个人二创（发布须署名来源）；**禁止二次销售模型文件；禁止擅自重新分发完整模型文件（不得上传网盘、素材站或其他平台供直接下载）；禁止冒充原作者、删除隐藏作者信息、虚假来源宣传或违法侵权；商业代言/广告/企业宣传/付费商品/商业素材须事先联系作者**。
+- 本插件只把下载的模型作为**本地临时测试形象**使用：文件放在 `assets/live2d/model/deepseek-chan/` 并加入 `.gitignore`，不随公开仓库提交或对外打包分发；`scripts/fetch-test-avatar.mjs` 下载时会逐文件校验 SHA-256（不匹配拒绝落盘），已有文件校验不符也会重新下载；如需商业或公开发布，请先联系原作者取得授权或替换为自有/可商用模型。
+- 本插件对 `model.model3.json` 做了适配（补充 LipSync = `ParamMouthOpenY`、Expressions 列表；`c_0120` 原模型与署名保留作为加载失败时的回退）。

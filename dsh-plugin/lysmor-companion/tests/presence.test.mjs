@@ -77,16 +77,16 @@ test('motion：toMotionCall 输出 {group,index,priority}，priority 默认 2 �
   assert.deepEqual(toMotionCall(null), { group: 'idle', index: 0, priority: 2 })
 })
 
-test('live2d.normalizeCommand(op=motion)：priority 默认 2，0 保留，越界夹紧，返回对象含 priority', () => {
+test('live2d.normalizeCommand(op=motion)：priority 默认 2，0 拒绝，越界夹紧，返回对象含 priority', () => {
   const dflt = normalizeCommand({ op: 'motion', group: 'idle', index: 0 })
   assert.equal(dflt.ok, true)
   assert.equal(dflt.item.priority, 2)
   assert.equal('priority' in dflt.item, true)
-  assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 0 }).item.priority, 0)
+  assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 0 }).ok, false)
   assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 1 }).item.priority, 1)
   assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 3 }).item.priority, 3)
   assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 99 }).item.priority, 3)
-  assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: -1 }).item.priority, 0)
+  assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: -1 }).ok, false)
   assert.equal(normalizeCommand({ op: 'motion', group: 'idle', priority: 'nope' }).item.priority, 2)
 })
 

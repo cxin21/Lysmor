@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "revision": 12,
+  "last_event_id": "evt_12",
+  "digest": "sha256:preset-fixture",
+  "self": {
+    "id": "self",
+    "name": "小满"
+  },
+  "owner_id": "p_owner",
+  "persons": {
+    "p_owner": {
+      "id": "p_owner",
+      "display_name": "阿澈",
+      "provisional": false,
+      "is_owner": true,
+      "status": "active",
+      "merged_into": null,
+      "aliases": [
+        "澈"
+      ],
+      "claims": {
+        "formal_name": [
+          {
+            "id": "clm_owner_name",
+            "event_id": "evt_clm_owner_name",
+            "subject_type": "person",
+            "subject_id": "p_owner",
+            "field": "formal_name",
+            "value": "阿澈",
+            "layer": "confirmed",
+            "status": "active",
+            "writer": "owner",
+            "basis": "owner_explicit",
+            "confidence": 1,
+            "evidence": [],
+            "recorded_at": "2026-12-17T10:00:00Z",
+            "supersedes": null,
+            "locked": true
+          }
+        ]
+      },
+      "current": {
+        "formal_name": {
+          "id": "clm_owner_name",
+          "event_id": "evt_clm_owner_name",
+          "subject_type": "person",
+          "subject_id": "p_owner",
+          "field": "formal_name",
+          "value": "阿澈",
+          "layer": "confirmed",
+          "status": "active",
+          "writer": "owner",
+          "basis": "owner_explicit",
+          "confidence": 1,
+          "evidence": [],
+          "recorded_at": "2026-12-17T10:00:00Z",
+          "supersedes": null,
+          "locked": true
+        }
+      },
+      "relations": [],
+      "addresses": []
+    }
+  },
+  "relations": {
+    "rel_family": {
+      "id": "rel_family",
+      "from": "self",
+      "to": "p_owner",
+      "kind": "family",
+      "layer": "confirmed",
+      "status": "active",
+      "writer": "owner",
+      "basis": "owner_explicit",
+      "confidence": 1,
+      "evidence": [],
+      "recorded_at": "2026-12-17T09:00:00Z",
+      "supersedes": null
+    }
+  },
+  "addresses": {
+    "addr_owner": {
+      "id": "addr_owner",
+      "speaker": "self",
+      "addressee": "p_owner",
+      "context": "default",
+      "direct": "阿澈",
+      "intro": "这是阿澈，我的家人",
+      "formal": true,
+      "layer": "confirmed",
+      "status": "active",
+      "writer": "owner",
+      "basis": "owner_explicit",
+      "recorded_at": "2026-12-17T09:00:00Z"
+    }
+  },
+  "resolved": {
+    "self>p_owner": {
+      "speaker": "self",
+      "addressee": "p_owner",
+      "context": "default",
+      "direct": "阿澈",
+      "direct_certainty": "confirmed",
+      "text": "阿澈",
+      "intro": "这是阿澈，我的家人",
+      "intro_certainty": "confirmed",
+      "relation": "家人",
+      "relation_kind": "family",
+      "relation_certainty": "confirmed",
+      "source": "owner",
+      "neutral": false
+    }
+  },
+  "proposals": [],
+  "locks": {
+    "person:p_owner:formal_name": {
+      "value": "阿澈",
+      "event_id": "evt_clm_owner_name",
+      "at": "2026-12-17T10:00:00Z",
+      "by": "owner"
+    }
+  },
+  "stats": {
+    "persons_active": 1,
+    "persons_archived": 0,
+    "persons_provisional": 0,
+    "relations_active": 1,
+    "pending_proposals": 0,
+    "events": 12
+  }
+}

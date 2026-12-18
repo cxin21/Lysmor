@@ -27,9 +27,9 @@ const findCalls = (needle) => {
   return out
 }
 
-test('P0-9：白名单枚举完整（W1/W2/W3 各有 where/how）', async () => {
+test('P0-9：白名单枚举完整（W1/W2/W3/B1/B2/B3 各有 where/how）', async () => {
   const { SPEAK_SITES, LLM_PURPOSES } = await import('file://' + path.join(SRC, 'single-brain.js').replace(/\\/g, '/'))
-  assert.deepEqual(SPEAK_SITES.map((x) => x.id), ['W1', 'W2', 'W3'])
+  assert.deepEqual(SPEAK_SITES.map((x) => x.id), ['W1', 'W2', 'W3', 'B1', 'B2', 'B3'])
   for (const site of SPEAK_SITES) {
     assert.ok(site.where && site.how, '每个调用点必须有 where/how：' + site.id)
     assert.equal(typeof site.inPlugin, 'boolean')
@@ -65,7 +65,7 @@ test('P0-9 源码契约：agent.followup 只有一处（cue 投递），不得�
   const hits = findCalls('.followup(')
   assert.equal(hits.length, 1, 'followup( 调用点必须只有 cue 一处，实际：' + JSON.stringify(hits.map((h) => h.file)))
   assert.equal(hits[0].file, 'index.js')
-  const around = hits[0].src.slice(Math.max(0, hits[0].idx - 1200), hits[0].idx + 200)
+  const around = hits[0].src.slice(Math.max(0, hits[0].idx - 2200), hits[0].idx + 200)
   assert.match(around, /deliverToSessions/, '唯一 followup 调用必须在 deliverToSessions 内')
   assert.equal(stripComments(READ('client.js')).includes('.followup('), false, '客户端不得投递会话消息')
 })

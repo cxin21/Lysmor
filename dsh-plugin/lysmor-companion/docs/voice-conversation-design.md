@@ -1,5 +1,7 @@
 # 语音对话设计（当前 DSH 会话内、真实对话） · 2026-12-16
 
+> **已过时（历史设计）**：按会话的“用语音给当前会话发消息”入口、`inputActions` 草稿自动提交与 `stepDelivery`/`useInput` 重试链路已移除；当前客户端只保留语音通话/视频通话两个入口，ASR 文本只走 `/voice/asr` → `/voice/say`，失败只提示不再回退写当前会话 composer。以下内容保留为当时设计记录。
+
 ## 0. 结论
 
 - TTS「读出来点了没用」不是播放器问题，是**接口地址与 Key 类型不匹配**：Key 是 Token Plan（`tp-` 前缀），请求打到了按量付费地址 `api.xiaomimimo.com`，上游稳定返回 `401 invalid_key`。

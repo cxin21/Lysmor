@@ -3,7 +3,7 @@
  *  L1 稳定前缀（systemPrompt.section，order 120，每会话取一次冻结、compaction 后重取）：
  *      人格卡（只读，persona.js）→ 转述契约 USAGE_RULES。不含易变状态，保护 KV cache。
  *  L2 每步易变（agent/pre-step 尾部追加一条 user 消息，仿 td-agemem volatile.ts）：
- *      快照（snapshot.js）→ 生命状态（life.js）→ 记忆摘要（memory.js），带指纹去重。
+ *      快照（snapshot.js）→ 生命状态（life.js）→ 记忆摘要（memory.js）→ 相关人物（social.js，按需），带指纹去重。
  *  三条硬约束不变：
  *    1. 未绑定会话零注入（section 与 pre-step 都返回空，不介入非 Lysmor 会话）；
  *    2. 理智模式 section 只注入 RATIONAL_PROMPT，pre-step volatile 不追加；
@@ -14,6 +14,7 @@ import { stampShort } from './timefmt.js'
 import { renderSnapshot } from './snapshot.js'
 import { renderLifeDigest, readLifeFile } from './life.js'
 import { readMemoryContext, renderMemoryContext } from './memory.js'
+import { readSocialSnapshot, renderRelevantPeople } from './social.js'
 
 export const RATIONAL_PROMPT = [
   '【绝对理智模式 · 本会话已启用】',
@@ -65,18 +66,60 @@ export function buildSectionParts(opts = {}) {
   }
 }
 
-/** 易变状态段（pre-step 用）：快照→生命→记忆。与 section 同一批只读数据源。 */
+function socialPeopleFor(opts = {}) {
+  let read = null
+  if (opts.social !== undefined) {
+    const s = opts.social
+    if (s && typeof s === 'object' && typeof s.ok === 'boolean') {
+      if (s.ok) {
+        if (s.snapshot && typeof s.snapshot === 'object') read = s
+        else read = { ok: false, reason: 'invalid_social_override' }
+      } else read = s
+    } else if (s && typeof s === 'object' && (s.schema_version !== undefined || s.persons !== undefined || s.resolved !== undefined)) {
+      // 测试/调用方可直接传原始 snapshot 对象（只读使用，不写回）。
+      read = { ok: true, snapshot: s, path: null, source: 'explicit' }
+    } else if (s === null) {
+      read = { ok: false, reason: 'missing' }
+    } else {
+      read = { ok: false, reason: 'invalid_social_override' }
+    }
+  } else {
+    try { read = readSocialSnapshot(opts) } catch { read = { ok: false, reason: 'read_failed' } }
+  }
+  let rendered = { ok: false, reason: (read && read.reason) || 'missing', text: '', included: [] }
+  if (read && read.ok && read.snapshot) {
+    try {
+      rendered = renderRelevantPeople(read.snapshot, {
+        text: opts.text !== undefined ? opts.text : (opts.userText !== undefined ? opts.userText : ''),
+        names: opts.names,
+        ownerId: opts.ownerId,
+        limit: opts.peopleLimit !== undefined ? opts.peopleLimit : opts.limit,
+      })
+    } catch { rendered = { ok: false, reason: 'render_failed', text: '', included: [] } }
+  }
+  const text = rendered && rendered.ok ? String(rendered.text || '') : ''
+  return { read, rendered, text }
+}
+
+/** 只渲染当前步的相关人物段（index.js 的 assembler pre-step 单独拼接用）；失败/无快照返回空串。 */
+export function renderPeoplePart(opts = {}) {
+  try { return socialPeopleFor(opts).text } catch { return '' }
+}
+
+/** 易变状态段（pre-step 用）：快照→生命→记忆→相关人物。与 section 同一批只读数据源。 */
 export function buildVolatileParts(opts = {}) {
   const cache = opts.cache || {}
   const life = opts.life !== undefined ? opts.life : (cache.life && cache.life.ok ? cache.life : readLifeFile(opts))
   // 记忆：显式入参 > 轮询预热缓存 > 现场只读（三档都走同一份 readMemoryContext，失败如实降级）
   const mem = opts.memory !== undefined ? opts.memory
     : (cache.memory && typeof cache.memory.total === 'number' ? cache.memory : readMemoryContext(opts))
+  const social = socialPeopleFor(opts)
   return {
     snapshot: renderSnapshot(cache.health || null, cache.today || null),
     life: renderLifeDigest(life),
     memory: renderMemoryContext(mem),
-    raw: { life, memory: mem, health: cache.health || null, today: cache.today || null },
+    people: social.text,
+    raw: { life, memory: mem, health: cache.health || null, today: cache.today || null, social: social.read, people: social.rendered },
   }
 }
 
@@ -117,7 +160,6 @@ function compactPersonaAnchor(opts) {
   if (!p) return "（身份文件不可读：不要假设她的姓名、关系或性格，也不要虚构记忆。）"
   const out = []
   if (p.identity) out.push(String(p.identity).trim().slice(0, 240))
-  if (p.anchor) out.push("关系锚点：" + String(p.anchor).trim().slice(0, 160))
   if (Array.isArray(p.traits) && p.traits.length) {
     out.push("性格：" + p.traits.slice(0, 4).map((t) => t.label + "=" + t.value).join("；"))
   }
@@ -173,6 +215,7 @@ export function buildVolatileText(sid, store, cache, opts = {}) {
   }
   if (opts.recall !== undefined) lines.push('', renderRecall(opts.recall))
   lines.push('', p.snapshot, '', p.life, '', p.memory)
+  if (p.people && String(p.people).trim()) lines.push('', String(p.people).trim())
   return lines.join('\n')
 }
 

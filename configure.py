@@ -24,6 +24,10 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CODE = os.path.join(ROOT, "code")
 CFG_PATH = os.path.join(ROOT, "config.json")
+# 社交账本的 data_root（显式参数 > 本模块变量 > 环境变量 > 仓库 data / runtime）。
+# 测试可临时 patch 本变量，或直接向 save_identity 传 data_root=/data_dir=。
+SOCIAL_DATA_ROOT = None
+_LIFEKERNEL_DIR = os.path.join(ROOT, "runtime", "fish_runtime", "lifekernel")
 
 DEFAULTS = {
     "data_dir": os.path.join(ROOT, "code"),
@@ -221,9 +225,93 @@ def load_identity(cfg):
         return {"identity": "", "persona": ""}
 
 
-def save_identity(cfg, identity_raw, persona):
-    """把身份词（仅确认身份）和优化后的人格提示词写进 video/config.json。"""
-    p = identity_path(cfg)
+def _load_social_api():
+    """懒加载唯一社交账本 API（configure 在未初始化时也可导入）。"""
+    if _LIFEKERNEL_DIR not in sys.path:
+        sys.path.insert(0, _LIFEKERNEL_DIR)
+    from social import resolve_data_root
+    from social.seed_defaults import (
+        parse_seed_social_facts,
+        sanitize_self_persona_text,
+        seed_social_ledger,
+    )
+    return resolve_data_root, parse_seed_social_facts, sanitize_self_persona_text, seed_social_ledger
+
+
+def _identity_config_path(cfg, data_dir=None):
+    if data_dir is None:
+        return identity_path(cfg)
+    dd = os.path.abspath(os.path.expanduser(os.fspath(data_dir)))
+    if os.path.basename(os.path.normpath(dd)).lower() == "video":
+        return os.path.join(dd, "config.json")
+    return os.path.join(dd, "video", "config.json")
+
+
+def resolve_social_data_root(data_root=None, data_dir=None):
+    """解析社交账本的 data_root，口径与 social.resolve_data_root 一致。
+
+    优先级：显式 data_root > 模块变量 SOCIAL_DATA_ROOT > LYSMOR_DATA_DIR /
+    FISH_DATA_ROOT > resolve_data_root 的仓库 data（或 runtime/fish_runtime）。
+    只有显式传入 data_dir（或其等价 data_root）时才用它推导根目录；cfg 里的
+    data_dir 多为 code/ 或 data/video，不能拿来当账本根目录。
+    """
+    resolve_data_root = _load_social_api()[0]
+    if data_root is not None:
+        return resolve_data_root(data_root)
+    if SOCIAL_DATA_ROOT:
+        return resolve_data_root(SOCIAL_DATA_ROOT)
+    if os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT"):
+        return resolve_data_root(None)
+    if data_dir is not None:
+        dd = os.path.abspath(os.path.expanduser(os.fspath(data_dir)))
+        if os.path.basename(os.path.normpath(dd)).lower() == "video":
+            dd = os.path.dirname(dd)
+        return resolve_data_root(dd)
+    return resolve_data_root(None)
+
+
+def save_identity(cfg, identity_raw, persona, *, data_root=None, data_dir=None,
+                  owner_name=None, owner_relation=None, owner_address=None,
+                  owner_intro=None, root_cfg_path=None):
+    """把 self-only 身份词/人格提示词写盘，并把主人/关系/称呼作为初始事实入账本。
+
+    1) identity_raw / persona 经 parse_seed_social_facts + sanitize_self_persona_text
+       清理，只保留「她是谁 / 性格 / 边界」，不再携带主人身份、关系或称呼断言；
+    2) 解析出的初始事实只在社交账本不存在时由 seed_social_ledger 以 preset 写入；
+       账本已存在时（包括主人已纠正过的账本）不改写、不回滚；
+    3) 根 config.json 只镜像清理后的 self-only 文本。
+    返回 video/config.json 路径（兼容旧调用）。
+    """
+    (resolve_data_root, parse_seed_social_facts,
+     sanitize_self_persona_text, seed_social_ledger) = _load_social_api()
+
+    raw_identity = str(identity_raw or "")
+    raw_persona = str(persona or "")
+    seed = {"identity_text": "\n".join(x for x in (raw_identity, raw_persona) if x.strip())}
+    if owner_name is not None and str(owner_name).strip():
+        seed["owner_name"] = str(owner_name).strip()
+    if owner_relation is not None and str(owner_relation).strip():
+        seed["owner_relation"] = str(owner_relation).strip()
+    if owner_address is not None and str(owner_address).strip():
+        seed["owner_address"] = str(owner_address).strip()
+    if owner_intro is not None and str(owner_intro).strip():
+        seed["owner_intro"] = str(owner_intro).strip()
+
+    facts = parse_seed_social_facts(seed)
+    identity_clean = (sanitize_self_persona_text(raw_identity, facts)
+                      if raw_identity.strip() else "")
+    persona_clean = (sanitize_self_persona_text(raw_persona, facts)
+                     if raw_persona.strip() else "")
+
+    has_seed_input = bool(raw_identity.strip() or raw_persona.strip()
+                          or any(seed.get(k) for k in ("owner_name", "owner_relation",
+                                                       "owner_address", "owner_intro")))
+    if has_seed_input:
+        # 账本根目录必须与运行时读的一方一致；不能用 cfg["data_dir"]（默认 code/）误写层。
+        target_root = resolve_social_data_root(data_root=data_root, data_dir=data_dir)
+        seed_social_ledger(target_root, seed, facts=facts, apply=True)
+
+    p = _identity_config_path(cfg, data_dir)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     try:
         with open(p, encoding="utf-8-sig") as f:
@@ -235,34 +323,39 @@ def save_identity(cfg, identity_raw, persona):
                 d = json.load(f)
         except Exception:  # noqa: BLE001
             d = {}
-    d["identity_raw"] = str(identity_raw or "")
-    d["persona"] = str(persona or "")
-    tmp = p + ".tmp"
+    d["identity_raw"] = identity_clean
+    d["persona"] = persona_clean
+    tmp = p + ".tmp-%d" % os.getpid()
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
     os.replace(tmp, p)
     # 根 config.json 也留一份，方便向导回显（真值以 video/config.json 为准）
     try:
+        mirror_path = root_cfg_path if root_cfg_path is not None else CFG_PATH
         root = {}
-        if os.path.exists(CFG_PATH):
-            with open(CFG_PATH, encoding="utf-8-sig") as f:
+        if os.path.exists(mirror_path):
+            with open(mirror_path, encoding="utf-8-sig") as f:
                 root = json.load(f)
-        root["identity"] = str(identity_raw or "")
-        root["persona"] = str(persona or "")
-        with open(CFG_PATH, "w", encoding="utf-8") as f:
+        root["identity"] = identity_clean
+        root["persona"] = persona_clean
+        os.makedirs(os.path.dirname(os.path.abspath(mirror_path)), exist_ok=True)
+        mirror_tmp = mirror_path + ".tmp-%d" % os.getpid()
+        with open(mirror_tmp, "w", encoding="utf-8") as f:
             json.dump(root, f, ensure_ascii=False, indent=2)
+        os.replace(mirror_tmp, mirror_path)
     except Exception:  # noqa: BLE001
         pass
     return p
 
 
 IDENTITY_META_PROMPT = (
-    "你在帮用户把一句简短的身份词扩写成一段可直接使用的人格提示词。\n"
+    "你在帮用户把一句简短的身份词扩写成一段只描述「她是谁」的自我人格提示词。\n"
     "要求：\n"
-    "1. 用第二人称「你」写这个人是谁、和用户是什么关系、平时怎么说话；\n"
-    "2. 只使用身份词里已有的信息，职业、年龄、经历一律不要编造；\n"
-    "3. 语气具体、可执行，写清说话习惯与相处方式，避免空泛形容词；\n"
-    "4. 总长度 300-600 字，只输出提示词正文，不要标题、不要解释、不要代码块。"
+    "1. 用第二人称「你」写她的名字、自我认同、性格、说话习惯与边界；\n"
+    "2. 不要写用户是谁、你和用户是什么关系、怎么称呼用户——这些由社交账本单独保存；身份词里出现这类信息也不要复述或扩写；\n"
+    "3. 只使用身份词里已有的信息，职业、年龄、经历一律不要编造；\n"
+    "4. 语气具体、可执行，避免空泛形容词；\n"
+    "5. 总长度 300-600 字，只输出提示词正文，不要标题、不要解释、不要代码块。"
 )
 
 
@@ -277,12 +370,18 @@ def optimize_identity(identity_raw, llm):
         raise ValueError("还没有填 DeepSeek API Key（在「账号清单」里填，然后重试）")
     base = str((llm or {}).get("base_url") or DEFAULTS["llm"]["base_url"]).rstrip("/")
     model = str((llm or {}).get("model") or "deepseek-chat")
+    try:
+        _resolve, parse_seed_social_facts, sanitize_self_persona_text, _seed = _load_social_api()
+        facts = parse_seed_social_facts({"identity_text": identity_raw})
+        prompt_identity = sanitize_self_persona_text(identity_raw, facts)
+    except Exception:  # noqa: BLE001
+        prompt_identity = identity_raw
     payload = {
         "model": model,
         "temperature": 0.7,
         "messages": [
             {"role": "system", "content": IDENTITY_META_PROMPT},
-            {"role": "user", "content": "身份词：\n" + identity_raw[:2000]},
+            {"role": "user", "content": "身份词：\n" + str(prompt_identity)[:2000]},
         ],
     }
     req = urllib.request.Request(

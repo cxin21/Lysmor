@@ -45,6 +45,7 @@ import tempfile
 import threading
 import time
 import sys
+from urllib.parse import urlparse
 
 # 2026-11-10：Windows 控制台默认 GBK，任何一句带颜文字/特殊符号的 print
 # 都会抛 UnicodeEncodeError，把陪玩循环整条打断。统一强制 UTF-8。
@@ -140,13 +141,15 @@ TLS_CERT = os.path.join(TLS_DIR, "server.crt")
 TLS_KEY = os.path.join(TLS_DIR, "server.key")
 SSL_PORT = int(os.environ.get("VIDEO_SSL_PORT", "8004"))
 TLS_READY = os.path.exists(TLS_CERT) and os.path.exists(TLS_KEY)
-HOST = os.environ.get("VIDEO_HOST", "0.0.0.0")
+HOST = os.environ.get("VIDEO_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VIDEO_PORT", "8003"))
 
 _TTS_CACHE = OrderedDict()
 LAST_PROMPT_CHARS = 0
 ASR_MODEL = None
 ASR_LOCK = asyncio.Lock()
+ASR_SEM = asyncio.Semaphore(2)
+_ASR_TLS = threading.local()
 # ---------------- 在不在（视频通话里的进出） ----------------
 # 2026-11-09：部署者要"她能知道我进、出"。
 # 由页面每 3 秒发一张小图（/api/presence），这里只做人脸有无判断，
@@ -798,11 +801,14 @@ def screen_context():
 
 def _load_asr():
     global ASR_MODEL
-    if ASR_MODEL is None:
+    model = getattr(_ASR_TLS, "model", None)
+    if model is None:
         print("加载 SenseVoice 语音模型…")
-        ASR_MODEL = asr_lib.Ears()
-        print("语音模型已加载：%s" % ASR_MODEL.backend)
-    return ASR_MODEL
+        model = asr_lib.Ears()
+        _ASR_TLS.model = model
+        ASR_MODEL = model
+        print("语音模型已加载：%s" % model.backend)
+    return model
 
 
 def _transcribe_wav(path):
@@ -850,6 +856,90 @@ def _llm_api_key():
     return dsh_llm.key()
 PERSONA = CFG.get("persona") or "你是一个温柔、可靠的 AI 伴侣，用中文简洁地回答。"
 
+_NEUTRAL_OWNER = {
+    "text": "你", "direct": None, "direct_certainty": "none", "neutral": True,
+    "intro": None, "intro_certainty": "none", "relation": None,
+    "relation_kind": None, "relation_certainty": "none", "source": "none",
+}
+
+
+def _social_lifekernel():
+    lk = os.path.normpath(os.path.join(_HERE, "..", "..", "runtime", "fish_runtime", "lifekernel"))
+    if lk not in sys.path:
+        sys.path.insert(0, lk)
+    return lk
+
+
+def _video_social_root():
+    env = os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+    if env:
+        return os.path.abspath(os.path.expanduser(env))
+    return _DATA_DIR
+
+
+def _self_only_video_persona(text):
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    try:
+        _social_lifekernel()
+        from social.seed_defaults import parse_seed_social_facts, sanitize_self_persona_text
+        facts = parse_seed_social_facts({
+            "identity_text": "\n".join(x for x in (
+                str(CFG.get("identity_raw") or ""), str(CFG.get("persona") or ""), raw
+            ) if x.strip()),
+        })
+        return str(sanitize_self_persona_text(raw, facts) or "").strip()
+    except Exception:  # noqa: BLE001
+        return raw
+
+
+def _render_owner_block(resolved):
+    if not isinstance(resolved, dict):
+        resolved = {}
+    certainty = str(resolved.get("direct_certainty") or "none")
+    text_val = resolved.get("text")
+    neutral = (bool(resolved.get("neutral")) or certainty == "none"
+               or not isinstance(text_val, str) or not text_val.strip())
+    direct = "你" if neutral else text_val.strip()
+    relation = resolved.get("relation")
+    relation = relation.strip() if isinstance(relation, str) and relation.strip() else None
+    relation_cert = str(resolved.get("relation_certainty") or "none")
+    intro = resolved.get("intro")
+    intro = intro.strip() if isinstance(intro, str) and intro.strip() else None
+    intro_cert = str(resolved.get("intro_certainty") or "none")
+    lines = ["【称呼与关系（来自社交账本，优先级最高）】"]
+    if neutral:
+        lines.append("你现在没有确定的称呼约定：直接称呼用户时用「你」，提到用户时用「对方」；不要自己猜名字，也不要用没有确认过的亲属称呼。")
+    elif certainty == "confirmed":
+        lines.append("你现在对用户的称呼是「%s」，这是已经确认的约定；所有称呼都用「%s」，不要自己猜或换成别的。" % (direct, direct))
+    else:
+        lines.append("你现在平时会叫用户「%s」——这只是你自己目前的叫法（尚未确认），不是确定事实，不能当成正式称呼；如果对方纠正就按对方说的来，不确定时直接用「你」。" % direct)
+    if relation_cert == "confirmed" and relation:
+        lines.append("你和用户的关系已经确认：%s。" % relation)
+    elif relation_cert == "learned":
+        lines.append("你对你们的关系有自己的认识和感受；这只是你自己的认识，尚未确认，不要当成确定事实或正式关系来说。")
+    else:
+        lines.append("你和用户是什么关系目前没有确定信息，不要自己下结论或编造关系。")
+    # resolver 已按当前有效名称集合与关系确定性校验 intro；这里不再用
+    # direct 子串二次过滤，否则正式名（formal_name）介绍会被误丢。
+    if intro and intro_cert == "confirmed":
+        lines.append("向别人介绍时可以说：「%s」。" % intro)
+    return "\n".join(lines)
+
+
+def _video_owner_block():
+    try:
+        _social_lifekernel()
+        from social import resolve_owner
+        resolved = resolve_owner(_video_social_root())
+    except Exception:  # noqa: BLE001
+        resolved = dict(_NEUTRAL_OWNER)
+    try:
+        return _render_owner_block(resolved)
+    except Exception:  # noqa: BLE001
+        return _render_owner_block(dict(_NEUTRAL_OWNER))
+
 
 def _load_persona_gate():
     """表达门状态（阶段1：默认 off=与现在一致；signed 才拼分层块）。"""
@@ -866,21 +956,20 @@ def _load_persona_gate():
 
 def persona_base(channel=None):
     """人格基座。
-    mode!=signed → 返回现在的 PERSONA（与基线逐字一致，零行为变化）。
-    mode==signed → 按 blocks.json 顺序拼装，但撤掉性格声明段（b02_temper）：
-    她的性格改由记忆库里的经历（persona_origin）自然带出，不再由提示词声明。"""
+    自我人格只保留 self-only 内容；称呼/关系每次从社交账本 resolve_owner 动态渲染。
+    mode==signed → 仍按 blocks.json 顺序拼装并撤掉性格声明段（b02_temper）。"""
     _g = _load_persona_gate()
-    if _g.get("mode") != "signed":
-        return PERSONA
-    try:
-        import json as _json
-        _blk = read_json(os.path.join(_DATA_DIR, "state", "persona", "blocks.json"))
-        _skip = {"b02_temper"}          # 性格声明段：撤掉，不留替代提示词
-        _text = "".join(b["video"] for b in _blk["blocks"] if b["id"] not in _skip)
-    except Exception:  # noqa: BLE001
-        return PERSONA
-    # 生长层不进提示词：性格由记忆权重与"每轮保底经历"承载（recall_memory 负责）
-    return _text or PERSONA
+    base = PERSONA
+    if _g.get("mode") == "signed":
+        try:
+            _blk = read_json(os.path.join(_DATA_DIR, "state", "persona", "blocks.json"))
+            _skip = {"b02_temper"}          # 性格声明段：撤掉，不留替代提示词
+            _text = "".join(b["video"] for b in _blk["blocks"] if b["id"] not in _skip)
+            base = _text or PERSONA
+        except Exception:  # noqa: BLE001
+            base = PERSONA
+    base = _self_only_video_persona(base) or _self_only_video_persona(PERSONA) or PERSONA
+    return base.strip() + "\n\n" + _video_owner_block()
 
 
 # ---------------------------------------------------------------- 摄像头：她看见你
@@ -1799,14 +1888,23 @@ async def gate_middleware(request, handler):
     peer = request.remote or ""
     if peer in ("127.0.0.1", "::1"):
         return await handler(request)
+    origin = request.headers.get("Origin", "")
+    if origin:
+        try:
+            if urlparse(origin).netloc.lower() != str(request.headers.get("Host", "")).lower():
+                return web.json_response({"error": "cross-origin request rejected"}, status=403)
+        except Exception:
+            return web.json_response({"error": "bad origin"}, status=403)
     token = _gate_token()
     if not token:
         return web.json_response({"error": "gate token unavailable"}, status=503)
     given = request.query.get("t", "")
     cookie = request.cookies.get(GATE_COOKIE, "")
+    auth = request.headers.get("Authorization", "")
+    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
     if (given and secrets.compare_digest(given, token)) or (
         cookie and secrets.compare_digest(cookie, token)
-    ):
+    ) or (bearer and secrets.compare_digest(bearer, token)):
         response = await handler(request)
         if given and not cookie:
             response.set_cookie(GATE_COOKIE, token, max_age=31536000,
@@ -2011,7 +2109,7 @@ async def tts_base64(text):
                 if _attempt == 0:
                     await asyncio.sleep(0.6)
                     continue
-                print("edge 不可用，临时用本地 piper 兜底：", str(exc)[:60], "| 文本:", text[:24], flush=True)
+                print("edge 不可用，临时用本地 piper 兜底：", str(exc)[:60], "| 文本:", "[redacted]", flush=True)
     finally:
         try:
             os.remove(path)
@@ -2060,7 +2158,7 @@ async def transcribe_audio(data: bytes) -> str:
         if ff.returncode != 0 or not os.path.exists(wav_path):
             raise RuntimeError("音频格式转换失败")
         try:
-            async with ASR_LOCK:
+            async with ASR_SEM:
                 text = await asyncio.to_thread(_transcribe_wav, wav_path)
             if text:
                 return text
@@ -2140,7 +2238,7 @@ async def llm_stream(history, user_text, is_pico=False, channel=None):
                     yield piece
 
 
-async def _stream_reply(ws, history, user_text, is_pico=False):
+async def _stream_reply(ws, history, user_text, is_pico=False, turn_id=None):
     """边生成边合成：第一句一出来就开始 TTS，不等整段。
 
     每句都带上 seq，前端按 seq 播放。合成是并发的（最多 3 路）——
@@ -2151,6 +2249,7 @@ async def _stream_reply(ws, history, user_text, is_pico=False):
     tasks = []
     sem = asyncio.Semaphore(3)
     seq = 0
+    turn_id = turn_id or secrets.token_hex(8)
 
     async def speak(sentence, n):
         async with sem:
@@ -2162,7 +2261,7 @@ async def _stream_reply(ws, history, user_text, is_pico=False):
                     audio = await asyncio.wait_for(tts_base64(sentence), timeout=8)
                     break
                 except asyncio.TimeoutError:
-                    print("TTS 超时（第 %d 次）：%s" % (attempt + 1, sentence[:16]), flush=True)
+                    print("TTS 超时（第 %d 次）：[redacted]" % (attempt + 1), flush=True)
                 except Exception as exc:  # noqa: BLE001
                     print("分句 TTS 失败：", str(exc)[:120], flush=True)
                     break
@@ -2170,7 +2269,7 @@ async def _stream_reply(ws, history, user_text, is_pico=False):
                 spoken["n"] += 1
             try:
                 await ws.send_json(
-                    {"type": "audio", "audio": audio or "", "format": "mp3", "seq": n}
+                    {"type": "audio", "audio": audio or "", "format": "mp3", "seq": n, "turnId": turn_id}
                 )
             except Exception:
                 pass
@@ -2189,7 +2288,7 @@ async def _stream_reply(ws, history, user_text, is_pico=False):
             if first:
                 first = False
                 print("[计时] 首字 %.2fs" % (time.time() - _tt), flush=True)
-                await ws.send_json({"type": "status", "status": "speaking"})
+                await ws.send_json({"type": "status", "status": "speaking", "turnId": turn_id})
             raw_all.append(piece)
             buf += piece
             while True:
@@ -2202,12 +2301,12 @@ async def _stream_reply(ws, history, user_text, is_pico=False):
                 if not clean:
                     continue
                 parts.append(clean)
-                await ws.send_json({"type": "delta", "text": clean})
+                await ws.send_json({"type": "delta", "text": clean, "turnId": turn_id})
                 schedule(clean)
         tail = _clean_speech(buf.strip())
         if tail:
             parts.append(tail)
-            await ws.send_json({"type": "delta", "text": tail})
+            await ws.send_json({"type": "delta", "text": tail, "turnId": turn_id})
             schedule(tail)
     except Exception as exc:  # noqa: BLE001
         ok = False
@@ -2227,16 +2326,17 @@ async def handle_text(ws, history, text, staging_key=None, remember=True, is_pic
     global LAST_USER_AT, VISION_ACCURATE_LOCK
     LAST_USER_AT = time.time()
     _t0 = time.time()
-    print("[计时] 开始处理: %s" % text[:40], flush=True)
-    await ws.send_json({"type": "status", "status": "thinking"})
+    turn_id = secrets.token_hex(8)
+    print("[计时] 开始处理: [redacted %d chars]" % len(text), flush=True)
+    await ws.send_json({"type": "status", "status": "thinking", "turnId": turn_id})
     try:
         fixed = await memory_fix_reply(text)
         if fixed is not None:
             # 纠错是一条指令，不是聊天：不写长期记忆、不记情绪，免得把"改作业"存成一段对话
-            await ws.send_json({"type": "status", "status": "speaking"})
+            await ws.send_json({"type": "status", "status": "speaking", "turnId": turn_id})
             audio = await tts_safe(fixed)
             await ws.send_json(
-                {"type": "reply", "text": fixed, "audio": audio, "format": "mp3"}
+                {"type": "reply", "text": fixed, "audio": audio, "format": "mp3", "turnId": turn_id}
             )
             return
 
@@ -2272,13 +2372,13 @@ async def handle_text(ws, history, text, staging_key=None, remember=True, is_pic
                 note = await fresh_scene_note()
                 if note:
                     model_text = "（你刚刚当场看了一眼屏幕：%s）\n%s" % (note, text)
-        reply, spoken, ok = await _stream_reply(ws, history, model_text, is_pico)
+        reply, spoken, ok = await _stream_reply(ws, history, model_text, is_pico, turn_id=turn_id)
         print("[计时] 流式回复完成 %.2fs" % (time.time() - _t0), flush=True)
         audio = ""
         if not ok and not reply:
             # 流式一个字都没出来（多半是网络/额度）：退回整段，别让人干等
             reply = await llm_reply(history, text, is_pico)
-            await ws.send_json({"type": "status", "status": "speaking"})
+            await ws.send_json({"type": "status", "status": "speaking", "turnId": turn_id})
             audio = await tts_safe(reply)
             spoken = 1 if audio else 0
         if not reply:
@@ -2296,7 +2396,7 @@ async def handle_text(ws, history, text, staging_key=None, remember=True, is_pic
         cmd = detect_expression_command(text)
         payload = {
             "type": "reply", "text": reply, "audio": audio, "format": "mp3",
-            "streamed": bool(spoken and not audio), "spoken": spoken,
+            "streamed": bool(spoken and not audio), "spoken": spoken, "turnId": turn_id,
         }
         if cmd:
             payload["expression"] = cmd[0]
@@ -2304,10 +2404,10 @@ async def handle_text(ws, history, text, staging_key=None, remember=True, is_pic
             print("表情命令：%s" % cmd[1], flush=True)
         await ws.send_json(payload)
     except Exception as exc:
-        await ws.send_json({"type": "error", "message": str(exc)[:300]})
+        await ws.send_json({"type": "error", "message": str(exc)[:300], "turnId": turn_id})
     finally:
         VISION_ACCURATE_LOCK = False
-        await ws.send_json({"type": "status", "status": "idle"})
+        await ws.send_json({"type": "status", "status": "idle", "turnId": turn_id})
 
 
 # ---------------- 陪玩：看屏幕随口点评（2026-11-09 整合进视频） ----------------
@@ -3112,15 +3212,15 @@ async def _ws_session(request):
                     )
                     await ws.send_json({"type": "status", "status": "idle"})
                     continue
-                print("ASR:", text[:120])
+                print("ASR: [redacted %d chars]" % len(text), flush=True)
                 if _looks_like_echo(text):
-                    print("ASR 疑似她自己的回声，跳过:", text[:60])
+                    print("ASR 疑似她自己的回声，跳过: [redacted]", flush=True)
                     await ws.send_json({"type": "status", "status": "idle"})
                     continue
                 import re as _re
                 _clean = _re.sub(r"[\s。，、！？.!?,~…·:：;；\-—_]+", "", text or "")
                 if not _clean or _clean in ("Yeah", "The", "yeah", "the", "我", "我我", "我我斑", "我斑", "你斑"):
-                    print("ASR 噪声，跳过:", repr(text[:40]))
+                    print("ASR 噪声，跳过: [redacted]", flush=True)
                     await ws.send_json({"type": "status", "status": "sleep"})
                     continue
                 now = time.time()

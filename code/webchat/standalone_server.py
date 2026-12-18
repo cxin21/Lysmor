@@ -61,18 +61,131 @@ def llm_info():
         return "", "", "", cfg
 
 
-def persona_text(cfg):
+_NEUTRAL_OWNER = {
+    "text": "你", "direct": None, "direct_certainty": "none", "neutral": True,
+    "intro": None, "intro_certainty": "none", "relation": None,
+    "relation_kind": None, "relation_certainty": "none", "source": "none",
+}
+
+
+def _social_lifekernel():
+    lk = os.path.join(ROOT, "runtime", "fish_runtime", "lifekernel")
+    if lk not in sys.path:
+        sys.path.insert(0, lk)
+    return lk
+
+
+def _social_data_root():
+    """社交账本 data_root：LYSMOR_DATA_DIR / FISH_DATA_ROOT 优先，默认仓库 data。"""
     try:
-        data_dir = str(cfg.get("data_dir") or "").strip()
-        if data_dir:
-            path = os.path.join(data_dir, "video", "config.json")
-            with open(path, encoding="utf-8") as f:
-                p = json.load(f).get("persona")
-            if isinstance(p, str) and p.strip():
-                return p.strip()
+        _social_lifekernel()
+        from social import resolve_data_root
+        return resolve_data_root(None)
     except Exception:
-        pass
-    return DEFAULT_SYSTEM
+        env = os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+        if env:
+            return os.path.abspath(os.path.expanduser(env))
+        return os.path.join(ROOT, "data")
+
+
+def _self_only_persona(text, seed_text=""):
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    try:
+        _social_lifekernel()
+        from social.seed_defaults import parse_seed_social_facts, sanitize_self_persona_text
+        facts = parse_seed_social_facts({
+            "identity_text": "\n".join(x for x in (str(seed_text or ""), raw) if x.strip()),
+        })
+        return str(sanitize_self_persona_text(raw, facts) or "").strip()
+    except Exception:
+        return raw
+
+
+def _render_owner_block(resolved):
+    """从 resolve_owner 的确定度渲染称呼/关系块（确认 / 认识 / 中性）。"""
+    if not isinstance(resolved, dict):
+        resolved = {}
+    certainty = str(resolved.get("direct_certainty") or "none")
+    text_val = resolved.get("text")
+    neutral = (bool(resolved.get("neutral")) or certainty == "none"
+               or not isinstance(text_val, str) or not text_val.strip())
+    direct = "你" if neutral else text_val.strip()
+    relation = resolved.get("relation")
+    relation = relation.strip() if isinstance(relation, str) and relation.strip() else None
+    relation_cert = str(resolved.get("relation_certainty") or "none")
+    intro = resolved.get("intro")
+    intro = intro.strip() if isinstance(intro, str) and intro.strip() else None
+    intro_cert = str(resolved.get("intro_certainty") or "none")
+    lines = ["【称呼与关系（来自社交账本，优先级最高）】"]
+    if neutral:
+        lines.append("你现在没有确定的称呼约定：直接称呼用户时用「你」，提到用户时用「对方」；不要自己猜名字，也不要用没有确认过的亲属称呼。")
+    elif certainty == "confirmed":
+        lines.append("你现在对用户的称呼是「%s」，这是已经确认的约定；所有称呼都用「%s」，不要自己猜或换成别的。" % (direct, direct))
+    else:
+        lines.append("你现在平时会叫用户「%s」——这只是你自己目前的叫法（尚未确认），不是确定事实，不能当成正式称呼；如果对方纠正就按对方说的来，不确定时直接用「你」。" % direct)
+    if relation_cert == "confirmed" and relation:
+        lines.append("你和用户的关系已经确认：%s。" % relation)
+    elif relation_cert == "learned":
+        lines.append("你对你们的关系有自己的认识和感受；这只是你自己的认识，尚未确认，不要当成确定事实或正式关系来说。")
+    else:
+        lines.append("你和用户是什么关系目前没有确定信息，不要自己下结论或编造关系。")
+    # resolver 已按当前有效名称集合与关系确定性校验 intro；这里不再用
+    # direct 子串二次过滤，否则正式名（formal_name）介绍会被误丢。
+    if intro and intro_cert == "confirmed":
+        lines.append("向别人介绍时可以说：「%s」。" % intro)
+    return "\n".join(lines)
+
+
+def _owner_block(data_root):
+    try:
+        _social_lifekernel()
+        from social import resolve_owner
+        resolved = resolve_owner(data_root)
+    except Exception:
+        resolved = dict(_NEUTRAL_OWNER)
+    try:
+        return _render_owner_block(resolved)
+    except Exception:
+        return _render_owner_block(dict(_NEUTRAL_OWNER))
+
+
+def persona_text(cfg):
+    """self-only 自我人格 + 社交账本解析出的称呼/关系块；无快照时降级为中性「你」。"""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    data_root = _social_data_root()
+    raw_persona = ""
+    raw_identity = ""
+    config_paths = []
+    data_dir = str(cfg.get("data_dir") or "").strip()
+    if data_dir:
+        config_paths.append(os.path.join(data_dir, "video", "config.json"))
+    config_paths.append(os.path.join(data_root, "video", "config.json"))
+    for path in config_paths:
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                raw_persona = str(d.get("persona") or "")
+                raw_identity = str(d.get("identity_raw") or "")
+                if raw_persona.strip() or raw_identity.strip():
+                    break
+        except Exception:
+            continue
+    seed_text = "\n".join(x for x in (raw_identity, raw_persona) if x.strip())
+    base = raw_persona.strip() or raw_identity.strip()
+    if not base:
+        try:
+            with open(os.path.join(data_root, "state", "persona", "identity.txt"),
+                      encoding="utf-8-sig") as f:
+                base = f.read().strip()
+        except Exception:
+            base = ""
+    base = _self_only_persona(base, seed_text) if base else ""
+    if not base.strip():
+        base = DEFAULT_SYSTEM
+    return base.strip() + "\n\n" + _owner_block(data_root)
 
 
 def init_db():

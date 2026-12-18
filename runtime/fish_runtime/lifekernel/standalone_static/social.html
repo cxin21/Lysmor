@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03080f">
+  <title>小满的人物志</title>
+  <link rel="stylesheet" href="/social.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">志</div>
+    <div class="brand-text">
+      <h1>小满的人物志</h1>
+      <p class="subtitle">她认识的人、她相信的事，以及每一条改变的理由。</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="meta" id="topMeta">正在读取…</div>
+    <button class="btn ghost" id="refreshBtn" type="button">刷新</button>
+    <button class="btn ghost" id="syncVoiceBtn" type="button">同步声纹</button>
+    <a class="btn ghost" href="/">返回首页</a>
+  </div>
+</header>
+
+<div id="errorBar" class="error-bar" role="alert" hidden>
+  <span class="error-icon" aria-hidden="true">!</span>
+  <span id="errorText" class="error-text"></span>
+  <div class="error-actions">
+    <button id="retryBtn" class="btn small" type="button">重试</button>
+    <button id="dismissErrorBtn" class="btn small ghost" type="button">关闭</button>
+  </div>
+</div>
+<div id="banner" class="banner" hidden></div>
+
+<main class="layout">
+  <aside class="sidebar panel" aria-label="人物列表">
+    <div class="self-root" id="selfRoot">
+      <span class="self-orb" aria-hidden="true">满</span>
+      <div class="self-copy">
+        <strong id="selfName">小满</strong>
+        <span id="selfDesc">唯一主角 · 关系网的特殊根节点，不是普通人物卡</span>
+      </div>
+    </div>
+    <div class="side-tools">
+      <label class="sr-only" for="searchInput">搜索人物</label>
+      <input id="searchInput" type="search" placeholder="搜索姓名、别名或 ID…" autocomplete="off">
+      <button id="addPersonBtn" class="btn primary" type="button">＋ 新增人物</button>
+    </div>
+    <div class="list-head"><span>人物</span><span id="sidebarCount" class="count">0</span></div>
+    <div id="personList" class="person-list" role="listbox" aria-label="人物列表"></div>
+    <div class="legend">状态：确定 / 初识 / 沉睡 / 归档 / 已合并 / 已删除</div>
+  </aside>
+
+  <section class="detail panel" id="detailPane" aria-live="polite">
+    <div id="emptyDetail" class="empty-state">
+      <div class="empty-title">正在读取人物志…</div>
+      <p>从左侧选择一个人物，查看她的确定资料、小满的认识、称呼、关系、提案与时间线。</p>
+    </div>
+
+    <div id="tombstoneDetail" hidden>
+      <div class="tombstone-card">
+        <div class="tombstone-icon" aria-hidden="true">◆</div>
+        <h2>已删除的墓碑</h2>
+        <p id="tombstoneText">该人物已按隐私要求删除，仅保留最小墓碑，不可恢复，也不对模型回放。</p>
+        <p class="tombstone-meta" id="tombstoneMeta"></p>
+      </div>
+    </div>
+
+    <div id="personDetail" hidden>
+      <div class="detail-head">
+        <div class="head-main">
+          <h2 id="detailTitle"></h2>
+          <div class="badges" id="detailBadges"></div>
+          <div class="aliases" id="detailAliases"></div>
+          <div class="owner-note" id="detailOwnerNote"></div>
+        </div>
+        <div class="head-actions">
+          <button id="editPersonBtn" class="btn small" type="button">编辑资料</button>
+          <button id="archiveBtn" class="btn small" type="button">归档</button>
+          <button id="restoreBtn" class="btn small" type="button">恢复</button>
+          <button id="mergeToggleBtn" class="btn small" type="button">合并…</button>
+          <button id="splitToggleBtn" class="btn small" type="button">拆分…</button>
+          <button id="deletePersonBtn" class="btn small danger" type="button">隐私删除</button>
+        </div>
+      </div>
+
+      <form id="editPersonForm" class="form-card" hidden>
+        <h3>编辑人物资料</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label for="editDisplayName">显示名</label>
+            <input id="editDisplayName" type="text" maxlength="80" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="editAliases">别名（用逗号、顿号或换行分隔）</label>
+            <input id="editAliases" type="text" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="editNotes">备注</label>
+          <textarea id="editNotes" rows="2"></textarea>
+        </div>
+        <div class="form-actions">
+          <button id="saveEditPersonBtn" class="btn primary" type="submit">保存修改</button>
+          <button id="cancelEditPersonBtn" class="btn ghost" type="button">取消</button>
+        </div>
+      </form>
+
+      <div id="mergePanel" class="form-card" hidden>
+        <h3>合并人物</h3>
+        <p class="hint">把重复的人物并入目标人物；原人物卡、别名与证据都会保留，可以在“拆分”或时间线里撤销。</p>
+        <form id="mergeForm">
+          <div class="field">
+            <label>源人物（可多选）</label>
+            <div id="mergeSources" class="check-grid"></div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="mergeTarget">目标人物</label>
+              <select id="mergeTarget"></select>
+            </div>
+            <div class="field">
+              <label for="mergeBasis">依据</label>
+              <input id="mergeBasis" type="text" placeholder="为什么认为是同一个人">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="mergeSubmit" class="btn primary" type="submit">确认合并</button>
+            <button id="mergeCancelBtn" class="btn ghost" type="button">取消</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="splitPanel" class="form-card" hidden>
+        <h3>拆分人物</h3>
+        <p class="hint">撤销一次合并：被合并的源人物会恢复活跃，归属的资料与声纹按账本回滚或隔离。</p>
+        <form id="splitForm">
+          <div class="field">
+            <label for="splitMergeSelect">从时间线选择合并记录</label>
+            <select id="splitMergeSelect"></select>
+          </div>
+          <div class="field">
+            <label for="splitMergeEventId">或直接输入 merge_event_id / 合并事件 ID</label>
+            <input id="splitMergeEventId" type="text" placeholder="mrg_… 或 evt_…">
+          </div>
+          <div class="field">
+            <label for="splitReason">拆分原因</label>
+            <input id="splitReason" type="text" placeholder="例如：误合并">
+          </div>
+          <div class="form-actions">
+            <button id="splitSubmit" class="btn primary" type="submit">撤销这次合并</button>
+            <button id="splitCancelBtn" class="btn ghost" type="button">取消</button>
+          </div>
+        </form>
+      </div>
+
+      <section class="card" id="confirmedSection">
+        <div class="section-head">
+          <h3>确定资料</h3>
+          <span class="section-sub">主人确认与纠正 · 锁定后不会被推断悄悄改写</span>
+        </div>
+        <div id="confirmedList" class="entry-list"></div>
+        <form id="claimForm" class="inline-form">
+          <div class="grid-3">
+            <div class="field">
+              <label for="claimField">字段</label>
+              <input id="claimField" type="text" list="claimFieldOptions" placeholder="formal_name" autocomplete="off">
+              <datalist id="claimFieldOptions">
+                <option value="formal_name">正式姓名</option>
+                <option value="kinship">亲属关系</option>
+                <option value="owner_relation">与主人的关系</option>
+                <option value="boundary">边界</option>
+                <option value="formal_address">正式称呼</option>
+                <option value="intro_formal">介绍用语</option>
+                <option value="impression">印象</option>
+                <option value="recent">近况</option>
+                <option value="closeness">亲近程度</option>
+                <option value="shared_experience">共同经历</option>
+                <option value="nickname_heard">听到的称呼</option>
+                <option value="clue">线索</option>
+              </datalist>
+            </div>
+            <div class="field">
+              <label for="claimValue">值</label>
+              <input id="claimValue" type="text" placeholder="例如：林秀兰；对象或数组可写 JSON" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="claimLayer">层级</label>
+              <select id="claimLayer">
+                <option value="confirmed">确定（confirmed）</option>
+                <option value="learned">认识（learned）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="claimBasis">理由 / 依据</label>
+            <input id="claimBasis" type="text" placeholder="例如：主人明确纠正">
+          </div>
+          <div class="form-actions">
+            <button id="claimSubmit" class="btn primary" type="submit">保存资料</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" id="learnedSection">
+        <div class="section-head">
+          <h3>小满的认识</h3>
+          <span class="section-sub">带来源、置信与证据的软认识；过时（stale）条目会明确标出</span>
+        </div>
+        <div id="learnedList" class="entry-list"></div>
+      </section>
+
+      <section class="card" id="addressSection">
+        <div class="section-head">
+          <h3>称呼与介绍</h3>
+          <span class="section-sub">称呼是独立的说话约定，不自动等于姓名或关系</span>
+        </div>
+        <div id="addressResolved" class="resolved-box"></div>
+        <form id="addressForm" class="inline-form">
+          <div class="grid-2">
+            <div class="field">
+              <label for="addressAddressee">对象人物 ID</label>
+              <input id="addressAddressee" type="text" readonly>
+            </div>
+            <div class="field">
+              <label for="addressDirect">直接称呼</label>
+              <input id="addressDirect" type="text" placeholder="小满怎么叫对方" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label for="addressIntro">介绍用语</label>
+            <input id="addressIntro" type="text" placeholder="她向别人介绍时怎么说" autocomplete="off">
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="addressBasis">理由 / 依据</label>
+              <input id="addressBasis" type="text" placeholder="例如：主人确认" autocomplete="off">
+            </div>
+            <div class="field field-check">
+              <label><input id="addressFormal" type="checkbox" checked> 正式称呼约定</label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="addressSubmit" class="btn primary" type="submit">保存称呼</button>
+          </div>
+        </form>
+        <div id="addressHistory" class="entry-list small-list"></div>
+      </section>
+
+      <section class="card" id="relationsSection">
+        <div class="section-head">
+          <h3>关系</h3>
+          <span class="section-sub">有方向的边 · 确定与认识分层 · 保留来源</span>
+        </div>
+        <div id="relationsList" class="entry-list"></div>
+        <form id="relationForm" class="inline-form">
+          <div class="grid-3">
+            <div class="field">
+              <label for="relationFrom">从</label>
+              <select id="relationFrom"></select>
+            </div>
+            <div class="field">
+              <label for="relationTo">到</label>
+              <select id="relationTo"></select>
+            </div>
+            <div class="field">
+              <label for="relationKind">关系类别</label>
+              <select id="relationKind">
+                <option value="family">家人（family）</option>
+                <option value="friend">朋友（friend）</option>
+                <option value="colleague">同事（colleague）</option>
+                <option value="neighbor">邻居（neighbor）</option>
+                <option value="classmate">同学（classmate）</option>
+                <option value="acquaintance">认识的人（acquaintance）</option>
+                <option value="partner">伴侣（partner）</option>
+                <option value="other">其他（other）</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="relationLayer">层级</label>
+              <select id="relationLayer">
+                <option value="confirmed">确定（confirmed）</option>
+                <option value="learned">认识（learned）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="relationBasis">来源 / 依据</label>
+              <input id="relationBasis" type="text" placeholder="例如：主人告知" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="relationConfidence">置信（0–1，可选）</label>
+              <input id="relationConfidence" type="number" min="0" max="1" step="0.05" placeholder="1.0">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="relationSubmit" class="btn primary" type="submit">新增关系</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" id="proposalsSection">
+        <div class="section-head">
+          <h3>提案与争议</h3>
+          <span class="section-sub">小满与整理任务的候选：接受后才进入确定层，拒绝则不生效</span>
+        </div>
+        <div id="proposalsList" class="entry-list"></div>
+      </section>
+
+      <section class="card" id="timelineSection">
+        <div class="section-head">
+          <h3>时间线</h3>
+          <span class="section-sub">谁在何时、因为什么改了什么（最新在前）</span>
+        </div>
+        <div id="timelineList" class="timeline"></div>
+      </section>
+
+      <section class="card" id="voiceSection">
+        <div class="section-head">
+          <h3>声音</h3>
+          <span class="section-sub">只展示可理解的元数据，绝不展示向量或原始音频</span>
+        </div>
+        <div id="voiceSummary" class="resolved-box"></div>
+        <div class="voice-grid">
+          <div>
+            <h4>已登记声音</h4>
+            <div id="voiceTemplates" class="entry-list small-list"></div>
+          </div>
+          <div>
+            <h4>同意记录</h4>
+            <div id="voiceConsents" class="entry-list small-list"></div>
+          </div>
+        </div>
+        <div class="voice-actions">
+          <div class="grid-2">
+            <div class="field">
+              <label for="voiceConsentSelect">选择同意记录</label>
+              <select id="voiceConsentSelect"></select>
+            </div>
+            <div class="field">
+              <label for="voiceRollbackTemplate">回滚模板版本</label>
+              <select id="voiceRollbackTemplate"></select>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceUnbindBtn" class="btn small" type="button">解绑声音模板</button>
+            <button id="voiceRevokeBtn" class="btn small" type="button">撤销所选同意</button>
+            <button id="voiceRollbackBtn" class="btn small" type="button">回滚到所选模板</button>
+            <button id="voiceDeleteBtn" class="btn small danger" type="button">彻底删除声纹</button>
+          </div>
+        </div>
+        <div class="voice-panel" id="voiceSettingsPanel">
+          <h4>通话识人模式</h4>
+          <p class="hint">默认关闭。开启后表示会在通话中告知参与者：可能识别说话人来更新人物档案与声纹模板；参与者可以拒绝，拒绝后不会为其建立声纹模板或保存声音样本。</p>
+          <div class="field field-check">
+            <label><input id="voiceModeEnabled" type="checkbox"> 开启通话识人模式（开启即表示会在通话中告知参与者）</label>
+          </div>
+          <div class="field">
+            <label for="voiceNoticeText">通话告知文本（可编辑，最多 2000 字）</label>
+            <textarea id="voiceNoticeText" rows="3" maxlength="2000">本次通话可能开启通话识人模式：小满会识别说话人的声音，用于更新人物档案与声纹模板。参与者可以随时拒绝；拒绝后不会为其建立声纹模板或保存声音样本。</textarea>
+          </div>
+          <div class="btn-row">
+            <button id="voiceSettingsSaveBtn" class="btn small primary" type="button" disabled>保存通话识人设置</button>
+          </div>
+        </div>
+        <details class="voice-consent-new">
+          <summary>登记同意记录</summary>
+          <form id="voiceConsentForm" class="inline-form">
+            <div class="grid-3">
+              <div class="field">
+                <label for="voiceConsentStatus">状态</label>
+                <select id="voiceConsentStatus">
+                  <option value="granted">已同意（granted）</option>
+                  <option value="denied">拒绝（denied）</option>
+                  <option value="no_objection">通话告知未反对</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="voiceConsentMethod">方式</label>
+                <select id="voiceConsentMethod">
+                  <option value="explicit_in_call">通话中明确同意</option>
+                  <option value="in_call_notice">通话中告知</option>
+                  <option value="written">书面</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="voiceConsentScope">范围</label>
+                <input id="voiceConsentScope" type="text" value="enroll,auto_update">
+              </div>
+            </div>
+            <div class="form-actions">
+              <button id="voiceConsentSubmit" class="btn small primary" type="submit">记录同意</button>
+            </div>
+          </form>
+        </details>
+        <div class="voice-panel" id="voiceEnrollPanel">
+          <h4>登记声纹</h4>
+          <p class="hint">请先在上方「登记同意记录」为当前人物登记有效的同意记录，再上传该人物真实、已获授权的 WAV 样本；没有有效同意会被拒绝。仅支持 WAV，单个文件不超过 2MB。</p>
+          <div class="grid-3">
+            <div class="field">
+              <label for="voiceEnrollFile">WAV 样本文件</label>
+              <input id="voiceEnrollFile" type="file" accept=".wav,audio/wav">
+            </div>
+            <div class="field">
+              <label for="voiceEnrollStatus">绑定状态</label>
+              <select id="voiceEnrollStatus">
+                <option value="confirmed">已确认（confirmed）</option>
+                <option value="acquaintance">初识（acquaintance）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="voiceEnrollChannel">信道（如 default / phone / headset）</label>
+              <input id="voiceEnrollChannel" type="text" value="default" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceEnrollBtn" class="btn small primary" type="button" disabled>登记声纹</button>
+          </div>
+        </div>
+        <div class="voice-panel" id="voiceMatchPanel">
+          <h4>试认</h4>
+          <p class="hint">上传一段 WAV 做一次试认，只返回候选与分数，不会展示向量；未校准时只返回候选，不确认身份。</p>
+          <div class="grid-2">
+            <div class="field">
+              <label for="voiceMatchFile">试认 WAV 文件</label>
+              <input id="voiceMatchFile" type="file" accept=".wav,audio/wav">
+            </div>
+            <div class="field">
+              <label for="voiceMatchChannel">信道（可选）</label>
+              <input id="voiceMatchChannel" type="text" placeholder="default" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceMatchBtn" class="btn small primary" type="button" disabled>开始试认</button>
+          </div>
+          <div id="voiceMatchResult" class="resolved-box"></div>
+        </div>
+        <div class="voice-panel" id="voiceBindPanel">
+          <h4>模板绑定 / 拒绝</h4>
+          <p class="hint">把模板绑定到正确的人物，或拒绝候选人物、隔离错误模板；操作由主人确认。</p>
+          <div class="grid-3">
+            <div class="field">
+              <label for="voiceBindTemplate">要绑定的模板</label>
+              <select id="voiceBindTemplate"></select>
+            </div>
+            <div class="field">
+              <label for="voiceBindPerson">绑定到人物</label>
+              <select id="voiceBindPerson"></select>
+            </div>
+            <div class="field">
+              <label for="voiceBindBasis">依据（可选）</label>
+              <input id="voiceBindBasis" type="text" placeholder="例如：主人确认就是本人" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceBindBtn" class="btn small primary" type="button" disabled>绑定模板</button>
+          </div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="voiceRejectPerson">拒绝候选人物</label>
+              <select id="voiceRejectPerson"></select>
+            </div>
+            <div class="field">
+              <label for="voiceRejectTemplate">或隔离指定模板</label>
+              <select id="voiceRejectTemplate"></select>
+            </div>
+            <div class="field">
+              <label for="voiceRejectReason">原因（可选）</label>
+              <input id="voiceRejectReason" type="text" placeholder="例如：不是这个人" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceRejectBtn" class="btn small danger" type="button" disabled>拒绝 / 隔离</button>
+          </div>
+        </div>
+        <div class="voice-panel" id="voiceCalibratePanel">
+          <h4>阈值校准</h4>
+          <div id="voiceCalibrationStatus" class="resolved-box"></div>
+          <p class="hint">必须使用真实、已获授权且来自至少两个不同身份的多份 WAV 样本；每个文件不超过 2MB、最多 24 份，全部原始 WAV 合计不超过 11MB（请求体估算上限 15.5MB，服务端单次最多约 16MB）。样本只保存在当前浏览器内存数组中，不写入浏览器持久存储，提交后用于生成本地校准阈值，请勿使用未经同意的他人录音。</p>
+          <div class="grid-3">
+            <div class="field">
+              <label for="voiceCalibPerson">样本所属人物</label>
+              <select id="voiceCalibPerson"></select>
+            </div>
+            <div class="field">
+              <label for="voiceCalibFiles">添加 WAV 样本（可多选，每个不超过 2MB，合计原始大小不超过 11MB）</label>
+              <input id="voiceCalibFiles" type="file" accept=".wav,audio/wav" multiple>
+            </div>
+            <div class="field">
+              <label for="voiceCalibProvenance">样本来源 / 授权说明（可选）</label>
+              <input id="voiceCalibProvenance" type="text" placeholder="例如：主人与家人已同意的真实样本" autocomplete="off">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="voiceCalibAddBtn" class="btn small primary" type="button" disabled>加入样本</button>
+            <button id="voiceCalibClearBtn" class="btn small ghost" type="button" disabled>清空样本列表</button>
+            <button id="voiceCalibBtn" class="btn small primary" type="button" disabled>执行校准</button>
+          </div>
+          <div id="voiceCalibSamples" class="entry-list small-list"></div>
+          <p class="hint" id="voiceCalibHint"></p>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<div id="addPersonModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="addPersonTitle">
+  <form id="addPersonForm" class="modal-sheet">
+    <h2 id="addPersonTitle">新增人物</h2>
+    <p class="hint">主人建档会直接形成确定资料；勾选“先建初识卡”则保留不确定性，等主人以后确认。</p>
+    <div class="field">
+      <label for="addPersonName">显示名（必填）</label>
+      <input id="addPersonName" type="text" required maxlength="80" placeholder="例如：林阿姨 / 住楼下的邻居" autocomplete="off">
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="addPersonId">人物 ID（可选）</label>
+        <input id="addPersonId" type="text" placeholder="例如 p_lin；留空自动生成" autocomplete="off">
+      </div>
+      <div class="field field-check">
+        <label><input id="addPersonProvisional" type="checkbox"> 先建“初识”卡（provisional）</label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="addPersonNotes">备注（可选）</label>
+      <textarea id="addPersonNotes" rows="3" placeholder="怎么认识的、目前知道什么"></textarea>
+    </div>
+    <div id="addPersonError" class="inline-error" hidden></div>
+    <div class="form-actions">
+      <button id="addPersonSubmit" class="btn primary" type="submit">建立档案</button>
+      <button id="addPersonCancel" class="btn ghost" type="button">取消</button>
+    </div>
+  </form>
+</div>
+
+<script src="/social.js" defer></script>
+</body>
+</html>

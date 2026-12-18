@@ -445,6 +445,7 @@ function loadDeliverTextVm() {
     isNum: (v) => typeof v === 'number' && Number.isFinite(v),
     API: { say: '/__lysmor-companion/voice/say', voiceAsr: '/__lysmor-companion/voice/asr' },
     sid: 's-client-vm',
+    currentCallSid: () => 's-client-vm',
     HER_WORK: { currentTurn: () => 5 },
     pendingRef: { current: '' },
     deliveryTimer: { current: null },
@@ -469,7 +470,7 @@ function loadDeliverTextVm() {
   return { deliverText: sandbox.__deliverText, calls, sandbox }
 }
 
-test('客户端 deliverText(text, turnBefore, meta)：prioritize meta.utteranceId；t0/seq 有限数字与 epoch 非空字符串入 body；旧调用兼容且失败回退不丢话', async () => {
+test('客户端 deliverText(text, turnBefore, meta)：prioritize meta.utteranceId；t0/seq 有限数字与 epoch 非空字符串入 body；旧调用兼容且失败只提示', async () => {
   const tick = () => new Promise((r) => setImmediate(r))
   const vm1 = loadDeliverTextVm()
   vm1.deliverText('用 A', 3, { t0: 1700000000123, utteranceId: 'u-e1-asr-4', seq: 2, epoch: 'e1' })
@@ -510,15 +511,17 @@ test('客户端 deliverText(text, turnBefore, meta)：prioritize meta.utteranceI
   assert.equal('t0' in b4, false)
   assert.equal('epoch' in b4, false, '非字符串 epoch 不得放入 body')
   assert.ok(b4.utteranceId && b4.utteranceId !== 'u-fixed' && /^u-/.test(b4.utteranceId), '空 utteranceId 回退随机 u- key')
-  // 失败回退：/voice/say 非 2xx → fallback 不丢话，pending 保留文本
+  // 失败：/voice/say 非 2xx → 只提示失败并恢复聆听，不得回退写当前会话 composer
   const vm2 = loadDeliverTextVm()
   vm2.sandbox.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve(null) })
-  vm2.deliverText('回退句', 2, { t0: 1700000000200, utteranceId: 'u-fail' })
+  vm2.deliverText('未送达', 2, { t0: 1700000000200, utteranceId: 'u-fail' })
   await tick()
   await tick()
-  assert.ok(vm2.sandbox.fallbackCalled > 0, '失败必须走 fallback/stepDelivery')
-  assert.equal(vm2.sandbox.pendingRef.current, '回退句', '失败回退时 pending 保留文本，不丢话')
-  assert.equal(vm2.sandbox.msgs.length, 0, '失败不得显示成功 ack')
+  assert.equal(vm2.sandbox.fallbackCalled, 0, '失败不得走旧 fallback/stepDelivery')
+  assert.equal(vm2.sandbox.pendingRef.current, '', '不得保留待写草稿的 pending 文本')
+  assert.equal(vm2.sandbox.msgs.length, 1, '失败只提示一次')
+  assert.match(vm2.sandbox.msgs[0], /发送失败/, '失败必须如实提示')
+  assert.equal(vm2.sandbox.msgs.includes('好，记下了'), false, '失败不得显示成功 ack')
 })
 
 test('客户端源码：sendFinal 记 t0/seq 并以 u-<epoch>-<res.requestId||rid> 交付；MediaRecorder 同样带 t0/seq/epoch', () => {
@@ -539,7 +542,7 @@ test('客户端源码：sendFinal 记 t0/seq 并以 u-<epoch>-<res.requestId||ri
   const r0 = src.indexOf('function startRecorder(stream, opts) {')
   const r1 = src.indexOf('// ---- 通话（VAD）', r0)
   const rec = src.slice(r0, r1)
-  assert.ok(rec.includes('var turnBefore = HER_WORK.currentTurn()'), 'ASR 开始时记轮号')
+  assert.ok(rec.includes('var turnBefore = null'), 'ASR 开始时记轮号')
   assert.ok(rec.includes('var t0 = Date.now()'), 'MediaRecorder 旧路径同样记录 t0')
   assert.ok(rec.includes('var epoch = PAGE_EPOCH'), '旧路径沿用页面 epoch')
   assert.ok(rec.includes('var seq = nextPageFinalSeq()'), '旧路径每发 final 递增页面 seq')

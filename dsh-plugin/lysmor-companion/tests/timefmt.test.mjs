@@ -51,7 +51,7 @@ test('记忆渲染：条数 ≤5、总字符 ≤600，超限必须显式注明�
   assert.ok(bodyChars <= 600, '记忆正文必须 ≤600 字符，实际 ' + bodyChars)
   assert.match(body[0], /^- \[昨天 15:23\] 第1条记忆/, '渲染行必须带相对时间')
   assert.match(text, /另有 \d+ 条按 5 条 \/ 600 字符预算未注入/, '被裁掉必须注明')
-  assert.match(text, /共 9 条，这里只注入最近 5 条/)
+  assert.match(text, /共 9 条，这里只注入 5 条（按重要度、新近与长期事实综合挑选）/)
 })
 
 test('记忆渲染：不可读/空库如实说明；无 createdAt 时不伪造时间', () => {

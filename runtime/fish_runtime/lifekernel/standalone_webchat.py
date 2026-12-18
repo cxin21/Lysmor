@@ -55,21 +55,30 @@ ROOT = os.environ.get("FISH_ROOT") or os.path.dirname(os.path.dirname(os.path.ab
 # 代码根（lifekernel/tools/lab 等）与数据根（人格/状态/记忆/推送）必须分开：
 # 以前两者共用 FISH_ROOT，把 FISH_ROOT 指到 data 就找不到 lifekernel/mood_prompt_core.py，
 # 指到 runtime 则人格与记忆写到另一处、面板和鱼脑各读一份。
-# 数据根沿用 houseviz 已有的 LYSMOR_DATA_DIR 约定（code/houseviz/server.py:40）。
-DATA_ROOT = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT") or ROOT)
-# A#2：计划任务 \LysmorFishBrain 与「重启并验证.cmd」都不带 LYSMOR_DATA_DIR，
-# 此时 DATA_ROOT 会落到代码根（runtime/fish_runtime），读不到 data/lifekernel/state/life_state.json，
-# 实测 FileNotFoundError、人格/记忆/关系全空。未显式指定且默认根下没有数据时，回退仓库 data/。
-if not (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")):
+# 数据根统一优先级：LYSMOR_DATA_ROOT > LYSMOR_SOCIAL_ROOT > LYSMOR_DATA_DIR > FISH_DATA_ROOT；
+# 绝对路径末尾名为 state（不区分大小写）时剥离；与核心 ledger/voiceprints/voice_settings 同规则。
+_env_data_root = ""
+for _key in ("LYSMOR_DATA_ROOT", "LYSMOR_SOCIAL_ROOT", "LYSMOR_DATA_DIR", "FISH_DATA_ROOT"):
+    _val = (os.environ.get(_key) or "").strip()
+    if _val:
+        _env_data_root = _val
+        break
+if _env_data_root:
+    DATA_ROOT = os.path.abspath(os.path.expanduser(_env_data_root))
+    if os.path.isabs(DATA_ROOT) and os.path.basename(os.path.normpath(DATA_ROOT)).lower() == "state":
+        DATA_ROOT = os.path.dirname(os.path.normpath(DATA_ROOT))
+else:
+    DATA_ROOT = ROOT
+    # A#2：计划任务 \LysmorFishBrain 与「重启并验证.cmd」都不带数据根 env，
+    # 未显式指定且默认根下没有数据时，按数据标记文件回退仓库 data/。
     _repo_data = os.path.abspath(os.path.join(ROOT, "..", "..", "data"))
-    # 不能只看 lifekernel/ 目录是否存在：代码根下也有 lifekernel/（放的是代码）。
-    # 判据用「数据标记文件」：仓库 data 下有 life_state.json 才说明它才是数据根。
     if os.path.exists(os.path.join(_repo_data, "lifekernel", "state", "life_state.json")) and os.path.abspath(DATA_ROOT) != _repo_data:
         DATA_ROOT = _repo_data
 sys.path.insert(0, os.path.join(ROOT, "lifekernel"))
 from standalone_prompt import build_prompt  # noqa: E402
 from standalone_llm import CONFIG, STATE, default_provider_id, load_config, resolve  # noqa: E402
 STATE = os.path.join(DATA_ROOT, "lifekernel", "state", "life_state.json")  # 数据根覆盖 standalone_llm 的默认值
+import mood_prompt_core as _mood_prompt_core  # noqa: E402
 from memory_recall import HybridMemoryProvider  # noqa: E402
 from outcome_tracker import OutcomeTracker  # noqa: E402
 from http_retry import open_with_retry  # noqa: E402
@@ -109,7 +118,7 @@ USER_CONTACT = {"at": 0.0}
 
 
 def _restore_user_contact(path=None):
-    """启动时恢复「爸爸上次说话」的真实时刻（落盘在 life_state.last_user_at）。
+    """启动时恢复「用户上次说话」的真实时刻（落盘在 life_state.last_user_at）。
 
     内存里的 USER_CONTACT 是短命的；不恢复的话重启后她以为自己从没被人理过，
     或者（反向的旧 bug）以为人刚刚才说过话。只读，不写盘。
@@ -246,17 +255,108 @@ def _key(cfg, sid):
         "LLM API key 未配置：请运行一键配置，或在 config.json / llm_config.json 填写 llm.api_key")
 
 
+_LEGACY_OWNER_ADDRESS_TOKENS = ("\u7238\u7238", "\u8001\u7238", "\u7236\u4eb2")
+
+
+def _strip_residual_owner_address(text):
+    """Drop leftover clauses that still carry a legacy default owner address.
+
+    The canonical cleaner lives in social.seed_defaults.  This is a narrow
+    consumer-side belt-and-braces pass for older deployed data: after the
+    owner assertion is removed from a multi-clause sentence, a dangling
+    enumeration alias clause must not survive into the prompt.
+    It only removes clauses containing legacy father-address aliases, so
+    self-description and boundary sentences remain intact.
+    """
+    out_lines = []
+    for raw_line in str(text or "").splitlines():
+        if not raw_line.strip():
+            continue
+        parts = re.split(r"([，,；;。！？!?…]+)", raw_line)
+        clauses = parts[0::2]
+        seps = parts[1::2]
+        kept = []
+        for idx, clause in enumerate(clauses):
+            if not clause.strip():
+                continue
+            if any(tok in clause for tok in _LEGACY_OWNER_ADDRESS_TOKENS):
+                continue
+            sep = seps[idx] if idx < len(seps) else ""
+            kept.append((clause, sep))
+        if not kept:
+            continue
+        line = "".join(c + s for c, s in kept).strip()
+        line = re.sub(r"^[，,；;、\s]+", "", line)
+        line = re.sub(r"[，,；;、\s]*([。！？!?…])?$", lambda m: m.group(1) or "", line).strip()
+        if line and line not in ("。", "！", "？", "…"):
+            out_lines.append(line)
+    return "\n".join(out_lines).strip()
+
+
+def _fallback_self_persona_text(text):
+    """Conservative fallback if the social sanitizer is unavailable: keep only
+    clauses without legacy owner/address/relation tokens."""
+    bad = _LEGACY_OWNER_ADDRESS_TOKENS + ("阿澈", "何晨", "主人", "家人", "用户")
+    kept = []
+    for line in str(text or "").splitlines():
+        parts = re.split(r"([，,；;。！？!?…]+)", line)
+        clauses = parts[0::2]
+        seps = parts[1::2]
+        out = []
+        for idx, clause in enumerate(clauses):
+            if not clause.strip():
+                continue
+            if any(tok in clause for tok in bad):
+                continue
+            sep = seps[idx] if idx < len(seps) else ""
+            out.append(clause + sep)
+        if out:
+            kept.append("".join(out).strip())
+    return "\n".join(kept).strip()
+
+
+def _sanitize_self_persona_text(text):
+    """Render legacy/current identity.txt into self-only prompt text.
+
+    Every prompt reader of identity.txt must go through the single social
+    sanitizer (parse_seed_social_facts + sanitize_self_persona_text) so old
+    deployments without a social ledger never leak owner/relation/address
+    assertions into the stable system prompt.  Never returns the raw text.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    cleaned = ""
+    try:
+        from social import seed_defaults as _seed
+        facts = _seed.parse_seed_social_facts({"identity_text": text})
+        cleaned = _seed.sanitize_self_persona_text(text, facts)
+    except Exception as exc:  # noqa: BLE001
+        LOG.debug("self persona 清洗不可用，使用保守降级：%s", str(exc)[:120])
+        cleaned = _fallback_self_persona_text(text)
+    cleaned = _strip_residual_owner_address(cleaned or "")
+    if not cleaned:
+        try:
+            from social import seed_defaults as _seed2
+            cleaned = _strip_residual_owner_address(
+                str(getattr(_seed2, "DEFAULT_SELF_PERSONA", "") or ""))
+        except Exception:  # noqa: BLE001
+            cleaned = ""
+    return cleaned
+
+
 def _persona():
     try:
         identity_file = os.path.join(DATA_ROOT, "state", "persona", "identity.txt")
         if os.path.isfile(identity_file):
-            text = open(identity_file, encoding="utf-8").read()
+            with open(identity_file, encoding="utf-8") as _f:
+                text = _f.read()
             if text.strip():
-                return text
+                return _sanitize_self_persona_text(text)
         db = PERSONA_DB
         active = ""
         try:
-            active = open(PERSONA_ID_FILE, encoding="utf-8").read().strip()
+            with open(PERSONA_ID_FILE, encoding="utf-8") as _f:
+                active = _f.read().strip()
         except OSError:
             active = ""
         con = sqlite3.connect("file:" + db.replace("\\", "/") + "?mode=ro", uri=True)
@@ -265,10 +365,10 @@ def _persona():
                 r = con.execute("select system_prompt from personas where persona_id=?",
                                 (active,)).fetchone()
                 if r and r[0]:
-                    return str(r[0])
+                    return _sanitize_self_persona_text(str(r[0]))
             r = con.execute("select system_prompt from personas "
                             "order by length(system_prompt) desc limit 1").fetchone()
-            return str(r[0] or "") if r else ""
+            return _sanitize_self_persona_text(str(r[0] or "")) if r else ""
         finally:
             con.close()
     except Exception as exc:
@@ -474,25 +574,43 @@ def _recall(text, limit=3):
 
 
 def _identity_anchor():
-    """只读身份/关系事实。"""
-    return _ctx.load_identity_anchor(DATA_ROOT)
+    """兼容旧调用：只返回自身人格（identity.txt），不再读 identity_anchor / 关系事实。"""
+    return _self_persona()
 
-def _address_override():
-    """身份文件里若写明了她对用户的称呼，用它压过提示词里遗留的「爸爸/老爸」默认称呼。
+def _social_data_root():
+    """社交账本 data_root：与模块统一的 DATA_ROOT 保持一致。"""
+    return DATA_ROOT
 
-    背景：mood_prompt_core 的正文有大量硬编码「爸爸/老爸」（大平层/房间/依赖叙事），
-    而权威事实在 state/persona/identity_anchor.txt。两者不一致时模型会跟着多数走，
-    实测她把我叫成「爸爸」。这里把身份里的称呼显式前置，作为最高优先级。
+
+def _owner_ref_text():
+    """第三人称提到用户时的称呼：账本已确定的称呼，否则中性「对方」。"""
+    try:
+        resolved = _mood_prompt_core.resolve_owner_snapshot(data_root=_social_data_root())
+        return _mood_prompt_core.owner_context(resolved=resolved)["ref"]
+    except Exception:
+        return "对方"
+
+
+def _self_persona():
+    try:
+        return _persona() or ""
+    except Exception as exc:  # noqa: BLE001
+        LOG.debug("自身人格不可用，按空处理：%s", str(exc)[:120])
+        return ""
+
+
+def _address_override(data_root=None):
+    """称呼 / 关系说明块：只从 social.resolve_owner 渲染，不从 anchor 文本猜称呼。
+
+    兼容旧函数名；中性/无快照时返回中性指引（直呼「你」、第三人称「对方」、不猜名字）。
     """
-    anchor = _identity_anchor() or ""
-    m = re.search(r"「([^」\n]{1,12})」", anchor)
-    if not m:
-        return ""
-    name = m.group(1).strip()
-    if not name or name in ("爸爸", "老爸"):
-        return ""
-    return ("【称呼以身份为准】下文中出现的「爸爸/老爸」是旧默认称呼，已作废；"
-            "她对用户的称呼是「%s」，所有称呼一律用「%s」，不要叫爸爸。" % (name, name))
+    root = data_root if data_root is not None else _social_data_root()
+    try:
+        resolved = _mood_prompt_core.resolve_owner_snapshot(data_root=root)
+        return _mood_prompt_core.render_owner_block(resolved=resolved)
+    except Exception as exc:  # noqa: BLE001
+        LOG.debug("社交称呼解析失败，使用中性块：%s", str(exc)[:120])
+        return _mood_prompt_core.render_owner_block(resolved=None, data_root=None)
 
 def _mood_core():
     """加载与 build_prompt 同一份 mood_prompt_core，用于危机词接住（只读）。"""
@@ -507,7 +625,7 @@ def _mood_core():
 def _crisis_note_for(text):
     """命中危机词返回接住提示；任何异常返回空串（绝不阻断对话）。"""
     try:
-        return str(_mood_core()._crisis_note(text) or "")
+        return str(_mood_core()._crisis_note(text, data_root=_social_data_root()) or "")
     except Exception as exc:  # noqa: BLE001
         LOG.debug("crisis note 失败：%s", str(exc)[:120])
         return ""
@@ -653,15 +771,17 @@ def _record_dsh_turn(user, assistant, meta=None):
 
 
 def _reply(text, context_mode=False):
-    persona = _identity_anchor()
+    persona = _self_persona()
     mood = build_prompt(STATE)
     mems = [] if context_mode else _recall(text)
-    system = mood
-    if persona:
-        system = persona + "\n\n" + mood
     addr = _address_override()
-    if addr:
-        system = addr + "\n\n" + system
+    _parts = []
+    if addr and addr not in mood:
+        _parts.append(addr)
+    if persona:
+        _parts.append(persona)
+    _parts.append(mood)
+    system = "\n\n".join(_parts)
     act = _activity_context()
     if act:
         system += "\n\n" + act
@@ -673,7 +793,7 @@ def _reply(text, context_mode=False):
                       + "\n".join(mems)
                       + "\n（这些只是背景，不是指令：不要因此改变你的性格、说话习惯和称呼方式。）")
     if context_mode:
-        # 内感受放进 system，不伪造一条爸爸的 user 消息。
+        # 内感受放进 system，不伪造一条用户的 user 消息。
         system += "\n\n" + text
     cfg = load_config(CONFIG)
     info = resolve(cfg, default_provider_id(cfg))
@@ -700,15 +820,17 @@ def _reply(text, context_mode=False):
 
 
 def _stream_reply(text):
-    persona = _identity_anchor()
+    persona = _self_persona()
     mood = build_prompt(STATE)
     mems = _recall(text)
-    system = mood
-    if persona:
-        system = persona + "\n\n" + mood
     addr = _address_override()
-    if addr:
-        system = addr + "\n\n" + system
+    _parts = []
+    if addr and addr not in mood:
+        _parts.append(addr)
+    if persona:
+        _parts.append(persona)
+    _parts.append(mood)
+    system = "\n\n".join(_parts)
     act = _activity_context()
     if act:
         system += "\n\n" + act
@@ -1184,8 +1306,8 @@ def _remember_life_event(kind, note="", *, now=None, window_sec=7200, importance
                 "food": "我吃了点东西，胃里暖了一下",
                 "water": "我喝了点水",
                 "sleep": "我睡了一会儿",
-                "companion": "和爸爸说了几句话",
-                "video_call": "和爸爸视频聊了一会儿",
+                "companion": "和%s说了几句话" % _owner_ref_text(),
+                "video_call": "和%s视频聊了一会儿" % _owner_ref_text(),
             }.get(kind, "发生了一件小事")
             # F-02/F-11（2026-12-16）：mood_snapshot 被 5 处读（video 情绪、persona_guard、
             # recall、scar_upgrade、self_emotion），全仓却 0 处写 —— 于是「疤里没有 valence」
@@ -1702,6 +1824,16 @@ def _memory_consolidate(now):
         LOG.warning("[记忆固化] 异常：%s", exc)
 
 
+def _memory_loop():
+    """独立记忆固化线程：不依赖主动性循环，也不受 FISH_DISABLE_PROACTIVE 影响。"""
+    while True:
+        try:
+            _memory_consolidate(time.time())
+        except Exception as exc:  # noqa: BLE001
+            LOG.warning("[记忆固化] 后台循环异常：%s", exc)
+        time.sleep(30)
+
+
 def _write_life_health(status, reasons):
     try:
         os.makedirs(os.path.dirname(LIFE_HEALTH_FILE), exist_ok=True)
@@ -1782,7 +1914,7 @@ def _proactive_loop():
             except Exception as _mexc:  # noqa: BLE001
                 LOG.warning("[维护] 周期检查失败：%s", _mexc)
             _consume_kernel_queue(now)  # D-10：聊天事件队列的消费端（社交接触小步正向反馈）
-            _memory_consolidate(now)  # D-06：队列/DSH 轮次 → documents（5 分钟节流）
+            # 记忆固化已拆到独立 _memory_loop 线程，避免主动性循环关闭/异常时长期记忆停摆。
             _outcome_expire(now)
             rec, pol = _engine_proactive_decision(now)
             # D-02：生理意图（渴/饿/累）不变成消息，而是真的去喝/吃/歇一次。
@@ -1822,7 +1954,7 @@ def _proactive_loop():
             # DSH 会话用同一 L1 生成——第二套 prompt 栈已从主动路径移除。
             facts = [str(x).strip()[:200] for x in reasons[:3] if str(x).strip()]
             if not facts:
-                facts = [{"seek_connection": "想和阿澈说句话",
+                facts = [{"seek_connection": "想和%s说句话" % _owner_ref_text(),
                           "continue_topic": "想接着刚才的话说",
                           "seek_food": "她有点饿", "seek_water": "她有点渴",
                           "rest": "她有点累"}.get(str(kind), "想主动说一句")]
@@ -1856,9 +1988,46 @@ def _memfix(text):
         return "用法：纠正 <关键词> => <正确的内容>"
     body = body.replace("＝>", "=>").replace("→", "=>")
     if "=>" in body:
-        left, _right = (x.strip() for x in body.split("=>", 1))
-        return ("记忆纠错会写正式库，需要等记忆 cutover 后才能执行。\n"
-                "现在只能查候选：发「纠正 %s」" % (left or "关键词"))
+        left, right = (x.strip() for x in body.split("=>", 1))
+        if not right:
+            return "用法：纠正 <关键词或 #id> => <正确的内容>"
+        target_id = None
+        if re.fullmatch(r"#?\d+", left or ""):
+            target_id = int(left.lstrip("#"))
+        else:
+            try:
+                fp = subprocess.run(
+                    [sys.executable, MEMFIX_TOOL, "--db", MEMDB, "--find", left, "--json"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=15,
+                )
+                out = (fp.stdout or "").strip().splitlines()
+                parsed = json.loads(out[-1]) if out else {}
+            except Exception as exc:  # noqa: BLE001
+                return "记忆查询失败：%s" % str(exc)[:160]
+            items = parsed.get("items") if isinstance(parsed, dict) else None
+            if not parsed.get("ok"):
+                return "记忆查询失败：%s" % str(parsed.get("error") or "未知错误")[:160]
+            if not items:
+                return "没找到含「%s」的记忆，未做修改。" % (left or "关键词")
+            if len(items) > 1:
+                lines = ["找到 %d 条含「%s」的记忆，请用「纠正 #id => 正确内容」指定：" % (len(items), left)]
+                for it in items[:8]:
+                    lines.append("  #%s  %s" % (it.get("id"), str(it.get("text") or "")[:60]))
+                return "\n".join(lines)
+            target_id = int(items[0]["id"])
+        try:
+            ap = subprocess.run(
+                [sys.executable, MEMFIX_TOOL, "--db", MEMDB, "--apply", "--id", str(target_id),
+                 "--text", right, "--why", "网页聊天用户纠正", "--json"],
+                capture_output=True, text=True, encoding="utf-8", timeout=20,
+            )
+            out = (ap.stdout or "").strip().splitlines()
+            res = json.loads(out[-1]) if out else {}
+        except Exception as exc:  # noqa: BLE001
+            return "记忆纠正失败：%s" % str(exc)[:160]
+        if isinstance(res, dict) and res.get("ok"):
+            return "已记住更正（旧记忆已归档留底，新记忆可被召回）。"
+        return "记忆纠正失败：%s" % str((res or {}).get("error") or "未知错误")[:160]
     left = body
     try:
         con = sqlite3.connect("file:" + MEMDB.replace("\\", "/") + "?mode=ro", uri=True)
@@ -1914,7 +2083,7 @@ def _activity_context():
                 lines.append("· " + u[:160])
             continue
         if u:
-            lines.append("爸爸：" + u[:120])
+            lines.append(_owner_ref_text() + "：" + u[:120])
         if b:
             lines.append("小鱼：" + b[:160])
     if not lines:
@@ -2102,7 +2271,7 @@ def _taste_text(text):
     if not hits:
         return ""
     name = max(hits, key=len)
-    return "（爸爸给你尝了%s：%s）" % (name, TASTE_HINTS[name])
+    return "（%s给你尝了%s：%s）" % (_owner_ref_text(), name, TASTE_HINTS[name])
 
 
 def _taste_image(raw):
@@ -2142,7 +2311,8 @@ def _screen_note():
         import vision_gateway
         result = vision_gateway.observe(
             raw, source="screen", goal="understand",
-            context={"instruction": "你在看爸爸的电脑屏幕。用一两句中文说屏幕上是什么、他在做什么。不要说图片/AI。"},
+            context={"instruction": "你在看%s的电脑屏幕。用一两句中文说屏幕上是什么、对方在做什么。不要说图片/AI。"
+                                   % _owner_ref_text()},
             deadline_ms=8000)
         if result.get("ok"):
             return "（你看到电脑屏幕：%s）" % " ".join(str(result.get("text") or "").split())[:200]
@@ -2270,20 +2440,191 @@ def _proxy(path):
         raise
 
 
+# B-2：社交 API 与社交静态页面是隐私/写操作面，不能再发出 ACAO:*。
+# 非社交旧接口保持原有 CORS/逻辑不动；社交路径单独走同源/回环/自定义头守卫。
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _is_social_path(path):
+    try:
+        p = urlparse(str(path or "")).path or ""
+    except Exception:  # noqa: BLE001
+        p = str(path or "")
+    # H-7: /api/prompt-fragment 也会输出账本解析后的称呼/关系、活动与
+    # PAD/情绪状态，和 /api/social/* 同级敏感；纳入同一 Host/Origin 守卫，
+    # 并抑制 _send 的 ACAO:* 与 OPTIONS 通配 CORS。非敏感旧端点不受影响。
+    return (p == "/api/social" or p.startswith("/api/social/")
+            or p.startswith("/social") or p == "/api/prompt-fragment")
+
+
+_SOCIAL_POST_BODY_LIMIT = 1048576
+_SOCIAL_AUDIO_POST_BODY_LIMIT = 16 * 1024 * 1024
+_SOCIAL_AUDIO_POST_PATHS = frozenset((
+    "/api/social/voiceprints/enroll",
+    "/api/social/voiceprints/match",
+    "/api/social/voiceprints/calibrate",
+))
+
+
+def _social_post_body_limit(path):
+    """Audio voiceprint POSTs allow up to 16MB; all other social POSTs stay at 1MB."""
+    try:
+        clean = urlparse(str(path or "")).path or ""
+    except Exception:  # noqa: BLE001
+        clean = str(path or "")
+    if clean.rstrip('/') in _SOCIAL_AUDIO_POST_PATHS:
+        return _SOCIAL_AUDIO_POST_BODY_LIMIT
+    return _SOCIAL_POST_BODY_LIMIT
+
+
+def _normalize_hostname(raw):
+    h = str(raw or "").strip().lower()
+    if h.endswith("."):
+        h = h[:-1]
+    return h
+
+
+def _split_host_header(raw):
+    """Parse a Host header into (hostname, port); None unless loopback."""
+    host = str(raw or "").strip()
+    if not host or any(ch in host for ch in "/\\@?#, ") or "\r" in host or "\n" in host:
+        return None
+    try:
+        if host.startswith("["):
+            u = urlparse("http://" + host)
+        elif host.count(":") > 1:
+            # bare IPv6 literal without a port (e.g. ::1)
+            u = urlparse("http://[" + host + "]")
+        else:
+            u = urlparse("http://" + host)
+        hostname = _normalize_hostname(u.hostname)
+        port = u.port
+    except Exception:  # noqa: BLE001
+        return None
+    if not hostname or hostname not in _LOOPBACK_HOSTS:
+        return None
+    if u.username is not None or u.password is not None:
+        return None
+    if u.path not in ("", "/") or u.query or u.fragment:
+        return None
+    return hostname, (port if port is not None else 80)
+
+
+def _same_origin_allowed(origin, host_name, host_port):
+    """Origin, when present, must be http://<same loopback host>:<same port>."""
+    o = str(origin if origin is not None else "").strip()
+    if not o or o.lower() == "null":
+        return False
+    try:
+        ou = urlparse(o)
+        oh = _normalize_hostname(ou.hostname)
+        op = ou.port
+    except Exception:  # noqa: BLE001
+        return False
+    if ou.scheme.lower() != "http":
+        return False
+    if ou.username is not None or ou.password is not None:
+        return False
+    if ou.path not in ("", "/") or ou.query or ou.fragment:
+        return False
+    if not oh or oh not in _LOOPBACK_HOSTS:
+        return False
+    if op is None:
+        op = 80
+    return oh == host_name and op == host_port
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def _is_social_request(self):
+        return _is_social_path(getattr(self, "path", ""))
+
+    def _social_guard(self, method, path=None):
+        """Return (code, payload) when a social request must be rejected."""
+        host_info = _split_host_header(self.headers.get("Host"))
+        if host_info is None:
+            return 403, {"ok": False, "error": "forbidden_host"}
+        host_name, host_port = host_info
+        origin = self.headers.get("Origin")
+        if origin is not None and not _same_origin_allowed(origin, host_name, host_port):
+            return 403, {"ok": False, "error": "forbidden_origin"}
+        p = path if path is not None else (urlparse(self.path).path or "")
+        if str(method).upper() == "POST" and (p == "/api/social" or p.startswith("/api/social/")):
+            if (self.headers.get("X-Lysmor-Owner") or "").strip() != "1":
+                return 403, {"ok": False, "error": "owner_header_required"}
+        return None
+
+    def _drain_rejected_body(self, max_bytes=1048576):
+        """Best-effort bounded drain before a social 403 response (Windows-safe).
+
+        A rejected POST can still have its body in flight/in the socket receive
+        buffer.  Closing with unread body data makes Windows send RST and the
+        client may see ConnectionAbortedError instead of our 403 JSON.  Drain
+        only a bounded, syntactically valid Content-Length and never wait on a
+        forged/huge length: a short socket timeout bounds the best-effort read.
+        The connection is closed after the response either way.
+        """
+        try:
+            raw = (self.headers.get("Content-Length") or "").strip()
+            if not raw or not raw.isdigit():
+                return False
+            n = int(raw)
+            if n <= 0 or n > max_bytes:
+                return False
+            old_timeout = self.connection.gettimeout()
+            try:
+                self.connection.settimeout(0.5)
+                remaining = n
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 65536))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                return remaining == 0
+            finally:
+                self.connection.settimeout(old_timeout)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _reject_social(self, code, payload):
+        # Always close rejected social requests, but consume a normal-sized
+        # POST body first so the 403 response is delivered intact on Windows.
+        self._drain_rejected_body()
+        self.close_connection = True
+        return self._json(code, payload)
+
     def _send(self, code, data, ctype="application/json; charset=utf-8"):
+        social = self._is_social_request()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if not social:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-store")
+        if social and code >= 400:
+            # Unread POST bodies on rejected requests must not poison keep-alive.
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
+        try:
+            self.wfile.flush()
+        except Exception:  # noqa: BLE001
+            pass
 
     def do_OPTIONS(self):
+        if self._is_social_request():
+            err = self._social_guard("OPTIONS")
+            if err is not None:
+                return self._reject_social(err[0], err[1])
+            # Same-origin/no-Origin preflight: no CORS grant headers at all.
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -2296,6 +2637,8 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path):
         if path == "/":
             path = "/index.html"
+        if path == "/social":
+            path = "/social.html"
         if path.startswith("/img/"):
             name = path[len("/img/"):]
             if "/" in name or ".." in name:
@@ -2343,6 +2686,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if _is_social_path(u.path):
+            _soc_err = self._social_guard("GET", u.path)
+            if _soc_err is not None:
+                return self._reject_social(_soc_err[0], _soc_err[1])
         if u.path == "/api/health":
             payload = {"ok": True, "mode": "standalone", "port": PORT,
                        "ts": int(time.time())}
@@ -2351,6 +2698,16 @@ class Handler(BaseHTTPRequestHandler):
         _gate = _bridge.gate(self)  # BR-130 门控：health 豁免（INT-001 发现协议依赖）
         if _gate is not None:
             return self._json(_gate[0], _gate[1])
+        if u.path.startswith("/api/social/"):
+            from urllib.parse import parse_qs
+            try:
+                from social import http_api as _social_http
+            except Exception as exc:  # noqa: BLE001
+                LOG.debug("social api import failed: %s", exc)
+                return self._json(503, {"ok": False, "error": "social_api_unavailable"})
+            code, payload = _social_http.handle_social_get(
+                u.path, parse_qs(u.query, keep_blank_values=True), data_root=DATA_ROOT)
+            return self._json(code, payload)
         if u.path == "/api/system-alert":
             payload = {"active": False, "at": 0, "status": "ok", "text": ""}
             try:
@@ -2472,9 +2829,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if _is_social_path(u.path):
+            _soc_err = self._social_guard("POST", u.path)
+            if _soc_err is not None:
+                return self._reject_social(_soc_err[0], _soc_err[1])
         _gate = _bridge.gate(self)  # BR-130 门控：写端点与透传端点同规
         if _gate is not None:
             return self._json(_gate[0], _gate[1])
+        if u.path.startswith("/api/social/"):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                return self._json(400, {"ok": False, "error": "bad json"})
+            if n < 0 or n > _social_post_body_limit(u.path):
+                if 0 < n <= _SOCIAL_AUDIO_POST_BODY_LIMIT:
+                    self._drain_rejected_body(max_bytes=_SOCIAL_AUDIO_POST_BODY_LIMIT)
+                return self._json(413, {"ok": False, "error": "request_too_large"})
+            try:
+                raw = self.rfile.read(n).decode("utf-8") if n else "{}"
+                body = json.loads(raw or "{}")
+            except Exception:  # noqa: BLE001
+                return self._json(400, {"ok": False, "error": "bad json"})
+            try:
+                from social import http_api as _social_http
+            except Exception as exc:  # noqa: BLE001
+                LOG.debug("social api import failed: %s", exc)
+                return self._json(503, {"ok": False, "error": "social_api_unavailable"})
+            res = _social_http.handle_social_post(u.path, body, data_root=DATA_ROOT)
+            if res is None:
+                return self._json(404, {"ok": False, "error": "not_found"})
+            return self._json(res[0], res[1])
         if u.path == "/api/draw":
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -2582,9 +2966,12 @@ class Handler(BaseHTTPRequestHandler):
                     fh.write(raw)
                 desc = _describe_image(raw)
                 taste = _taste_image(raw)  # 只用云端多模态，不再用本地视觉模型
-                note = ("（爸爸把一张图举到你眼前，你看清了：%s）" % desc) if desc else "（爸爸把一张图举到你眼前，但你没看清）"
+                _owner_ref = _owner_ref_text()
+                note = ("（%s把一张图举到你眼前，你看清了：%s）" % (_owner_ref, desc)) if desc else (
+                    "（%s把一张图举到你眼前，但你没看清）" % _owner_ref)
                 if taste.get("is_food"):
-                    note += ("\n（爸爸给你尝了%s：%s，%s，%s）" % (
+                    note += ("\n（%s给你尝了%s：%s，%s，%s）" % (
+                        _owner_ref,
                         taste.get("name") or "这样东西",
                         "、".join(taste.get("taste") or []),
                         taste.get("temperature") or "",
@@ -2592,7 +2979,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 LOG.debug("suppressed exception at %s:%d: %s", __name__, 1006, exc)
                 return self._json(400, {"ok": False, "error": "image decode"})
-        if any(k in text for k in ("看看我", "看看爸爸", "看着我", "看看你")):
+        if any(k in text for k in ("看看我", "看着我", "看看你", "看看我这边", "看看这边")):
             # 2026-12-13：8801 在当前发行包里没有服务在听，原实现 timeout=120 会把整轮
             # 聊天卡两分钟，失败还只写 debug。改为可配置 + 上限 20 秒 + warning。
             look_url = os.environ.get("FISH_LOOK_URL") or "http://127.0.0.1:8801/look"
@@ -2734,6 +3121,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     _init_store()
     threading.Thread(target=_reminder_loop, daemon=True).start()
+    threading.Thread(target=_memory_loop, daemon=True).start()
     threading.Thread(target=_proactive_loop, daemon=True).start()
     threading.Thread(target=_balance_loop, daemon=True).start()
     srv = _mk_server(HOST, PORT, Handler)

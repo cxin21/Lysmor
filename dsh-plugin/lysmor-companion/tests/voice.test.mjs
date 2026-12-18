@@ -25,9 +25,9 @@ test('TTS preset：走 mimo-v2.5-tts 并带预置音色；clone 用参考音频'
   const b = buildTtsRequest(v, { text: '嗯' })
   assert.equal(b.model, TTS_MODELS.preset)
   assert.equal(b.audio.voice, '茉莉')
-  const c = buildTtsRequest(v, { text: '嗯', mode: 'clone', cloneRef: 'ref.b64' })
+  const c = buildTtsRequest(v, { text: '嗯', mode: 'clone', cloneRef: 'data:audio/wav;base64,QUFB' })
   assert.equal(c.model, TTS_MODELS.clone)
-  assert.equal(c.audio.voice, 'ref.b64')
+  assert.equal(c.audio.voice, 'data:audio/wav;base64,QUFB')
 })
 
 test('TTS：空文本直接拒绝，不构造请求', () => {
@@ -92,18 +92,43 @@ test('配置：voice 段有默认值与值域归一，configMeta 暴露语音条
   assert.ok(sec.voice && sec.voice.blockers.length >= 1, '缺 Key 时 voice 状态必须如实给阻塞')
 })
 
-test('流式 TTS：固定 mimo-v2.5-tts + pcm16 + stream:true，语气指令走 user 消息', () => {
-  const v = resolveVoice({ voice: { enabled: true, apiKey: 'k', tts: { streamVoice: '冰糖' } } })
+test('流式 TTS：默认遵循自定义音色 design（voicedesign + pcm16 + stream:true），不再硬编码预置音色', () => {
+  const v = resolveVoice({ voice: { enabled: true, apiKey: 'k' } })
   const b = buildStreamTtsRequest(v, { text: '你回来啦' })
-  assert.equal(b.model, TTS_MODELS.preset)
+  assert.equal(b.model, TTS_MODELS.design)
   assert.equal(b.stream, true)
   assert.equal(b.audio.format, STREAM_FORMAT)
-  assert.equal(b.audio.voice, '冰糖')
+  assert.equal(b.audio.voice, undefined, 'design 模型不能带 preset 的 voice 字段')
   assert.equal(b.messages[0].role, 'user')
-  assert.equal(b.messages[0].content, HER_STYLE_PROMPT)
+  assert.ok(b.messages[0].content.includes(HER_VOICE_PROMPT), 'user 消息必须保留她的自定义音色描述')
   assert.equal(b.messages[1].role, 'assistant')
   assert.equal(b.messages[1].content, '你回来啦')
   assert.throws(() => buildStreamTtsRequest(v, { text: '  ' }), /待合成文本为空/)
+})
+
+test('流式 TTS：preset 用预置女声 + 语气指令，clone 带参考音频与情绪演绎', () => {
+  const pv = resolveVoice({ voice: { enabled: true, apiKey: 'k', tts: { mode: 'preset', streamVoice: '冰糖' } } })
+  const p = buildStreamTtsRequest(pv, { text: '你回来啦' })
+  assert.equal(p.model, TTS_MODELS.preset)
+  assert.equal(p.audio.voice, '冰糖')
+  assert.equal(p.messages[0].content, HER_STYLE_PROMPT)
+  const cv = resolveVoice({ voice: { enabled: true, apiKey: 'k', tts: { mode: 'clone', cloneRef: 'data:audio/wav;base64,QUJD' } } })
+  const c = buildStreamTtsRequest(cv, { text: '你回来啦', emotion: 'shy' })
+  assert.equal(c.model, TTS_MODELS.clone)
+  assert.equal(c.audio.voice, 'data:audio/wav;base64,QUJD')
+  assert.match(c.messages[0].content, /羞怯|害羞/)
+  assert.equal(c.messages[1].content, '你回来啦')
+})
+
+test('情绪导演指令：design 流式 user 消息带上情绪演绎，未知情绪不产生风格（不假装生效）', () => {
+  const v = resolveVoice({ voice: { enabled: true, apiKey: 'k' } })
+  const sad = buildStreamTtsRequest(v, { text: '我有点难过', emotion: '难过' })
+  assert.match(sad.messages[0].content, /低落|难过/)
+  assert.equal(sad.messages[1].content, '我有点难过', '情绪不得污染朗读正文')
+  const one = buildTtsRequest(resolveVoice({ voice: { enabled: true, apiKey: 'k', tts: { mode: 'preset' } } }), { text: '嗯', emotion: 'happy' })
+  assert.match(one.messages[0].content, /明亮|笑意|开心/)
+  const unknown = buildStreamTtsRequest(v, { text: '嗯', emotion: '不存在的情绪xyz' })
+  assert.equal(unknown.messages[0].content, HER_VOICE_PROMPT, '未知情绪不拼入指令')
 })
 
 test('流式分块解析：delta.audio.data 取出，[DONE] 与错误帧按契约处理', () => {
@@ -116,9 +141,15 @@ test('流式分块解析：delta.audio.data 取出，[DONE] 与错误帧按契�
 
 test('voiceStatus 暴露流式字段（模型/格式/音色/是否低延迟）', () => {
   const st = voiceStatus({ voice: { enabled: true, apiKey: 'k' } }, {})
-  assert.equal(st.stream.model, TTS_MODELS.preset)
+  assert.equal(st.stream.model, TTS_MODELS.design)
+  assert.equal(st.stream.mode, 'design')
   assert.equal(st.stream.format, STREAM_FORMAT)
-  assert.equal(st.stream.lowLatency, true)
+  assert.equal(st.stream.lowLatency, false, 'design 仅兼容流式，不具备预置女声的低延迟')
+  assert.equal(st.stream.streaming, 'compat')
+  const preset = voiceStatus({ voice: { enabled: true, apiKey: 'k', tts: { mode: 'preset', streamVoice: '冰糖' } } }, {})
+  assert.equal(preset.stream.model, TTS_MODELS.preset)
+  assert.equal(preset.stream.voice, '冰糖')
+  assert.equal(preset.stream.lowLatency, true)
   const off = voiceStatus({ voice: { enabled: true, apiKey: 'k', tts: { stream: false } } }, {})
   assert.equal(off.stream.lowLatency, false)
 })

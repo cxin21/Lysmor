@@ -129,6 +129,7 @@ test('measure：非函数抛错、同步返回值原样透传（不吞返回）'
 })
 
 test('resetMetrics：单例清空（测试之间不串数据）', () => {
+  m.resetMetrics()
   m.record('vad_commit_ms', 5)
   assert.equal(m.snapshot().count, 1)
   m.resetMetrics()

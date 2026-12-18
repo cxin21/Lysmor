@@ -4,7 +4,7 @@
 只读：
   - lifekernel/state/life_state.json（当前扁平真值）
   - state/persona/traits.json
-  - state/relationship.json
+  - state/social/（唯一社交账本快照；无快照时才只读回退 state/relationship.json）
   - lifekernel/state/standalone_chat.db（最近消息）
 
 只做：
@@ -40,6 +40,8 @@ STATE = os.path.join(_DATA, "lifekernel", "state", "life_state.json")
 CHAT_DB = os.path.join(_DATA, "lifekernel", "state", "standalone_chat.db")
 TRAITS = os.path.join(_DATA, "state", "persona", "traits.json")
 RELATION = os.path.join(_DATA, "state", "relationship.json")
+_RELATION_DEFAULT = RELATION
+METRIC_KEYS = ("trust", "affection", "dependence", "loneliness", "level")
 DECISION_LOG = os.path.join(_DATA, "logs", "initiative_decisions.jsonl")
 
 sys.path.insert(0, ROOT)
@@ -113,6 +115,73 @@ def _load_json(path):
             _WARNED_PATHS.add(path)
             LOG.warning("状态文件解析失败，按不可用处理：%s（%s）", path, exc)
         return {}
+
+
+def _current_data_root():
+    """每次调用重新解析数据根（env 优先；否则按 social 契约回退仓库 data / runtime）。"""
+    env = (os.environ.get("LYSMOR_DATA_DIR") or os.environ.get("FISH_DATA_ROOT")
+           or os.environ.get("FISH_ROOT"))
+    if env:
+        return os.path.abspath(env)
+    try:
+        from social.ledger import resolve_data_root as _resolve_root
+        return _resolve_root()
+    except Exception:
+        try:
+            from lifekernel.social.ledger import resolve_data_root as _resolve_root
+            return _resolve_root()
+        except Exception:
+            return os.path.abspath(_DATA)
+
+
+def _relationship_from_social(data_root=None):
+    """从社交快照 owner 的 current.relationship_metrics.value 读关系数值。
+
+    返回 dict 表示快照可用（哪怕没有 metrics）；返回 None 表示没有可用快照，调用方才回退旧文件。
+    只读快照（rebuild_if_stale=False），不写账本/快照，也不写旧 relationship.json。
+    """
+    root = data_root or _current_data_root()
+    try:
+        try:
+            from social.ledger import SocialStore
+        except Exception:
+            from lifekernel.social.ledger import SocialStore
+        store = SocialStore(root)
+        if not os.path.isfile(store.events_path) or os.path.getsize(store.events_path) <= 0:
+            return None
+        snap = store.read_snapshot(rebuild_if_stale=False)
+    except Exception as exc:  # noqa: BLE001
+        _warn_throttled("social_snapshot", exc)
+        return None
+    if not isinstance(snap, dict):
+        return None
+    owner_id = snap.get("owner_id")
+    person = (snap.get("persons") or {}).get(owner_id) if owner_id else None
+    if not isinstance(person, dict):
+        return {}
+    current = person.get("current") or {}
+    rec = current.get("relationship_metrics")
+    value = rec.get("value") if isinstance(rec, dict) else None
+    if not isinstance(value, dict):
+        return {}
+    out = {}
+    for _k in METRIC_KEYS:
+        if _k in value and value[_k] is not None:
+            out[_k] = value[_k]
+    return out
+
+
+def load_relationship(data_root=None):
+    """关系数值读取：social 快照优先；没有快照才只读回退旧 state/relationship.json（不双写）。"""
+    metrics = _relationship_from_social(data_root)
+    if metrics is not None:
+        return metrics
+    if RELATION != _RELATION_DEFAULT:
+        legacy_path = RELATION
+    else:
+        root = data_root or _current_data_root()
+        legacy_path = os.path.join(root, "state", "relationship.json")
+    return _load_json(legacy_path)
 
 
 def _num(value, default=0.0):
@@ -205,7 +274,7 @@ def build_input(state=None, messages=None, traits=None, relationship=None,
         # D-17: 以前是裸 pass —— 积分失败时主动性会用过期状态判断，日志里一个字都没有。
         _warn_throttled('integrate', exc)
     traits = traits if traits is not None else _load_json(TRAITS)
-    relationship = relationship if relationship is not None else _load_json(RELATION)
+    relationship = relationship if relationship is not None else load_relationship()
     messages = messages if messages is not None else recent_messages(
         db_path=chat_db or os.environ.get("LYSMOR_INITIATIVE_CHAT_DB"))
     if not isinstance(state, dict) or not state:

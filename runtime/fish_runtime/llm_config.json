@@ -11,7 +11,7 @@
   "provider_sources": [
     {
       "id": "dsh-host-proxy",
-      "api_base": "http://127.0.0.1:60967/__lysmor-companion/llm/v1",
+      "api_base": "http://127.0.0.1:54107/__lysmor-companion/llm/v1",
       "key": [
         "dsh-host-local"
       ],
@@ -20,7 +20,7 @@
   ],
   "_lysmor_managed": {
     "by": "dsh-lysmor-companion",
-    "at": "2026-12-17T08:09:02.769Z",
+    "at": "2026-12-18T16:20:01.425Z",
     "note": "由插件「配置 · 模型」写入；原文件备份见 llm_config.json.lysmor-bak"
   }
 }

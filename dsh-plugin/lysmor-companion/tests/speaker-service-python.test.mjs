@@ -43,8 +43,8 @@ function wavB64() {
   return buf.toString('base64')
 }
 
-function startSidecar(py) {
-  const child = spawn(py.cmd, [...py.args, SCRIPT, '--host', '127.0.0.1', '--port', '0'], {
+function startSidecar(py, extraArgs = []) {
+  const child = spawn(py.cmd, [...py.args, SCRIPT, '--host', '127.0.0.1', '--port', '0', ...extraArgs], {
     cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   })
   let out = ''
@@ -105,6 +105,27 @@ test('Python 侧车：py_compile 通过；wildcard/非 loopback host（S3-06）�
     assert.equal(r.error, undefined, '--host ' + host + ' 不应超时/异常：' + String(r.error || ''))
     assert.equal(/listening on/.test(String(r.stdout || '')), false, '--host ' + host + ' 不得开始监听')
     assert.ok(String((r.stderr || '') + (r.stdout || '')).trim().length > 0, '--host ' + host + ' 应打印错误信息')
+  }
+})
+
+test('Python 侧车：配置 --token 时 POST 无/错 Bearer 401，正确 Bearer 正常响应', async (t) => {
+  const py = findPython()
+  if (!py) { t.skip('未找到 Python 解释器，跳过 Python 侧车测试'); return }
+  const side = startSidecar(py, ['--token', 'test-sidecar-token'])
+  try {
+    const port = await side.portP
+    const base = 'http://127.0.0.1:' + port
+    await pollHealth(base)
+    const body = JSON.stringify({ audio: wavB64() })
+    const noAuth = await fetch(base + '/diarize', { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+    assert.equal(noAuth.status, 401)
+    assert.equal((await noAuth.json()).code, 'E_UNAUTHORIZED')
+    const wrong = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' }, body })
+    assert.equal(wrong.status, 401)
+    const ok = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer test-sidecar-token' }, body })
+    assert.equal(ok.status, 200, '正确 Bearer 不应 401')
+  } finally {
+    await stopSidecar(side.child)
   }
 })
 

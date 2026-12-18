@@ -16,13 +16,17 @@ const { readMemoryContext, renderMemoryContext } = await load('memory.js')
 
 const repoRoot = path.resolve(here, '..', '..', '..')
 
-test('真实身份卡：五身份文件关键字段都进人格卡，且不含旧称呼「爸爸」', () => {
+test('真实身份卡：自我人格字段进卡，关系锚点被跳过，且不含旧称呼「爸爸」', () => {
   const card = readPersonaCard()
   assert.equal(card.initialized, true, '真实环境应已初始化（runtime/fish_runtime/state/persona）')
   const joined = card.lines.join('\n')
   assert.match(joined, /^她是：\S+/m, '缺「她是：」身份首行')
-  assert.match(joined, /关系锚点：/, '缺「关系锚点：」')
-  assert.match(joined, /阿澈/, '关系锚点里应出现真实称呼「阿澈」')
+  assert.equal(joined.includes('关系锚点'), false, 'lines 不得再含旧关系锚点：' + joined)
+  const anchorSrc = card.sources.find((x) => x.kind === 'anchor')
+  assert.ok(anchorSrc, 'sources 应说明 anchor 状态')
+  assert.equal(anchorSrc.skipped, true, 'anchor 必须被跳过（self-only 人格卡）')
+  assert.equal(anchorSrc.ok, false)
+  assert.equal(card.pack.anchor, '', 'identity_anchor.txt 不得进入 pack.anchor')
   assert.match(joined, /性格要点：/, '缺「性格要点：」')
   const traitsLine = joined.split('\n').find((l) => l.startsWith('性格要点：')) || ''
   const traitPairs = traitsLine.replace('性格要点：', '').split('；').filter(Boolean)
@@ -31,6 +35,8 @@ test('真实身份卡：五身份文件关键字段都进人格卡，且不含�
   assert.match(joined, /长期信念：\d+ 条/, '缺「长期信念：N 条」')
   const rendered = renderPersonaCard(card)
   assert.match(rendered, /【她是谁 · 只读人格卡（来自鱼脑身份文件）】/)
+  assert.equal(rendered.includes('关系锚点'), false, '人格卡不得输出旧关系锚点段')
+  assert.equal(rendered.includes('她叫用户「阿澈」'), false, '人格卡不得注入旧 anchor 关系断言')
   assert.equal(/爸爸|老爸/.test(rendered), false, '人格卡里不得出现旧默认称呼「爸爸/老爸」')
 })
 
@@ -125,20 +131,25 @@ test('已绑定会话：section v3 只放稳定前缀（人格卡→契约），
   assert.equal(parts.rules, USAGE_RULES)
 })
 
-test('真实人格卡 v2：五身份文件全量进入 pack，且注入渲染含全部段落', () => {
+test('真实人格卡 v2：self-only 自我人格进入 pack，anchor 被跳过且渲染不含旧关系锚点', () => {
   const card = readPersonaCard()
   assert.equal(card.initialized, true)
   const p = card.pack
-  assert.ok(p.identity.length >= 100, '身份原文应完整（>=100 字）')
-  assert.ok(p.anchor.includes('阿澈'), '锚点含真实称呼')
+  assert.ok(p.identity && p.identity.trim().length >= 20, '身份原文应非空且为完整自述，实测 ' + String(p.identity || '').length)
+  assert.ok(p.identity.includes('小满'), '身份原文应保留自我描述')
+  assert.equal(/爸爸|老爸/.test(p.identity), false, '清洗后 identity 不得含旧默认称呼')
+  assert.equal(p.anchor, '', 'anchor 不得进入 pack')
   assert.equal(p.traits.length, 4, '性格点位 4 个')
   assert.ok(p.beliefs.length >= 4, '注入信念至少 4 条')
   assert.ok(p.origins.length >= 1, '注入来处至少 1 条')
-  assert.equal(card.sources.filter(x => x.ok).length >= 4, true, '五文件至少 4 个可读')
+  assert.equal(card.sources.filter(x => x.ok).length, 4, 'identity/traits/beliefs/origins 四个自我来源可读')
+  assert.equal(card.sources.find(x => x.kind === 'anchor').skipped, true)
   const rendered = renderPersonaCard(card)
-  for (const h of ['## 身份（identity.txt 原文）', '## 关系锚点', '## 性格参数', '## 她相信的事', '## 她的来处']) {
+  for (const h of ['## 身份（identity.txt 原文）', '## 性格参数', '## 她相信的事', '## 她的来处']) {
     assert.ok(rendered.includes(h), '人格卡缺段落：' + h)
   }
+  assert.equal(rendered.includes('关系锚点'), false, '人格卡不得输出旧关系锚点')
+  assert.equal(rendered.includes('她叫用户「阿澈」'), false, '人格卡不得注入旧 anchor 关系断言')
   assert.equal(/爸爸|老爸/.test(rendered), false)
   assert.match(rendered, /唯一写入方是鱼脑/)
 })

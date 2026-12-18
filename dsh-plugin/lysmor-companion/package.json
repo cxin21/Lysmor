@@ -8,6 +8,8 @@
     "lib",
     "src",
     "assets",
+    "!assets/live2d/model/deepseek-chan",
+    "!assets/live2d/model/deepseek-chan/**",
     "README.md"
   ],
   "dsh": {

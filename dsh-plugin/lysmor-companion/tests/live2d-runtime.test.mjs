@@ -95,7 +95,12 @@ test('Live2D 命令路由与 lysmor_live2d 工具：真 apply 后入队/轮询/�
   const list = JSON.parse(await tool.execute({ op: 'list' }))
   assert.equal(list.ok, true)
   assert.equal(list.clientConnected, false, '形象还没轮询过时必须如实报未连接')
-  assert.ok(list.motions.some((m) => m.id === 'selfie'))
+  assert.ok(list.motions.some((m) => m.id === 'idle'))
+  assert.ok(list.motions.every((m) => list.motionGroups.some((g) => g.group === m.id)), 'op=list 只列当前模型真实存在的 motion 组')
+  if (list.model === 'deepseek-chan') {
+    assert.equal(list.motions.some((m) => m.id === 'selfie'), false, 'DeepSeek-chan 没有 selfie motion，不得列为可用')
+    assert.ok(list.motionsUnavailable.includes('selfie'), '不可用 motion 要如实列在 motionsUnavailable')
+  }
   assert.ok(list.presets.some((p) => p.id === 'nod'))
   assert.ok(Array.isArray(list.motionGroups) && list.motionGroups.length > 0, 'op=list 必须给出 motion 组')
   assert.ok(list.params.length > 100, 'op=list 必须给出模型全部可写参数')
@@ -106,10 +111,10 @@ test('Live2D 命令路由与 lysmor_live2d 工具：真 apply 后入队/轮询/�
   assert.equal(first.json.latest, 0)
   assert.deepEqual(first.json.items, [])
 
-  const trig = JSON.parse(await tool.execute({ op: 'action', action: '自拍', note: '拍一张' }))
+  const trig = JSON.parse(await tool.execute({ op: 'action', action: '微笑', note: '笑一个' }))
   assert.equal(trig.ok, true)
   assert.equal(trig.queued.op, 'action')
-  assert.equal(trig.queued.action, 'selfie')
+  assert.equal(trig.queued.action, 'smile')
   assert.equal(trig.queued.seq, 1)
 
   const post = await call(routes, '/__lysmor-companion/live2d/action', { method: 'POST', body: { op: 'action', action: '点头' } })
@@ -126,7 +131,7 @@ test('Live2D 命令路由与 lysmor_live2d 工具：真 apply 后入队/轮询/�
   assert.equal(got.status, 200)
   assert.equal(got.json.latest, 3)
   assert.deepEqual(got.json.items.map((x) => x.op), ['action', 'action', 'params'])
-  assert.equal(got.json.items[0].action, 'selfie')
+  assert.equal(got.json.items[0].action, 'smile')
   assert.equal(got.json.items[1].action, 'nod')
   assert.deepEqual(got.json.items[2].params, { ParamAngleX: 18, ParamEyeLOpen: 0.3 })
   const afterPoll = JSON.parse(await tool.execute({ op: 'list' }))

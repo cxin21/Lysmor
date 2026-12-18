@@ -180,6 +180,9 @@ function makeStartVadHarness(statusProvider) {
     createWorkletVadEngine: (opts) => { state.engineCalls += 1; state.captured.push(opts); return Promise.resolve({ close() {} }) },
     VAD: { threshold: 0.045, duringSpeech: 0.09, minSpeechMs: 350, silenceMs: 700, maxSegmentMs: 15000, intervalMs: 80 },
     reportInterrupt: () => {}, sid: 's-startvad',
+    st: { vad: null, hands: false, rec: false, local: false, chunks: [], callId: 'call-vm', controlSid: 's-startvad' },
+    currentCallSid: () => 's-startvad',
+    endCall: () => {},
     window: { AudioContext: class { constructor() { this.sampleRate = 48000; this.destination = {}; this.audioWorklet = { addModule: async () => {} } } }, __lysmorSpeaker: null },
     AudioWorkletNode: class {},
   }
@@ -617,8 +620,8 @@ test('m startVad 同步注入 /voice/status 配置；/voice/status 字段齐全�
   const j = clientSrc.indexOf('function endCall() {', i)
   assert.ok(i >= 0 && j > i, 'client.js 必须保留 startVad..endCall 区段')
   const vad = clientSrc.slice(i, j)
-  assert.ok(vad.includes('resolveBargeGateStatus(st)'), 'startVad 必须通过 resolveBargeGateStatus(st) 归一 /voice/status')
-  assert.ok(vad.includes('var gateCfg = resolveBargeGateStatus(st)'), 'startVad 必须在注入前调用 fail-closed helper')
+  assert.ok(vad.includes('resolveBargeGateStatus(stResp)'), 'startVad 必须通过 resolveBargeGateStatus(stResp) 归一 /voice/status')
+  assert.ok(vad.includes('var gateCfg = resolveBargeGateStatus(stResp)'), 'startVad 必须在注入前调用 fail-closed helper')
   assert.ok(!vad.includes('bgCfg.enabled !== false'), 'startVad 不得保留 enabled !== false 的失败开放回退')
   assert.equal(clientSrc.includes('bgCfg.enabled !== false'), false, 'client.js 不得保留 enabled !== false 的失败开放逻辑')
   assert.ok(gateStatusHelperSrc.includes('st.addressee'), 'helper 读取 /voice/status 的 addressee')
@@ -785,4 +788,40 @@ test('d2 provider 返回灰区 ownerScore 0.55：不达 matchThreshold 0.7，不
   assert.equal(count(eng.events, 'commit'), 0, '灰区不得 commit')
   assert.equal(count(eng.events, 'resume'), 1)
   ctrl.close()
+})
+
+test('v4 分支 barge：声纹不单独 cancel/commit；只 duck，由 /voice/say 语义结果决定 resume/commit', async () => {
+  for (const outcome of ['accepted', 'ignored']) {
+    const h = makeHarness()
+    let probeCalls = 0
+    let captured = null
+    h.window.__lysmorSpeaker = { probe: () => { probeCalls += 1; return Promise.resolve({ ownerScore: 0.1, wakeWord: false }) } }
+    const eng = makeEngine(h, {
+      branchBargeMode: true,
+      deliverText: (text, turn, meta) => { captured = { text, turn, meta } },
+      postAsr: (payload) => Promise.resolve({ ok: true, requestId: payload && payload.requestId, text: '把待办记一下' }),
+    })
+    const ctrl = await h.createWorkletVadEngine(eng.opts)
+    const node = h.created.nodes[0]
+    let t = 3000
+    // 连续说 >2s：旧路径会 suspend/commit；分支模式只能 duck，等待语义结果。
+    for (let i = 0; i < 32; i += 1) { feed(node, eng, t, true); await tick(); t += FRAME_MS }
+    assert.equal(probeCalls, 0, outcome + '：分支模式不得用声纹探针门控')
+    assert.equal(count(eng.events, 'duck'), 1, outcome + '：首个有声帧 duck 1 次')
+    assert.equal(count(eng.events, 'suspend'), 0, outcome + '：不得本地 suspend')
+    assert.equal(count(eng.events, 'commit'), 0, outcome + '：不得本地 commit')
+    // 静音结束 -> ASR final -> deliverText 携带 bargeOutcome 回调。
+    for (let i = 0; i < 40 && !captured; i += 1) { feed(node, eng, t, false); await tick(); await tick(); t += FRAME_MS }
+    var outcomeCb = captured && captured.meta ? (captured.meta.bargeOutcome || (captured.meta.addressee && captured.meta.addressee.__bargeOutcome)) : null
+    assert.ok(captured && captured.meta && typeof outcomeCb === 'function', outcome + '：必须带 bargeOutcome 回调')
+    assert.equal(count(eng.events, 'commit'), 0, outcome + '：语义结果前不得 commit')
+    outcomeCb(outcome)
+    if (outcome === 'accepted') {
+      assert.equal(count(eng.events, 'commit'), 1, 'accepted：服务端接纳后 commit 停播')
+    } else {
+      assert.equal(count(eng.events, 'commit'), 0, 'ignored：不 commit')
+      assert.ok(count(eng.events, 'resume') >= 1, 'ignored：恢复/保持播放')
+    }
+    ctrl.close()
+  }
 })

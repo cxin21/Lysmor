@@ -4,7 +4,7 @@
 import { EventEmitter } from 'node:events'
 
 export function makeFakeCtx(opts = {}) {
-  const rec = { sections: [], commands: [], tools: [], routes: [], injects: [], disposers: [], logs: [], llmCalls: [] }
+  const rec = { sections: [], commands: [], tools: [], routes: [], injects: [], disposers: [], logs: [], llmCalls: [], listeners: new Map() }
   const disposers = rec.disposers
 
   const effect = (cb, label) => {
@@ -27,6 +27,7 @@ export function makeFakeCtx(opts = {}) {
     systemPrompt: { section(def) { rec.sections.push(def); return () => {} } },
     commands: { register(def) { rec.commands.push(def); return () => {} } },
     tools: { register(def) { rec.tools.push(def); return () => {} } },
+    on(name, fn) { if (!rec.listeners.has(name)) rec.listeners.set(name, []); rec.listeners.get(name).push(fn) },
     effect,
     inject(names, fn) {
       rec.injects.push(names)
