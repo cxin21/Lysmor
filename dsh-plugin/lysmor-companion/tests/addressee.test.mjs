@@ -21,11 +21,11 @@ test('ADDRESSEE_DEFAULTS：默认值完整且与方案 §6.2 一致', () => {
   assert.deepEqual(ADDRESSEE_DEFAULTS, {
     enabled: true,
     semanticEnabled: true,
-    modelBudgetMs: 200,
+    modelBudgetMs: 600,
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
     bargeGate: { enabled: true },
   })
   assert.ok(Object.isFrozen(ADDRESSEE_DEFAULTS))
@@ -269,15 +269,20 @@ test('decideAddressee：enabled=false → her/disabled；!inCall → her/not-in-
   assert.equal(decideAddressee({ text: 'x', acoustic: { inCall: true }, config: { enabled: false } }).source, 'disabled')
 })
 
-test('decideAddressee：规则层命中（echo/wake/vocative/owner-low）直接返回并带 respond', () => {
+test('decideAddressee：规则层命中（echo/wake/vocative）直接返回；owner-low 可被语义 her 覆盖，否则 voiceprint-other', () => {
   const echo = decideAddressee({ text: '小满', acoustic: { inCall: true, echoRisk: 0.8 }, semantic: { target: 'her', confidence: 1 } })
   assert.deepEqual(echo, { target: 'other', respond: false, source: 'rule', confidence: 1, reason: 'echo' })
   const wake = decideAddressee({ text: '随便', acoustic: { inCall: true, wakeWord: true }, semantic: { target: 'other', confidence: 0.99 } })
   assert.deepEqual(wake, { target: 'her', respond: true, source: 'rule', confidence: 1, reason: 'wake' })
   const voc = decideAddressee({ text: 'Lysmor，帮我看下', acoustic: IN_CALL })
   assert.deepEqual(voc, { target: 'her', respond: true, source: 'rule', confidence: 1, reason: 'vocative' })
-  const low = decideAddressee({ text: '对旁人说话', acoustic: { inCall: true, ownerScore: 0.2 }, config: { defaultTarget: 'her' }, semantic: { target: 'her', confidence: 0.99 } })
-  assert.deepEqual(low, { target: 'other', respond: false, source: 'rule', confidence: 0.8, reason: 'voiceprint-other' })
+  const low = decideAddressee({ text: '对她说', acoustic: { inCall: true, ownerScore: 0.2 }, config: { defaultTarget: 'her' }, semantic: { target: 'her', confidence: 0.99 } })
+  assert.deepEqual(low, { target: 'her', respond: true, source: 'model', confidence: 0.99, reason: 'semantic' })
+  const lowOther = decideAddressee({ text: '对旁人说话', acoustic: { inCall: true, ownerScore: 0.2 }, config: { defaultTarget: 'her' }, semantic: { target: 'other', confidence: 0.9 } })
+  assert.deepEqual(lowOther, { target: 'other', respond: false, source: 'rule', confidence: 0.8, reason: 'voiceprint-other' })
+  const lowNoSem = decideAddressee({ text: '嗯', acoustic: { inCall: true, ownerScore: 0.2 }, config: { defaultTarget: 'her' } })
+  assert.equal(lowNoSem.reason, 'voiceprint-other')
+  assert.equal(lowNoSem.target, 'other')
 })
 
 test('decideAddressee：模型结果高置信 her/other 覆盖 owner-high；低置信/uncertain 交回退', () => {
@@ -376,7 +381,8 @@ test('createAddresseeJudge：disabled / not-in-call / 规则命中直接返回�
   assert.equal(low.reason, 'voiceprint-other')
   assert.equal(low.target, 'other')
   assert.equal(low.respond, false)
-  assert.equal(calls, 0)
+  assert.equal(calls, 1, 'voiceprint-other 需先经语义复核：非主人明确对她说时可回应')
+  calls = 0
   const notInCall = await judge({ text: '你好', acoustic: {}, context: {} })
   assert.deepEqual({ ...notInCall, latencyMs: 0 }, { target: 'her', respond: true, source: 'disabled', reason: 'not-in-call', confidence: 1, latencyMs: 0 })
   assert.equal(calls, 0)
@@ -635,4 +641,25 @@ test('对抗性输入：getter 抛错 / revoked Proxy 不 throw（sanitize 默�
   const jr2 = await judge(revoked.proxy)
   assert.equal(jr2.target, 'her')
   assert.equal(jr2.source, 'disabled')
+})
+
+test('decideAddressee：声纹 provider=http 时未知/灰区/超时 fail-closed；主人高分或语义 her 仍回应', () => {
+  const cfg = { speaker: { provider: 'http', matchThreshold: 0.7, rejectThreshold: 0.45 } }
+  const unknown = decideAddressee({ text: '呃', acoustic: { inCall: true, ownerScore: null }, config: cfg })
+  assert.equal(unknown.target, 'other')
+  assert.equal(unknown.respond, false)
+  assert.equal(unknown.source, 'fallback')
+  const gray = decideAddressee({ text: '呃', acoustic: { inCall: true, ownerScore: 0.55 }, config: cfg })
+  assert.equal(gray.target, 'other')
+  assert.equal(gray.respond, false)
+  const owner = decideAddressee({ text: '继续这个', acoustic: { inCall: true, ownerScore: 0.82 }, config: cfg })
+  assert.equal(owner.target, 'her')
+  assert.equal(owner.respond, true)
+  const otherAddressed = decideAddressee({ text: '你帮我看看', acoustic: { inCall: true, ownerScore: 0.2 }, config: cfg, semantic: { target: 'her', confidence: 0.9 } })
+  assert.equal(otherAddressed.target, 'her')
+  assert.equal(otherAddressed.respond, true)
+  assert.equal(otherAddressed.source, 'model')
+  const wake = decideAddressee({ text: '小满你好', acoustic: { inCall: true, ownerScore: 0.2 }, config: cfg })
+  assert.equal(wake.target, 'her')
+  assert.equal(wake.reason, 'vocative')
 })

@@ -305,8 +305,8 @@ test('b provider 判 owner（0.90）：约 500ms suspend，再约 2s commit（�
   ctrl.close()
 })
 
-test('c 无 provider / probe 抛错 / reject / 非法返回 / 超时：仍按旧行为 suspend + commit', async () => {
-  // 1) 无 provider
+test('c 无 provider 保持旧 barge；有 provider 但抛错/拒绝/非法/超时/仅 score → fail-closed 不打断', async () => {
+  // 1) 无 provider：旧路径 suspend+commit
   {
     const h = makeHarness()
     const eng = makeEngine(h)
@@ -319,50 +319,28 @@ test('c 无 provider / probe 抛错 / reject / 非法返回 / 超时：仍按旧
     assert.equal(count(eng.events, 'resume'), 0)
     ctrl.close()
   }
-  // 2) probe 同步抛错
-  {
+  const providerCases = [
+    { name: 'probe 同步抛错', probe: () => { throw new Error('sync boom') } },
+    { name: 'probe reject', probe: () => Promise.reject(new Error('async boom')) },
+    { name: '非法返回', probe: () => Promise.resolve({ ownerScore: 'bad', wakeWord: false }) },
+    { name: '仅 score 字段（非契约）', probe: () => Promise.resolve({ score: 0.90, wakeWord: false }) },
+  ]
+  for (const pc of providerCases) {
     const h = makeHarness()
     let calls = 0
-    h.window.__lysmorSpeaker = { probe: () => { calls += 1; throw new Error('sync boom') } }
+    h.window.__lysmorSpeaker = { probe: () => { calls += 1; return pc.probe() } }
     const eng = makeEngine(h)
     const ctrl = await h.createWorkletVadEngine(eng.opts)
     const node = h.created.nodes[0]
-    await feedUntil(node, eng, 3000, () => count(eng.events, 'commit') >= 1, 60)
-    assert.equal(calls, 1, '抛错也只探测一次')
-    assert.equal(count(eng.events, 'suspend'), 1, 'probe 抛错仍 suspend')
-    assert.equal(count(eng.events, 'commit'), 1, 'probe 抛错仍 commit')
-    assert.equal(count(eng.events, 'resume'), 0)
+    await feedUntil(node, eng, 3000, () => count(eng.events, 'resume') >= 1, 80)
+    assert.equal(calls, 1, pc.name + '：只探测一次')
+    assert.equal(count(eng.events, 'duck'), 1, pc.name + '：先 duck')
+    assert.equal(count(eng.events, 'suspend'), 0, pc.name + '：未知不得 suspend')
+    assert.equal(count(eng.events, 'commit'), 0, pc.name + '：未知不得 commit')
+    assert.equal(count(eng.events, 'resume'), 1, pc.name + '：恢复音量')
     ctrl.close()
   }
-  // 3) probe reject
-  {
-    const h = makeHarness()
-    let calls = 0
-    h.window.__lysmorSpeaker = { probe: () => { calls += 1; return Promise.reject(new Error('async boom')) } }
-    const eng = makeEngine(h)
-    const ctrl = await h.createWorkletVadEngine(eng.opts)
-    const node = h.created.nodes[0]
-    await feedUntil(node, eng, 3000, () => count(eng.events, 'commit') >= 1, 60)
-    assert.equal(calls, 1)
-    assert.equal(count(eng.events, 'suspend'), 1, 'probe reject 仍 suspend')
-    assert.equal(count(eng.events, 'commit'), 1, 'probe reject 仍 commit')
-    ctrl.close()
-  }
-  // 4) 非法返回（非数字/越界）
-  {
-    const h = makeHarness()
-    let calls = 0
-    h.window.__lysmorSpeaker = { probe: () => { calls += 1; return Promise.resolve({ ownerScore: 'bad', wakeWord: false }) } }
-    const eng = makeEngine(h)
-    const ctrl = await h.createWorkletVadEngine(eng.opts)
-    const node = h.created.nodes[0]
-    await feedUntil(node, eng, 3000, () => count(eng.events, 'commit') >= 1, 60)
-    assert.equal(calls, 1)
-    assert.equal(count(eng.events, 'suspend'), 1, '非法返回仍 suspend')
-    assert.equal(count(eng.events, 'commit'), 1, '非法返回仍 commit')
-    ctrl.close()
-  }
-  // 5) 永不 resolve → 超时（默认 150ms）→ unknown → 仍 suspend/commit
+  // 永不 resolve → 超时 → unknown → fail-closed（不打断）
   {
     const h = makeHarness()
     let calls = 0
@@ -371,34 +349,17 @@ test('c 无 provider / probe 抛错 / reject / 非法返回 / 超时：仍按旧
     const ctrl = await h.createWorkletVadEngine(eng.opts)
     const node = h.created.nodes[0]
     let t = 3000
-    // 喂到 500ms 后 base 产生 suspend（gate 仍 pending，事件被暂存）
     for (let i = 0; i < 8; i += 1) { feed(node, eng, t, true); await tick(); t += FRAME_MS }
     assert.equal(calls, 1)
     assert.equal(count(eng.events, 'suspend'), 0, '探测 pending 期间 suspend 暂存')
-    h.fireTimers() // 触发 150ms 超时定时器（确定性）
+    h.fireTimers() // 触发超时定时器（确定性）
     await tick()
-    assert.equal(count(eng.events, 'suspend'), 1, '超时后按 unknown 应用暂存 suspend')
-    assert.equal(count(eng.events, 'commit'), 0)
-    await feedUntil(node, eng, t, () => count(eng.events, 'commit') >= 1, 60)
-    assert.equal(count(eng.events, 'suspend'), 1)
-    assert.equal(count(eng.events, 'commit'), 1, '超时后仍 commit')
-    assert.equal(count(eng.events, 'resume'), 0)
+    assert.equal(count(eng.events, 'suspend'), 0, '超时 unknown 不得 suspend')
+    await feedUntil(node, eng, t, () => count(eng.events, 'resume') >= 1, 80)
+    assert.equal(count(eng.events, 'duck'), 1)
+    assert.equal(count(eng.events, 'commit'), 0, '超时 unknown 不得 commit')
+    assert.equal(count(eng.events, 'resume'), 1)
     assert.equal(calls, 1, '每段只探测一次')
-    ctrl.close()
-  }
-  // 6) 非契约字段 score 不兜底：仅接受 ownerScore；只有 score → unknown → 旧行为
-  {
-    const h = makeHarness()
-    let calls = 0
-    h.window.__lysmorSpeaker = { probe: () => { calls += 1; return Promise.resolve({ score: 0.90, wakeWord: false }) } }
-    const eng = makeEngine(h)
-    const ctrl = await h.createWorkletVadEngine(eng.opts)
-    const node = h.created.nodes[0]
-    await feedUntil(node, eng, 3000, () => count(eng.events, 'commit') >= 1, 60)
-    assert.equal(calls, 1)
-    assert.equal(count(eng.events, 'suspend'), 1, '仅 score 字段按 unknown 处理，仍 suspend')
-    assert.equal(count(eng.events, 'commit'), 1, '仅 score 字段按 unknown 处理，仍 commit')
-    assert.equal(count(eng.events, 'resume'), 0)
     ctrl.close()
   }
 })
@@ -676,7 +637,7 @@ test('m startVad 同步注入 /voice/status 配置；/voice/status 字段齐全�
 
 test('n /voice/status 失败/错误/缺字段 fail-closed 动态归一（resolveBargeGateStatus）', () => {
   const resolve = loadResolveBargeGateStatus()
-  const defaults = { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' }
+  const defaults = { enabled: false, rejectThreshold: 0.45, matchThreshold: 0.7, probeTimeoutMs: 600, provider: 'none', probeUrl: '' }
   const cases = [
     { name: 'a status=null（fetch reject 等价）→ enabled:false 默认值', input: null, want: defaults },
     { name: 'b status={ok:false, enabled:true} → enabled:false', input: { ok: false, addressee: { bargeGate: { enabled: true } } }, want: defaults },
@@ -684,9 +645,9 @@ test('n /voice/status 失败/错误/缺字段 fail-closed 动态归一（resolve
     { name: 'c2 status 为 undefined → enabled:false', input: undefined, want: defaults },
     { name: 'c3 status 为数字 → enabled:false', input: 42, want: defaults },
     { name: 'd status 成功但 enabled=false → enabled:false', input: { ok: true, addressee: { bargeGate: { enabled: false } } }, want: defaults },
-    { name: 'e status 成功 enabled=true 且带 speaker 配置 → 精确归一', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } }, want: { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40, provider: 'none', probeUrl: '' } },
+    { name: 'e status 成功 enabled=true 且带 speaker 配置 → 精确归一', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } }, want: { enabled: true, rejectThreshold: 0.5, matchThreshold: 0.7, probeTimeoutMs: 40, provider: 'none', probeUrl: '' } },
     { name: 'f status 成功但缺 addressee → enabled:false', input: { ok: true }, want: defaults },
-    { name: 'g 非法 speaker 字段回退/夹紧', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 5, probeTimeoutMs: 5000 } } }, want: { enabled: true, rejectThreshold: 0.45, probeTimeoutMs: 1000, provider: 'none', probeUrl: '' } },
+    { name: 'g 非法 speaker 字段回退/夹紧', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 5, probeTimeoutMs: 5000 } } }, want: { enabled: true, rejectThreshold: 0.45, matchThreshold: 0.7, probeTimeoutMs: 1000, provider: 'none', probeUrl: '' } },
     { name: 'h 非布尔 enabled 不启用', input: { ok: true, addressee: { bargeGate: { enabled: 'true' } } }, want: defaults },
   ]
   for (const c of cases) {
@@ -702,7 +663,7 @@ test('o 引擎级：resolveBargeGateStatus fail-closed 注入不探测走旧路�
     const probeCalls = []
     h.window.__lysmorSpeaker = { probe: (samples) => { probeCalls.push(samples); return Promise.resolve({ ownerScore: 0.10, wakeWord: false }) } }
     const cfg = resolve(null)
-    assert.deepEqual(cfg, { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' })
+    assert.deepEqual(cfg, { enabled: false, rejectThreshold: 0.45, matchThreshold: 0.7, probeTimeoutMs: 600, provider: 'none', probeUrl: '' })
     const eng = makeEngine(h, {
       speakerProbeTimeoutMs: cfg.probeTimeoutMs,
       addressee: { bargeGate: { enabled: cfg.enabled }, speaker: { rejectThreshold: cfg.rejectThreshold, probeTimeoutMs: cfg.probeTimeoutMs } },
@@ -724,7 +685,7 @@ test('o 引擎级：resolveBargeGateStatus fail-closed 注入不探测走旧路�
     const probeCalls = []
     h.window.__lysmorSpeaker = { probe: (samples) => { probeCalls.push(samples); return Promise.resolve({ ownerScore: 0.10, wakeWord: false }) } }
     const cfg = resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } })
-    assert.deepEqual(cfg, { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40, provider: 'none', probeUrl: '' })
+    assert.deepEqual(cfg, { enabled: true, rejectThreshold: 0.5, matchThreshold: 0.7, probeTimeoutMs: 40, provider: 'none', probeUrl: '' })
     const eng = makeEngine(h, {
       speakerProbeTimeoutMs: cfg.probeTimeoutMs,
       addressee: { bargeGate: { enabled: cfg.enabled }, speaker: { rejectThreshold: cfg.rejectThreshold, probeTimeoutMs: cfg.probeTimeoutMs } },
@@ -764,14 +725,14 @@ test('p startVad 真实切片：/voice/status pending 不创建引擎；失败/�
     assert.equal(sv.state.captured[0].addressee.bargeGate.enabled, false)
     assert.ok(!sv.state.fetchCalls.some((u) => /\/config$/.test(u)), 'startVad 不得请求 /config')
   }
-  const failDefaults = { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' } }
+  const failDefaults = { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.45, matchThreshold: 0.7, probeTimeoutMs: 600, provider: 'none', probeUrl: '' } }
   const cases = [
     { name: 'status reject', provider: () => Promise.reject(new Error('status unavailable')), want: failDefaults, statusOk: false },
     { name: 'status {ok:false, enabled:true}', provider: () => Promise.resolve({ ok: false, addressee: { bargeGate: { enabled: true } } }), want: failDefaults, statusOk: false },
     { name: 'status 非 JSON 字符串', provider: () => Promise.resolve('<html>403</html>'), want: failDefaults, statusOk: false },
     { name: 'status 缺 addressee', provider: () => Promise.resolve({ ok: true }), want: failDefaults, statusOk: false },
-    { name: 'status 成功 enabled=false（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
-    { name: 'status 成功 enabled=true（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
+    { name: 'status 成功 enabled=false（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, matchThreshold: 0.7, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
+    { name: 'status 成功 enabled=true（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, matchThreshold: 0.7, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
   ]
   for (const c of cases) {
     const sv = makeStartVadHarness(c.provider)
@@ -808,4 +769,20 @@ test('p startVad 真实切片：/voice/status pending 不创建引擎；失败/�
     assert.equal(h.activeTimers(), 0, c.name + '：无定时器泄漏')
     ctrl.close()
   }
+})
+
+test('d2 provider 返回灰区 ownerScore 0.55：不达 matchThreshold 0.7，不得当主人打断', async () => {
+  const h = makeHarness()
+  let calls = 0
+  h.window.__lysmorSpeaker = { probe: () => { calls += 1; return Promise.resolve({ ownerScore: 0.55, wakeWord: false }) } }
+  const eng = makeEngine(h)
+  const ctrl = await h.createWorkletVadEngine(eng.opts)
+  const node = h.created.nodes[0]
+  await feedUntil(node, eng, 3000, () => count(eng.events, 'resume') >= 1, 80)
+  assert.equal(calls, 1)
+  assert.equal(count(eng.events, 'duck'), 1)
+  assert.equal(count(eng.events, 'suspend'), 0, '灰区不得 suspend')
+  assert.equal(count(eng.events, 'commit'), 0, '灰区不得 commit')
+  assert.equal(count(eng.events, 'resume'), 1)
+  ctrl.close()
 })

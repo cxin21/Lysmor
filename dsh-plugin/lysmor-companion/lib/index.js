@@ -4398,9 +4398,11 @@ export function apply(ctx) {
           const spCfg = cfg && cfg.addressee && cfg.addressee.speaker ? cfg.addressee.speaker : {}
           const bgCfg = cfg && cfg.addressee && cfg.addressee.bargeGate ? cfg.addressee.bargeGate : {}
           const rawProbeTimeout = Number(spCfg.probeTimeoutMs)
-          const probeTimeoutMs = Number.isFinite(rawProbeTimeout) ? Math.min(1000, Math.max(10, Math.round(rawProbeTimeout))) : 150
+          const probeTimeoutMs = Number.isFinite(rawProbeTimeout) ? Math.min(1000, Math.max(10, Math.round(rawProbeTimeout))) : 600
           const rawReject = Number(spCfg.rejectThreshold)
           const rejectThreshold = Number.isFinite(rawReject) ? Math.min(1, Math.max(0, rawReject)) : 0.45
+          const rawMatch = Number(spCfg.matchThreshold)
+          const matchThreshold = Number.isFinite(rawMatch) ? Math.min(1, Math.max(0, rawMatch)) : 0.7
           const bargeGate = { enabled: bgCfg.enabled !== false }
           // M7 Stage 3：只下发 provider 与同源相对 probeUrl；serviceUrl/serviceToken 绝不出现在状态响应里。
           const provider = spCfg.provider === 'http' ? 'http' : 'none'
@@ -4409,7 +4411,7 @@ export function apply(ctx) {
           const probeUrl = addresseeEnabled && speakerEnabled && provider === 'http' && isValidSpeakerServiceUrl(spCfg.serviceUrl)
             ? '/__lysmor-companion/voice/speaker/probe'
             : ''
-          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold, provider, probeUrl }, bargeGate } }))
+          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold, matchThreshold, provider, probeUrl }, bargeGate } }))
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: voice status')

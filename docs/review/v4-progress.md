@@ -185,3 +185,10 @@ ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/
 - 顺手清理：NowView 旧「进入相伴」按钮（openPane('companion')，旧页签已移除会落错页）与 guide 文案中的「相伴」已删除。
 - 回归：playback-client 新增 SPEECH.unlock 行为（创建/恢复 AudioContext）、startCall 同步解锁顺序、HerSpeakWatcher 使用 HER_UI.sid、旧入口清除断言；全量插件测试 976 tests / 975 pass / 1 skip / 0 fail；node build.mjs 后 src↔lib 42/42 零漂移。
 - 仍需用户操作：刷新 DSH 页面加载新 lib/client.js（若宿主在启动时缓存了客户端 bundle，则需重载/重启 DSH 一次）；并确认 Windows 默认输出设备——当前系统默认输出为「耳机 (Redmi Buds 4 Lite)」，没戴耳机时需在系统音量把输出切到扬声器，否则声音会送到蓝牙耳机。
+
+
+## 2026-12-18 声纹判定修复（旁人说“呃”误触发 / 说话对象与插话）
+- **现象**：阿澈反馈自己没说“呃”也被提交；核对发现声纹链路已存在但有三处放水：① 探测超时 150ms，而本地声纹侧车实测 90–254ms（冷启动 254ms），经常超时成 ownerScore=null；② addressee 回退 defaultTarget='her'，未知/灰区/语义超时都当“对她说”；③ 客户端播放打断门只用 rejectThreshold=0.45，>0.45 就判 owner（没用到 0.7 的 matchThreshold），且异常/超时按旧行为 commit；旧 MediaRecorder 回退路径直接 ownerScore:null。
+- **修复**：addressee 在 speaker.provider!='none' 时未知/灰区/超时 fail-closed→other；ownerScore≥matchThreshold→her；唤醒词/称呼仍直接 her；声纹 other 不再提前封死语义层，非主人直接对她说（语义 her）可回应；默认 modelBudgetMs 与 speaker.probeTimeoutMs 150/200→600；/voice/status 下发 matchThreshold；客户端播放打断门仅在 ownerScore≥0.7（或 wakeWord）时 suspend/commit，旁人/灰区/未知/超时只 duck 后 resume；旧 MediaRecorder 路径用 wav16Samples 还原 PCM 并 collectAddresseeEvidence 后再交付。用户本地配置已改为 probeTimeoutMs=600、modelBudgetMs=600（备份 config.json.bak-spk-600），provider=http、侧车 8765 可用。
+- **工作插话链路（已有，确认未改）**：gate 规则/模型分类 → admission：work+L1→steer（步骤边界插入当前工作/思考）、work+L2 且 toolRunning=false→cancelThenFollowup、stop→cancel、note→inject、talk→T 线（当前配置 talk.enabled=false，走 O4 单线只回 ack，不会真正回答；要闲聊也回答需开启 T 线）。
+- **验证**：插件全量 978 tests / 977 pass / 1 skip / 0 fail；src↔lib 42/42 零漂移；新增/更新测试：addressee（provider=http fail-closed、语义 her 覆盖 voiceprint-other）、barge-gate（d2 灰区 0.55 不打断、c 有 provider 时抛错/拒绝/非法/超时 fail-closed）、speaker-bridge（h3 matchThreshold、h5 HTTP 探测失败/超时 fail-closed）、config 默认值 600、旧 MediaRecorder 声纹证据静态断言。

@@ -7,7 +7,7 @@
 export const ADDRESSEE_DEFAULTS = Object.freeze({
   enabled: true,
   semanticEnabled: true,
-  modelBudgetMs: 200,
+  modelBudgetMs: 600,
   minConfidence: 0.65,
   defaultTarget: 'her',
   wakeWords: Object.freeze(['小满', '小满同学', 'Lysmor']),
@@ -15,7 +15,7 @@ export const ADDRESSEE_DEFAULTS = Object.freeze({
     enabled: true,
     matchThreshold: 0.7,
     rejectThreshold: 0.45,
-    probeTimeoutMs: 150,
+    probeTimeoutMs: 600,
     provider: 'none',
     serviceUrl: '',
     serviceToken: '',
@@ -63,6 +63,7 @@ function mergeConfig(config) {
     if (Number.isFinite(sp.matchThreshold)) out.speaker.matchThreshold = sp.matchThreshold
     if (Number.isFinite(sp.rejectThreshold)) out.speaker.rejectThreshold = sp.rejectThreshold
     if (Number.isFinite(sp.probeTimeoutMs)) out.speaker.probeTimeoutMs = sp.probeTimeoutMs
+    if (typeof sp.provider === 'string') out.speaker.provider = sp.provider
   }
   return out
 }
@@ -215,16 +216,22 @@ export function decideAddressee(input) {
     if (!ac.inCall) return { target: 'her', respond: true, source: 'disabled', reason: 'not-in-call', confidence: 1 }
     if (cfg.speaker.enabled === false) ac.ownerScore = null
     const rule = ruleAddressee({ text: it.text, acoustic: ac, config: cfg })
-    if (rule) return Object.assign({}, rule, { respond: rule.target === 'her' })
+    // 声纹判 other 不直接封死：非主人明确对她说（语义判定 her）仍可回应；其余规则早停。
+    if (rule && rule.reason !== 'voiceprint-other') return Object.assign({}, rule, { respond: rule.target === 'her' })
     let sem = null
     try { sem = parseAddresseeOutput(it.semantic) } catch { sem = null }
     if (sem && sem.target !== 'uncertain' && sem.confidence >= cfg.minConfidence) {
-      return { target: sem.target, respond: sem.target === 'her', source: 'model', confidence: sem.confidence, reason: 'semantic' }
+      if (!rule || sem.target === 'her' || rule.reason !== 'voiceprint-other') {
+        return { target: sem.target, respond: sem.target === 'her', source: 'model', confidence: sem.confidence, reason: 'semantic' }
+      }
     }
+    if (rule) return Object.assign({}, rule, { respond: rule.target === 'her' })
     const reason = sem ? 'low-confidence' : 'semantic-unavailable'
     let target
-    if (ac.ownerScore !== null && ac.ownerScore <= cfg.speaker.rejectThreshold) target = 'other'
-    else if (ac.ownerScore !== null && ac.ownerScore >= cfg.speaker.matchThreshold) target = 'her'
+    const speakerActive = cfg.speaker.enabled !== false && cfg.speaker.provider !== 'none'
+    if (ac.ownerScore !== null && ac.ownerScore >= cfg.speaker.matchThreshold) target = 'her'
+    else if (ac.ownerScore !== null && ac.ownerScore <= cfg.speaker.rejectThreshold) target = 'other'
+    else if (speakerActive) target = 'other' // 声纹服务启用但未知/灰区/超时：不放行，避免旁人/杂音触发
     else target = cfg.defaultTarget === 'other' ? 'other' : 'her'
     return { target, respond: target === 'her', source: 'fallback', confidence: 0.5, reason }
   } catch {
@@ -262,7 +269,8 @@ export function createAddresseeJudge(opts) {
       if (!ac.inCall) return finish({ target: 'her', respond: true, source: 'disabled', reason: 'not-in-call', confidence: 1 })
       if (cfg.speaker.enabled === false) ac.ownerScore = null
       const rule = ruleAddressee({ text: it.text, acoustic: ac, config: cfg })
-      if (rule) return finish(Object.assign({}, rule, { respond: rule.target === 'her' }))
+      // 声纹 other 仍可被语义层覆盖为 her（非主人直接对她说）；其余规则早停。
+      if (rule && rule.reason !== 'voiceprint-other') return finish(Object.assign({}, rule, { respond: rule.target === 'her' }))
       let semantic = null
       if (cfg.semanticEnabled !== false && typeof callModel === 'function') {
         const baseCtx = isPlainObject(it.context) ? it.context : {}

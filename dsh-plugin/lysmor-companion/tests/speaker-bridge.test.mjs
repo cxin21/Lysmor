@@ -786,7 +786,7 @@ test('h3 startVad 从 /voice/status 读取 provider/probeUrl 并注入引擎；�
     const cap = sv.state.captured[0]
     assert.equal(cap.session, 's-startvad', '必须把 session 传给引擎')
     assert.equal(cap.speakerProbeTimeoutMs, 120)
-    assert.deepEqual(JSON.parse(JSON.stringify(cap.addressee.speaker)), { rejectThreshold: 0.5, probeTimeoutMs: 120, provider: 'http', probeUrl: '/__lysmor-companion/voice/speaker/probe' })
+    assert.deepEqual(JSON.parse(JSON.stringify(cap.addressee.speaker)), { rejectThreshold: 0.5, matchThreshold: 0.7, probeTimeoutMs: 120, provider: 'http', probeUrl: '/__lysmor-companion/voice/speaker/probe' })
     assert.equal(cap.addressee.bargeGate.enabled, true)
   }
   // S3-01：跨域/协议相对/控制字符/反斜杠 probeUrl 必须拒绝
@@ -993,8 +993,8 @@ test('h4 barge gate HTTP provider：无 window provider 但注入 probeUrl，oth
   }
 })
 
-test('h5 barge gate HTTP probe 失败/非法/超时 → unknown → 旧 suspend/commit 行为', async () => {
-  // 失败：fetch reject
+test('h5 barge gate HTTP probe 失败/非法/超时 → unknown → fail-closed 不打断', async () => {
+  // 失败/非法/非 2xx：unknown 不当主人，不 suspend/commit
   for (const [name, fetchImpl, timeout] of [
     ['fetch reject', () => Promise.reject(new Error('down')), 150],
     ['invalid ownerScore', () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, ownerScore: 2 }) }), 150],
@@ -1005,15 +1005,15 @@ test('h5 barge gate HTTP probe 失败/非法/超时 → unknown → 旧 suspend/
     const eng = makeEngineForHttp(h, { speakerProbeTimeoutMs: timeout, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.45, probeTimeoutMs: timeout, provider: 'http', probeUrl: '/__lysmor-companion/voice/speaker/probe' } } })
     const ctrl = await h.createWorkletVadEngine(eng.opts)
     const node = h.created.nodes[0]
-    await feedFrames(node, eng, 3000, () => countEv(eng.events, 'commit') >= 1, 60)
+    await feedFrames(node, eng, 3000, () => countEv(eng.events, 'resume') >= 1, 80)
     assert.equal(calls, 1, name + '：应探测一次')
     assert.equal(countEv(eng.events, 'duck'), 1, name)
-    assert.equal(countEv(eng.events, 'suspend'), 1, name + '：unknown 仍 suspend')
-    assert.equal(countEv(eng.events, 'commit'), 1, name + '：unknown 仍 commit')
-    assert.equal(countEv(eng.events, 'resume'), 0, name)
+    assert.equal(countEv(eng.events, 'suspend'), 0, name + '：unknown 不得 suspend')
+    assert.equal(countEv(eng.events, 'commit'), 0, name + '：unknown 不得 commit')
+    assert.equal(countEv(eng.events, 'resume'), 1, name + '：恢复音量')
     ctrl.close()
   }
-  // 超时：fetch 永不 resolve；短超时 → unknown → 旧 suspend/commit
+  // 超时：fetch 永不 resolve；短超时 → unknown → fail-closed
   {
     let calls = 0
     const h = makeEngineHarness(() => { calls += 1; return new Promise(() => {}) })
@@ -1026,11 +1026,11 @@ test('h5 barge gate HTTP probe 失败/非法/超时 → unknown → 旧 suspend/
     assert.equal(countEv(eng.events, 'suspend'), 0, '探测 pending 期间 suspend 暂存')
     await sleep(80)
     await tick()
-    assert.equal(countEv(eng.events, 'suspend'), 1, 'HTTP 超时按 unknown 应用暂存 suspend')
-    assert.equal(countEv(eng.events, 'commit'), 0)
-    await feedFrames(node, eng, t, () => countEv(eng.events, 'commit') >= 1, 60)
-    assert.equal(countEv(eng.events, 'commit'), 1, 'HTTP 超时后仍 commit')
-    assert.equal(countEv(eng.events, 'resume'), 0)
+    assert.equal(countEv(eng.events, 'suspend'), 0, 'HTTP 超时 unknown 不得 suspend')
+    await feedFrames(node, eng, t, () => countEv(eng.events, 'resume') >= 1, 80)
+    assert.equal(countEv(eng.events, 'duck'), 1)
+    assert.equal(countEv(eng.events, 'commit'), 0, 'HTTP 超时后不得 commit')
+    assert.equal(countEv(eng.events, 'resume'), 1)
     ctrl.close()
   }
 })

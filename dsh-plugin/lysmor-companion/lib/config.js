@@ -44,11 +44,11 @@ export const DEFAULTS = {
   addressee: {
     enabled: true,
     semanticEnabled: true,
-    modelBudgetMs: 200,
+    modelBudgetMs: 600,
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
     // M7 Stage 1：播放态 barge 说话人门（默认开启；无 provider 或关闭时与旧路径完全一致）。
     bargeGate: { enabled: true },
   },
@@ -216,7 +216,7 @@ const NUM_RANGES = {
 const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled', 'addressee.bargeGate.enabled']
 const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
 const ADDRESSEE_DEFAULT_WAKE_WORDS = ['小满', '小满同学', 'Lysmor']
-const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 }
+const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 }
 const ADDRESSEE_DEFAULT_BARGE_GATE = { enabled: true }
 const ADDRESSEE_WAKE_MAX_ITEMS = 16
 const ADDRESSEE_WAKE_MAX_CHARS = 32

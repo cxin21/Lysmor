@@ -618,7 +618,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     return '听不清，再说一次'
   }
   // WP-B（§4.4）：addressee 证据归一/采集（经典脚本 ES5 风格）。
-  // 无 provider / 探测异常 / 超时（默认 150ms，可经 opts.speakerProbeTimeoutMs 配置）一律保持 ownerScore:null、wakeWord:false，绝不 reject 或阻塞交付。
+  // 无 provider / 探测异常 / 超时（默认 600ms，可经 opts.speakerProbeTimeoutMs 配置）一律保持 ownerScore:null、wakeWord:false，绝不 reject 或阻塞交付。
   function normalizeAddresseeEvidence(raw, base) {
     var b = base && typeof base === 'object' ? base : {}
     var out = {
@@ -673,7 +673,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       try {
         if (!isValidSameOriginProbePath(probeUrl)) { finish(null); return }
         var raw = Number(timeoutMs)
-        var budget = (typeof timeoutMs === 'number' && Number.isFinite(raw)) ? Math.min(1000, Math.max(10, Math.round(raw))) : 150
+        var budget = (typeof timeoutMs === 'number' && Number.isFinite(raw)) ? Math.min(1000, Math.max(10, Math.round(raw))) : 600
         timer = setTimeout(function () { finish(null) }, budget)
         var wav = encodeWav(samples16k, 16000)
         var audio = bytesToBase64(wav)
@@ -706,8 +706,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     try {
       if (typeof window !== 'undefined' && window && window.__lysmorSpeaker && typeof window.__lysmorSpeaker.probe === 'function') provider = window.__lysmorSpeaker
     } catch (e) { provider = null }
-    // WP-C L1：超时支持 number 或 { speakerProbeTimeoutMs } / { probeTimeoutMs }，clamp 10..1000，默认 150。
-    var timeoutMs = 150
+    // WP-C L1：超时支持 number 或 { speakerProbeTimeoutMs } / { probeTimeoutMs }，clamp 10..1000，默认 600。
+    var timeoutMs = 600
     try {
       var rawTimeout = null
       if (typeof o === 'number') rawTimeout = o
@@ -716,7 +716,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         else if (typeof o.probeTimeoutMs === 'number') rawTimeout = o.probeTimeoutMs
       }
       if (typeof rawTimeout === 'number' && Number.isFinite(rawTimeout)) timeoutMs = Math.min(1000, Math.max(10, Math.round(rawTimeout)))
-    } catch (e) { timeoutMs = 150 }
+    } catch (e) { timeoutMs = 600 }
     // M7 Stage 3：window.__lysmorSpeaker.probe 优先；否则 opts.probeUrl / addressee.speaker.probeUrl → 内置 HTTP probe；否则无 provider。
     var httpProbeUrl = ''
     var sessionId = ''
@@ -755,11 +755,12 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var sp = ac && ac.speaker && typeof ac.speaker === 'object' ? ac.speaker : null
     var enabled = !!(bg && bg.enabled === true)
     var rejectThreshold = sp && typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1 ? sp.rejectThreshold : 0.45
-    var probeTimeoutMs = sp && typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs) ? Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs))) : 150
+    var matchThreshold = sp && typeof sp.matchThreshold === 'number' && Number.isFinite(sp.matchThreshold) && sp.matchThreshold >= 0 && sp.matchThreshold <= 1 ? sp.matchThreshold : 0.7
+    var probeTimeoutMs = sp && typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs) ? Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs))) : 600
     var provider = sp && sp.provider === 'http' ? 'http' : 'none'
     var probeUrl = ''
     if (provider === 'http' && sp && isValidSameOriginProbePath(sp.probeUrl)) probeUrl = sp.probeUrl
-    return { enabled: enabled, rejectThreshold: rejectThreshold, probeTimeoutMs: probeTimeoutMs, provider: provider, probeUrl: probeUrl }
+    return { enabled: enabled, rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: probeTimeoutMs, provider: provider, probeUrl: probeUrl }
   }
   function createWorkletVadEngine(opts) {
     var o = opts || {}
@@ -803,8 +804,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     // 无 provider / 关闭 / 超时 / 异常 / 非法返回 → unknown → 保持旧 barge 行为（绝不阻止阿澈打断）。
     var GATE_MIN_VOICED_MS = 300
     var GATE_MAX_SECONDS = 4
-    var GATE_DEFAULT_TIMEOUT_MS = 150
+    var GATE_DEFAULT_TIMEOUT_MS = 600
     var GATE_DEFAULT_REJECT = 0.45
+    var GATE_DEFAULT_MATCH = 0.7
     var gateSampleRate = (actx && typeof actx.sampleRate === 'number' && Number.isFinite(actx.sampleRate) && actx.sampleRate > 0) ? actx.sampleRate : 48000
     var gateMaxSamples = Math.round(gateSampleRate * GATE_MAX_SECONDS)
     var gateChunks = []
@@ -819,6 +821,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var suspended = false
     var bargeGateEnabled = true
     var bargeGateRejectThreshold = GATE_DEFAULT_REJECT
+    var bargeGateMatchThreshold = GATE_DEFAULT_MATCH
     var bargeGateProbeTimeoutMs = GATE_DEFAULT_TIMEOUT_MS
     var bargeGateProbeUrl = ''
     var bargeGateProbeProvider = 'none'
@@ -831,6 +834,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var sp = addressee.speaker
       if (sp && typeof sp === 'object') {
         if (typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1) bargeGateRejectThreshold = sp.rejectThreshold
+        if (typeof sp.matchThreshold === 'number' && Number.isFinite(sp.matchThreshold) && sp.matchThreshold >= 0 && sp.matchThreshold <= 1) bargeGateMatchThreshold = sp.matchThreshold
         if (typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs)))
         // S3-01/S3-09：只有 provider === 'http' 且 probeUrl 通过统一同源校验才启用内置 HTTP probe。
         bargeGateProbeProvider = sp.provider === 'http' ? 'http' : 'none'
@@ -852,6 +856,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       bargeGateEnabled = o.bargeGateEnabled
     }
     if (typeof o.rejectThreshold === 'number' && Number.isFinite(o.rejectThreshold) && o.rejectThreshold >= 0 && o.rejectThreshold <= 1) bargeGateRejectThreshold = o.rejectThreshold
+    if (typeof o.matchThreshold === 'number' && Number.isFinite(o.matchThreshold) && o.matchThreshold >= 0 && o.matchThreshold <= 1) bargeGateMatchThreshold = o.matchThreshold
     if (typeof o.speakerProbeTimeoutMs === 'number' && Number.isFinite(o.speakerProbeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(o.speakerProbeTimeoutMs)))
     else if (typeof o.probeTimeoutMs === 'number' && Number.isFinite(o.probeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(o.probeTimeoutMs)))
     function getSpeakerProvider() {
@@ -914,16 +919,18 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     function resetBarge() {
       if (o.barge && typeof o.barge.reset === 'function') o.barge.reset()
     }
-    function classifyGateResult(res, threshold) {
+    function classifyGateResult(res, rejectThreshold, matchThreshold) {
       if (!res || res.kind !== 'value') return 'unknown'
       var v = res.value
       if (!v || typeof v !== 'object' || Array.isArray(v)) return 'unknown'
       if (v.wakeWord === true) return 'owner'
       var raw = v.ownerScore
       if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 1) return 'unknown'
-      var th = (typeof threshold === 'number' && Number.isFinite(threshold) && threshold >= 0 && threshold <= 1) ? threshold : GATE_DEFAULT_REJECT
-      if (raw <= th) return 'other'
-      return 'owner'
+      var rj = (typeof rejectThreshold === 'number' && Number.isFinite(rejectThreshold) && rejectThreshold >= 0 && rejectThreshold <= 1) ? rejectThreshold : GATE_DEFAULT_REJECT
+      var mt = (typeof matchThreshold === 'number' && Number.isFinite(matchThreshold) && matchThreshold >= 0 && matchThreshold <= 1) ? matchThreshold : GATE_DEFAULT_MATCH
+      if (raw <= rj) return 'other'
+      if (raw >= mt) return 'owner'
+      return 'unknown'
     }
     function cancelOther() {
       var wasDucked = ducked
@@ -942,16 +949,17 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }
     function resolveGate(verdict, token) {
       if (closed || token !== gateToken || gate !== 'pending') return
-      gate = verdict
-      if (verdict === 'other') {
-        // 设计口径：suspend/commit 到达时若 gate='other' 才取消。若 base 事件在探测
-        // pending 期间已到达并被暂存，此刻已算“到达”，立即取消；否则等后续 base 事件
-        // 在 handleBargeEvent 里触发 cancelOther（避免提前于 suspend 时刻恢复音量）。
+      // 只有达到 matchThreshold 的明确主人才允许打断；旁人、灰区、超时、探测异常一律不放行。
+      if (verdict !== 'owner') {
+        gate = 'other'
+        // 若 base 事件在探测 pending 期间已到达并被暂存，此刻已算“到达”，立即取消；
+        // 否则等后续 base 事件在 handleBargeEvent 里触发 cancelOther。
         var hadBaseEvent = pendingEvents.length > 0
         pendingEvents = []
         if (hadBaseEvent) cancelOther()
         return
       }
+      gate = 'owner'
       var events = pendingEvents.slice()
       pendingEvents = []
       for (var i = 0; i < events.length; i += 1) {
@@ -993,7 +1001,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           if (gateTimer === timer) gateTimer = null
         }
         if (closed || token !== gateToken || gate !== 'pending') return
-        resolveGate(classifyGateResult(res, bargeGateRejectThreshold), token)
+        resolveGate(classifyGateResult(res, bargeGateRejectThreshold, bargeGateMatchThreshold), token)
       })
     }
     function handleBargeEvent(bev) {
@@ -4262,18 +4270,29 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         // M6-1b N-1：seq 不在发起 ASR 时消耗；有效文本即将 deliverText 时按交付顺序取号。
         if (herCallOn()) herSet({ callPhase: 'thinking' })
         blobToWav16k(blob).then(function (wav) {
-          return fetch(API.voiceAsr + '?session=' + encodeURIComponent(sid), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).then(function (r) { return r.json() })
-        }).then(function (r) {
+          // 旧回退路径也必须做声纹证据（不能 ownerScore:null 直接放行）；与 ASR 并发，最多等 speakerProbeTimeoutMs。
+          var baseEv = { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false }
+          var addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, baseEv))
+          try {
+            var samples16k = wav16Samples(wav)
+            baseEv.speechMs = Math.round((samples16k.length / 16000) * 1000)
+            addresseeP = collectAddresseeEvidence(samples16k, baseEv, { addressee: o.addressee, speakerProbeTimeoutMs: o.speakerProbeTimeoutMs, session: sid })
+          } catch (e) { addresseeP = Promise.resolve(normalizeAddresseeEvidence(null, baseEv)) }
+          return fetch(API.voiceAsr + '?session=' + encodeURIComponent(sid), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).then(function (r) { return r.json() }).then(function (r) { return { r: r, addresseeP: addresseeP } })
+        }).then(function (x) {
+          var r = x && x.r
           if (!(r && r.ok && r.text)) { markMsg(asrErrorText(r)); return }
-          var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)
-          var seq = nextPageFinalSeq()
-          deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false } })
+          return Promise.resolve(x.addresseeP).catch(function () { return normalizeAddresseeEvidence(null, { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0 }) }).then(function (ev) {
+            var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)
+            var seq = nextPageFinalSeq()
+            deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: ev })
+          })
         }).catch(function (e) { markMsg('语音失败：' + String((e && e.message) || e)) })
       }
       mr.start()
       return mr
     }
-    // ---- 通话（VAD）：麦克风常开，静音 0.7s 自动断句；她说话时提高门限并支持语音打断 ----
+    // ---- 通话（VAD）：麦克风常开，默认静音 1.8s 自动断句；她说话时提高门限并支持语音打断 ----
     function stopVad() {
       var v = vadRef.current
       vadRef.current = null
@@ -4329,6 +4348,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         var asrCfg = (st && st.asr) || {}
         var speakerProbeTimeoutMs = gateCfg.probeTimeoutMs
         var rejectThreshold = gateCfg.rejectThreshold
+        var matchThreshold = gateCfg.matchThreshold
         var bargeGateEnabled = gateCfg.enabled
         var acfg = {
           preview: asrCfg.preview === true,
@@ -4341,7 +4361,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           addressee: {
             bargeGate: { enabled: bargeGateEnabled },
             // M7 Stage 3：/voice/status 下发 provider 与同源相对 probeUrl，随 addressee 一并注入引擎。
-            speaker: { rejectThreshold: rejectThreshold, probeTimeoutMs: speakerProbeTimeoutMs, provider: gateCfg.provider, probeUrl: gateCfg.probeUrl },
+            speaker: { rejectThreshold: rejectThreshold, matchThreshold: matchThreshold, probeTimeoutMs: speakerProbeTimeoutMs, provider: gateCfg.provider, probeUrl: gateCfg.probeUrl },
           },
         }
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
@@ -4399,7 +4419,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               if (!v.recording) {
                 if (!voiced) return
                 v.recording = true; v.startedAt = now; v.lastVoiceAt = now
-                v.rec = startRecorder(stream, { keepStream: true, silent: true })
+                v.rec = startRecorder(stream, { keepStream: true, silent: true, addressee: acfg.addressee, speakerProbeTimeoutMs: acfg.speakerProbeTimeoutMs })
                 if (herCallOn()) herSet({ callPhase: 'listening' })
                 return
               }
@@ -4767,6 +4787,24 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       view.setInt16(44 + j * 2, s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff), true)
     }
     return view.buffer
+  }
+  // 从 16k PCM16 WAV（encodeWav / floatToWav 产出）还原 float32 采样，供旧回退路径采集声纹证据。
+  function wav16Samples(wav) {
+    var u8 = wav instanceof Uint8Array ? wav : new Uint8Array(wav)
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
+    var off = 12
+    while (off + 8 <= u8.length) {
+      var id = String.fromCharCode(u8[off], u8[off + 1], u8[off + 2], u8[off + 3])
+      var size = dv.getUint32(off + 4, true)
+      if (id === 'data') {
+        var n = Math.floor(Math.min(size, u8.length - off - 8) / 2)
+        var out = new Float32Array(n)
+        for (var i = 0; i < n; i++) out[i] = dv.getInt16(off + 8 + i * 2, true) / 32768
+        return out
+      }
+      off += 8 + size + (size & 1)
+    }
+    return new Float32Array(0)
   }
   function blobToWav16k(blob) {
     return blob.arrayBuffer().then(function (ab) {

@@ -279,11 +279,11 @@ test('addressee 配置：DEFAULTS 结构值齐全且与 ADDRESSEE_DEFAULTS 一�
   assert.deepEqual(DEFAULTS.addressee, {
     enabled: true,
     semanticEnabled: true,
-    modelBudgetMs: 200,
+    modelBudgetMs: 600,
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 600, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
     bargeGate: { enabled: true },
   })
   assert.deepEqual(DEFAULTS.addressee, ADDRESSEE_DEFAULTS, 'config.js 与 addressee.js 默认值必须一致')
@@ -298,14 +298,14 @@ test('normalizeConfig addressee：部分缺省回落默认、合法值零修复�
   const partial = normalizeConfig({ addressee: { enabled: false, speaker: { matchThreshold: 0.8 } } })
   assert.equal(partial.config.addressee.enabled, false)
   assert.equal(partial.config.addressee.semanticEnabled, true)
-  assert.equal(partial.config.addressee.modelBudgetMs, 200)
+  assert.equal(partial.config.addressee.modelBudgetMs, 600)
   assert.equal(partial.config.addressee.minConfidence, 0.65)
   assert.equal(partial.config.addressee.defaultTarget, 'her')
   assert.deepEqual(partial.config.addressee.wakeWords, ['小满', '小满同学', 'Lysmor'])
   assert.equal(partial.config.addressee.speaker.enabled, true)
   assert.equal(partial.config.addressee.speaker.matchThreshold, 0.8)
   assert.equal(partial.config.addressee.speaker.rejectThreshold, 0.45)
-  assert.equal(partial.config.addressee.speaker.probeTimeoutMs, 150)
+  assert.equal(partial.config.addressee.speaker.probeTimeoutMs, 600)
   assert.deepEqual(partial.fixes, [], '合法部分配置补默认不应产生 fixes')
   partial.config.addressee.wakeWords.push('mutated')
   assert.deepEqual(DEFAULTS.addressee.wakeWords, ['小满', '小满同学', 'Lysmor'], '返回值不得与 DEFAULTS 共享数组引用')
@@ -410,11 +410,11 @@ test('normalizeConfig addressee：数值夹取/取整/非数字回落默认，�
       speaker: { matchThreshold: 'a', rejectThreshold: 'b', probeTimeoutMs: 'c' },
     },
   })
-  assert.equal(nonNum.config.addressee.modelBudgetMs, 200)
+  assert.equal(nonNum.config.addressee.modelBudgetMs, 600)
   assert.equal(nonNum.config.addressee.minConfidence, 0.65)
   assert.equal(nonNum.config.addressee.speaker.matchThreshold, 0.7)
   assert.equal(nonNum.config.addressee.speaker.rejectThreshold, 0.45)
-  assert.equal(nonNum.config.addressee.speaker.probeTimeoutMs, 150)
+  assert.equal(nonNum.config.addressee.speaker.probeTimeoutMs, 600)
   for (const k of ['addressee.modelBudgetMs', 'addressee.minConfidence', 'addressee.speaker.matchThreshold', 'addressee.speaker.rejectThreshold', 'addressee.speaker.probeTimeoutMs']) {
     assert.ok(nonNum.fixes.some((f) => f.key === k), '非数字回落默认必须留痕：' + k)
   }

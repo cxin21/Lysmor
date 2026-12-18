@@ -543,7 +543,8 @@ test('客户端源码：sendFinal 记 t0/seq 并以 u-<epoch>-<res.requestId||ri
   assert.ok(rec.includes('var t0 = Date.now()'), 'MediaRecorder 旧路径同样记录 t0')
   assert.ok(rec.includes('var epoch = PAGE_EPOCH'), '旧路径沿用页面 epoch')
   assert.ok(rec.includes('var seq = nextPageFinalSeq()'), '旧路径每发 final 递增页面 seq')
-  assert.ok(rec.includes("deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: { inCall: herCallOn(), duringPlayback: SPEECH.isAudible(), speechMs: 0, ownerScore: null, wakeWord: false } })"), 'MediaRecorder 旧路径传 t0/seq/epoch/addressee 与本次唯一 utteranceId（WP-B）')
+  assert.ok(rec.includes('collectAddresseeEvidence(samples16k, baseEv,'), 'MediaRecorder 旧路径也采集声纹证据')
+  assert.ok(rec.includes("deliverText(String(r.text).trim(), turnBefore, { t0: t0, utteranceId: uid, seq: seq, epoch: epoch, addressee: ev })"), 'MediaRecorder 旧路径传 t0/seq/epoch/addressee 与本次唯一 utteranceId（WP-B）')
   assert.ok(rec.includes("var uid = 'u-' + epoch + '-' + (r.requestId != null ? r.requestId : mrRid)"), '旧路径也带 epoch 前缀并优先用响应 requestId')
 })
 
