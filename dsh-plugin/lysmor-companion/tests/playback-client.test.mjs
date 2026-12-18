@@ -23,14 +23,15 @@ const watcher = slice('function HerSpeakWatcher() {', 'function applyVoice(ctx) 
 const deliver = slice('function deliverText(text) {', '// ---- 录音')
 
 // 在 vm 里加载 SPEECH IIFE（静态切片不含结尾的 })()，这里补上并暴露给测试）。
-function makeSpeechHarness() {
+function makeSpeechHarness(opts) {
+  const o = opts || {}
   const calls = []
   const sandbox = {
     isNum: (v) => typeof v === 'number' && Number.isFinite(v),
     API: { voiceStream: '/voice/stream', played: '/voice/played' },
     postJson: () => Promise.resolve(),
     markMsg: () => {},
-    window: {},
+    window: o.window || {},
     AbortController,
     TextDecoder,
     setTimeout,
@@ -57,6 +58,32 @@ test('API 表包含 /voice/played、/voice/events、/turn/state', () => {
   assert.ok(src.includes("played: '/__lysmor-companion/voice/played'"))
   assert.ok(src.includes("events: '/__lysmor-companion/voice/events'"))
   assert.ok(src.includes("turnState: '/__lysmor-companion/turn/state'"))
+})
+
+test('SPEECH.unlock：在用户手势内创建/恢复 AudioContext；startCall 同步解锁；HerSpeakWatcher 优先用 HER_UI.sid', () => {
+  const counts = { ctx: 0, resume: 0, gain: 0 }
+  const fakeCtx = {
+    state: 'suspended',
+    destination: {},
+    resume() { counts.resume += 1; this.state = 'running'; return Promise.resolve() },
+    createGain() { counts.gain += 1; return { gain: { value: 1, connect() {} }, connect() {} } },
+  }
+  function FakeAC() { counts.ctx += 1; return fakeCtx }
+  const { SPEECH } = makeSpeechHarness({ window: { AudioContext: FakeAC } })
+  assert.equal(typeof SPEECH.unlock, 'function', 'SPEECH 必须暴露 unlock()')
+  assert.equal(SPEECH.unlock(), true)
+  assert.equal(counts.ctx, 1, '首次 unlock 必须创建 AudioContext')
+  assert.equal(counts.resume, 1, 'suspended 的 AudioContext 必须 resume')
+  assert.equal(counts.gain, 1, '必须建立播放 gain 链')
+  assert.ok(speech.includes('unlock: unlock'), '返回对象必须暴露 unlock')
+  assert.ok(speech.includes('function tryResume(c)'), 'resume 必须统一走 tryResume 并吞掉 Promise 拒绝')
+  const call = slice('function startCall(kind) {', 'HER_CTL.call = startCall')
+  assert.ok(call.includes('SPEECH.unlock()'), 'startCall 必须在点击同步栈里解锁 AudioContext')
+  assert.ok(call.indexOf('SPEECH.unlock()') < call.indexOf('startVad(k)'), 'unlock 必须在启动 VAD/任何异步之前同步执行')
+  assert.ok(watcher.includes('HER_UI.sid || dshCurrentId()'), 'HerSpeakWatcher 必须优先用输入坞发布的当前会话 id')
+  assert.ok(watcher.includes('herSub('), 'HerSpeakWatcher 必须订阅 HER_UI.sid/bound 变化')
+  assert.equal(src.includes("openPane('companion'"), false, '旧相伴页入口必须清除')
+  assert.equal(src.includes('进入相伴'), false, '旧相伴按钮文案必须清除')
 })
 
 test('SPEECH：TTS_CONCURRENCY=2 预取、按 seq 排队、receiving 前不排后句', () => {

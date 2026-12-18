@@ -74,6 +74,8 @@ test('互斥：语音 / 视频同一时刻只允许一个会话运行；打断�
   assert.ok(call.includes("var k = kind === 'video' ? 'video' : 'voice'"), '通话类型只有 voice / video')
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
   assert.ok(vad.includes('herVoiceMode(ck)'), '通话必须按类型切宿主模式（voice / video）')
+  assert.ok(src.includes('try { SPEECH.unlock() } catch (e) {}'), '通话入口必须同步解锁播放 AudioContext')
+  assert.ok(src.includes('var sid = HER_UI.sid || dshCurrentId()'), '朗读观察者必须与通话/绑定共用当前会话 id')
   const watcher = slice('function HerSpeakWatcher() {', 'function applyVoice(ctx) {')
   assert.ok(watcher.includes('if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }'), '队列 cut 必须立刻停播并清未播')
   const vcall = slice('function HerVideoCall() {', 'function sidOfNow() {')

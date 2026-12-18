@@ -177,3 +177,11 @@ ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/
 - **用户反馈 2（听不到她的声音）排查**：配置 enabled=true / autoSpeak=true / tp- Key 有效；直接调用 MiMo TTS 上游验证：一次性合成 OK（26784B mp3，约 1.1s），流式合成 OK（6 chunks，约 1.06s），baseUrl 自动命中 token-plan-cn。代码缺陷：服务端 speechGate 只放行 voiceMode==='voice' 且 setVoiceMode 在切到 video 时 cutSpeech，导致新视频通话（同一条 DSH 语音链路）完全静音；修复为 speechGate 允许 'voice'/'video'，只有切到 off 才打断；普通打字对话仍不自动朗读。
 - **旧入口清理**：侧栏「相伴」旧 VideoPanel/CompanionView（8003 旧视频舞台）仍残留 toggleRec「说一句 / 按住说话 / 停止录音」，已从客户端移除（含 API.videoJson/videoAudio/videoLook/wsVideo 与相伴页签）；服务端对应旧 8003 代理 /video/audio、/video/json、/video/look、/ws/video 与 registerWsBridge/videoJsonProxy/videoBinaryProxy 一并移除；只保留「她」弹窗的语音通话 / 视频通话入口。测试同步更新（tabs-contract 8 页签、voice-client 禁旧残留、voice-stream video 可朗读 / off 才 cut、auth-guard 旧升级路由已移除、新增 VAD 默认 1800/30000 与 status 透传回归、speech-wiring video 自动朗读回归）。
 - **仍需用户操作**：浏览器端刷新/重载 DSH 页面加载新 lib/client.js；服务端若宿主未热重载，请重启/重载 DSH 使新 lib/index.js 生效；整体测试结果见本次提交前最终验证。
+
+## 2026-12-18 语音对话仍无声的客户端修复（重启后反馈）
+- 运行态核对：DSH 宿主 10:11:35 重启（晚于 27a456b）；config voice.enabled/autoSpeak=true、当前会话 bound=true 且无 voiceSpeak=false；声纹服务 8765 /health 正常、provider=http；TTS 上游此前已实测一次性与流式均 OK。
+- 根因 1（会话来源不一致）：HerSpeakWatcher 只读 dshCurrentId()，而通话按钮/绑定/队列都用输入坞发布的 HER_UI.sid；若桌面宿主当前会话快照取不到或不一致，朗读观察者会轮询错会话或根本不轮询。修复：优先 HER_UI.sid || dshCurrentId()，并订阅 herEmit() 在 sid/bound 发布或变化时重渲染；与通话/绑定同源。
+- 根因 2（AudioContext 自动播放策略）：SPEECH 的 AudioContext 等到首块 TTS 到达才懒创建，不在点击通话的用户手势同步栈里；Chromium/Electron 可能把它保持 suspended，队列有数据却无声。修复：SPEECH 新增 unlock()/tryResume()，startCall 入口同步调用 SPEECH.unlock() 创建并 resume 上下文（在 startVad/任何 await 之前）；resume/stop 统一走 tryResume 并吞掉 Promise 拒绝；若播放时上下文仍 suspended，提示「声音被浏览器暂停了，点一下通话按钮或刷新页面」。
+- 顺手清理：NowView 旧「进入相伴」按钮（openPane('companion')，旧页签已移除会落错页）与 guide 文案中的「相伴」已删除。
+- 回归：playback-client 新增 SPEECH.unlock 行为（创建/恢复 AudioContext）、startCall 同步解锁顺序、HerSpeakWatcher 使用 HER_UI.sid、旧入口清除断言；全量插件测试 976 tests / 975 pass / 1 skip / 0 fail；node build.mjs 后 src↔lib 42/42 零漂移。
+- 仍需用户操作：刷新 DSH 页面加载新 lib/client.js（若宿主在启动时缓存了客户端 bundle，则需重载/重启 DSH 一次）；并确认 Windows 默认输出设备——当前系统默认输出为「耳机 (Redmi Buds 4 Lite)」，没戴耳机时需在系统音量把输出切到扬声器，否则声音会送到蓝牙耳机。

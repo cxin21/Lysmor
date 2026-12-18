@@ -1687,8 +1687,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         jsx(Card, { key: 'pv', title: '相伴与媒体' }, [
           jsx('div', { key: 'v', className: 'lx-row' }, [jsx(Pill, { key: 'a', tone: video.on ? 'ok' : '' }, '陪玩：' + (video.on ? '开' : '关')), jsx(Pill, { key: 'b' }, '视频客户端 ' + String(video.video_clients == null ? '—' : video.video_clients))]),
           jsx('div', { key: 'l', className: 'lx-note' }, 'Live2D：' + (live2d.blocked ? '素材缺失（' + live2d.modelStatus + '），不伪造模型' : '模型清单可访问')),
-          jsx('button', { key: 'o', type: 'button', className: 'lx-btn ghost', onClick: function () { openPane('companion', props.tabActions) } }, '进入相伴'),
-        ]),
+          ]),
         jsx(Card, { key: 'notes', title: '她的笔记（最近）' }, [
           notes.length ? jsx('ul', { key: 'l', className: 'lx-list' }, notes.slice(0, 4).map(function (n, i) { return jsx('li', { key: i }, [jsx('span', { key: 't', className: 'grow' }, text(n.text).slice(0, 180)), jsx('span', { key: 'm', className: 'tm' }, fmtDate(n.at || n.ts))]) }))
             : jsx(Empty, { key: 'e', title: '还没有笔记', hint: '来源：her_notes.jsonl（8003 /api/her-notes 落盘）' }),
@@ -2910,12 +2909,29 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       ducking: false, runStart: 0, played: 0, total: 0,
       items: [], metas: {}, orderSeq: 0, inflight: 0, fades: [], playedTimer: null, limit: TTS_CONCURRENCY }
     function emit() { st.subs.slice().forEach(function (f) { try { f(st.active) } catch (e) {} }) }
+    function tryResume(c) {
+      try {
+        if (c && c.state === 'suspended' && typeof c.resume === 'function') {
+          var p = c.resume()
+          if (p && typeof p.catch === 'function') p.catch(function () {})
+        }
+      } catch (e) {}
+    }
     function ctxOf() {
       var C = window.AudioContext || window.webkitAudioContext
       if (!st.ctx) st.ctx = new C()
-      if (!st.ducking && st.ctx.state === 'suspended') { try { st.ctx.resume() } catch (e) {} }
+      if (!st.ducking) tryResume(st.ctx)
       if (!st.gain) { st.gain = st.ctx.createGain(); st.gain.gain.value = 1; st.gain.connect(st.ctx.destination) }
       return st.ctx
+    }
+    // 必须在用户点击手势的同步栈里调用（startCall 入口）：提前创建/恢复 AudioContext。
+    // 否则 Chromium/Electron 自动播放策略会把首块 TTS 到达时懒创建的上下文挂起：队列有数据但没声音。
+    function unlock() {
+      try {
+        var c = ctxOf()
+        tryResume(c)
+        return !!c
+      } catch (e) { return false }
     }
     function b64bytes(b64) { var s = window.atob(b64); var u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u }
     function b64len(b64) { var s = String(b64 || ''); var pad = 0; if (s.charAt(s.length - 1) === '=') pad += 1; if (s.charAt(s.length - 2) === '=') pad += 1; return Math.max(0, Math.floor(s.length * 3 / 4) - pad) }
@@ -3041,6 +3057,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var f = new Float32Array(n)
       for (var i = 0; i < n; i++) f[i] = Math.max(-1, Math.min(1, view.getInt16(i * 2, true) / 32768))
       var c = ctxOf()
+      if (c.state === 'suspended') {
+        tryResume(c)
+        if (!st.suspendWarned) {
+          st.suspendWarned = true
+          try { markMsg('声音被浏览器暂停了，点一下通话按钮或刷新页面') } catch (e) {}
+        }
+      }
       if (st.fades.length) { flushFades(); resetGain(1) }
       var buf = c.createBuffer(1, n, 24000)
       buf.copyToChannel(f, 0)
@@ -3243,7 +3266,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (!st.active || !st.ducking) return false
       var c = st.ctx
       st.ducking = false
-      try { if (c && c.state === 'suspended' && c.resume) c.resume() } catch (e) {}
+      tryResume(c)
       try {
         var t = c ? c.currentTime : 0
         st.gain.gain.cancelScheduledValues(t)
@@ -3294,7 +3317,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       } else if (!st.fades.length) {
         resetGain(1)
       }
-      try { if (st.ctx && st.ctx.state === 'suspended' && st.ctx.resume) st.ctx.resume() } catch (e) {}
+      tryResume(st.ctx)
       st.runStart = 0; st.played = 0; st.total = 0
       if (st.active) { st.active = false; emit() }
     }
@@ -3337,7 +3360,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       return p
     }
     function speak(body) { stop(); return enqueue(body) }
-    return { speak: speak, enqueue: enqueue, meta: rememberMeta, stop: stop, duck: duck, suspend: suspend, resume: resume, playedMs: playedMs,
+    return { speak: speak, enqueue: enqueue, meta: rememberMeta, stop: stop, duck: duck, suspend: suspend, resume: resume, unlock: unlock, playedMs: playedMs,
       offsetCharsFor: offsetCharsFor,
       setConcurrency: setConcurrency,
       isActive: function () { return st.active }, isDucked: function () { return st.ducking },
@@ -4479,6 +4502,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (HER_CTL.mode !== 'off') herVoiceMode('off')
     }
     function startCall(kind) {
+      try { SPEECH.unlock() } catch (e) {}
       var k = kind === 'video' ? 'video' : 'voice'
       if (herGateBlocked()) { markMsg(herGateTitle() + '，先结束它'); return }
       if (herCallOn()) { if (herCallIs(k)) { endCall(); return } endCall() }
@@ -4788,7 +4812,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   // 语音输入：说话 → MiMo ASR → 写进输入框草稿（不替换已有文字）。
   // 自动朗读：无渲染的观察者。只在她已接入本会话、且会话没关朗读时轮询播放队列。
   function HerSpeakWatcher() {
-    var sid = dshCurrentId()
+    var sTick = react.useState(0); var setTick = sTick[1]
+    react.useEffect(function () { return herSub(function () { setTick(function (x) { return x + 1 }) }) }, [])
+    // 与通话/绑定同源：输入坞发布的 HER_UI.sid 优先；dshCurrentId 仅在尚未发布时兜底。
+    var sid = HER_UI.sid || dshCurrentId()
     var bound = useBound(sid)
     var sOn = react.useState(null); var autoOn = sOn[0]; var setAutoOn = sOn[1]
     var cursorRef = react.useRef(-1)
@@ -4872,7 +4899,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           var def = { id: paneId(p.id), kind: paneKind(p.id), title: function () { return p.label } }
           if (p.id === 'now') {
             def.guide = [
-              { id: 'lysmor-v1-workbench', order: 20, title: function () { return 'Lysmor 原生工作台' }, description: function () { return '此刻 / 会话 / 人格 / 生命 / 心迹 / 居所 / 创作 / 相伴 / 系统 · 0 iframe' } },
+              { id: 'lysmor-v1-workbench', order: 20, title: function () { return 'Lysmor 原生工作台' }, description: function () { return '此刻 / 会话 / 人格 / 生命 / 心迹 / 居所 / 创作 / 系统 · 0 iframe' } },
               { id: 'lysmor-v1-session', order: 21, title: function () { return 'Lysmor 会话与人格' }, description: function () { return '在 DSH 会话区对话；人格注入与每步状态可观测' } },
             ]
           }
