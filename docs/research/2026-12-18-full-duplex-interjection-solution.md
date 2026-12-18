@@ -446,3 +446,10 @@
 - 在线 diarization、声学唤醒词模型、云声纹 API、echoRisk 自动测量/高值自动启用、强制唤醒词；
 - “她刚问完问题用户答好”的语义/上下文回答判断（gate R1 不改）；
 - 以上未做项均为明确非目标或未执行验收边界，不阻塞本轮单元/探针/harness/全量测试验收；不写成已验收，不伪造结果。
+## M7 后续提高项落地状态（2026-12-18，独立于上述六节）
+- 设计基线：docs/research/2026-12-18-m7-improvements-design.md；台账：docs/review/v4-progress.md。
+- Stage 1 Barge 说话人门：已落地并验收（commit 96abe92；barge-gate 17/17；审查 stage1-review/rereview）。
+- Stage 2 H-4 长回复朗读上限：voice.speakMaxChars 默认 800（0=不限），流式+轮末共享预算、写回完整、T 线不限；已落地并验收（commit fc31589；审查 stage2-review/rereview）。
+- Stage 3 本地声纹 provider 桥：插件 /voice/speaker/probe 代理端点 + /voice/status probeUrl + 客户端内置 HTTP probe 与 barge gate 统一 + Python 侧车 speaker_service.py；两轮审查后 PASS（docs/review/2026-12-18-m7-stage3-review.md / -rereview.md）；最终全量 964 tests / 963 pass / 1 skip / 0 fail；lib 42/42 零漂移。
+- 内存：默认 provider='none' 不启动侧车/不加载模型，额外常驻 0 MB；降级模式侧车实测 Working Set 23.8 MB / Private 13.7 MB（未加载模型，缺 onnxruntime/librosa/模型）；模型加载后的常驻内存、真实声纹打分/EER/ROC 未实测，不宣称已实测；模型/权重许可由部署方核实。
+- 仍未做/非目标：真实设备外放/耳机 AEC、真实声纹 provider EER/ROC、真实麦克风旁聊 A/B、真实 TTS 打断、T 线真实宿主/O4 端到端、pending-turn 合并、多页并发、awaitingReply 答“好”语义改造、configMeta UI addressee 分组。

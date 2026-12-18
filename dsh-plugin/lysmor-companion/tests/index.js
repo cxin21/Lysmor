@@ -90,3 +90,5 @@ import './voiceprint.test.mjs' // 2026-12-18 voiceprint 纯逻辑（WP-A）
 import './addressee-wiring.test.mjs' // 2026-12-18 addressee 接线：/voice/say/say.js/客户端证据（WP-B）
 import './barge-gate.test.mjs' // 2026-12-18 M7 Stage 1：播放态 barge 说话人门（旁聊不打断，owner/unknown 旧行为）
 import './speak-cap.test.mjs' // 2026-12-18 M7 Stage 2：H-4 长回复朗读上限（voice.speakMaxChars 默认 800；流式/轮末共享预算，写回不截断）
+import './speaker-bridge.test.mjs' // 2026-12-18 M7 Stage 3：本地声纹 provider 桥（HTTP 侧车契约 + 客户端 probe 回退 + barge gate HTTP provider）
+import './speaker-service-python.test.mjs' // 2026-12-18 M7 Stage 3：Python 侧车自动化（缺依赖降级 / 413 稳定 / host 校验 / 405 JSON）

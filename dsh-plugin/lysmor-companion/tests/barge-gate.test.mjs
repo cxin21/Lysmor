@@ -23,7 +23,7 @@ function sliceBetween(src, start, end) {
 
 const pure = sliceBetween(clientSrc, '// ==== M5 inline pure logic start ====', '// ==== M5 inline pure logic end ====')
 const engine = sliceBetween(clientSrc, '// ==== M5 worklet engine start ====', '// ==== M5 worklet engine end ====')
-const gateStatusFnStart = clientSrc.indexOf('function resolveBargeGateStatus(st) {')
+const gateStatusFnStart = clientSrc.indexOf('function isValidSameOriginProbePath(u) {')
 const gateStatusFnEnd = clientSrc.indexOf('function createWorkletVadEngine(opts) {', gateStatusFnStart)
 assert.ok(gateStatusFnStart >= 0 && gateStatusFnEnd > gateStatusFnStart, 'client.js 必须保留 resolveBargeGateStatus 纯 helper')
 const gateStatusHelperSrc = clientSrc.slice(gateStatusFnStart, gateStatusFnEnd)
@@ -676,7 +676,7 @@ test('m startVad 同步注入 /voice/status 配置；/voice/status 字段齐全�
 
 test('n /voice/status 失败/错误/缺字段 fail-closed 动态归一（resolveBargeGateStatus）', () => {
   const resolve = loadResolveBargeGateStatus()
-  const defaults = { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150 }
+  const defaults = { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' }
   const cases = [
     { name: 'a status=null（fetch reject 等价）→ enabled:false 默认值', input: null, want: defaults },
     { name: 'b status={ok:false, enabled:true} → enabled:false', input: { ok: false, addressee: { bargeGate: { enabled: true } } }, want: defaults },
@@ -684,9 +684,9 @@ test('n /voice/status 失败/错误/缺字段 fail-closed 动态归一（resolve
     { name: 'c2 status 为 undefined → enabled:false', input: undefined, want: defaults },
     { name: 'c3 status 为数字 → enabled:false', input: 42, want: defaults },
     { name: 'd status 成功但 enabled=false → enabled:false', input: { ok: true, addressee: { bargeGate: { enabled: false } } }, want: defaults },
-    { name: 'e status 成功 enabled=true 且带 speaker 配置 → 精确归一', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } }, want: { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40 } },
+    { name: 'e status 成功 enabled=true 且带 speaker 配置 → 精确归一', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } }, want: { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40, provider: 'none', probeUrl: '' } },
     { name: 'f status 成功但缺 addressee → enabled:false', input: { ok: true }, want: defaults },
-    { name: 'g 非法 speaker 字段回退/夹紧', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 5, probeTimeoutMs: 5000 } } }, want: { enabled: true, rejectThreshold: 0.45, probeTimeoutMs: 1000 } },
+    { name: 'g 非法 speaker 字段回退/夹紧', input: { ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 5, probeTimeoutMs: 5000 } } }, want: { enabled: true, rejectThreshold: 0.45, probeTimeoutMs: 1000, provider: 'none', probeUrl: '' } },
     { name: 'h 非布尔 enabled 不启用', input: { ok: true, addressee: { bargeGate: { enabled: 'true' } } }, want: defaults },
   ]
   for (const c of cases) {
@@ -702,7 +702,7 @@ test('o 引擎级：resolveBargeGateStatus fail-closed 注入不探测走旧路�
     const probeCalls = []
     h.window.__lysmorSpeaker = { probe: (samples) => { probeCalls.push(samples); return Promise.resolve({ ownerScore: 0.10, wakeWord: false }) } }
     const cfg = resolve(null)
-    assert.deepEqual(cfg, { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150 })
+    assert.deepEqual(cfg, { enabled: false, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' })
     const eng = makeEngine(h, {
       speakerProbeTimeoutMs: cfg.probeTimeoutMs,
       addressee: { bargeGate: { enabled: cfg.enabled }, speaker: { rejectThreshold: cfg.rejectThreshold, probeTimeoutMs: cfg.probeTimeoutMs } },
@@ -724,7 +724,7 @@ test('o 引擎级：resolveBargeGateStatus fail-closed 注入不探测走旧路�
     const probeCalls = []
     h.window.__lysmorSpeaker = { probe: (samples) => { probeCalls.push(samples); return Promise.resolve({ ownerScore: 0.10, wakeWord: false }) } }
     const cfg = resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.5, probeTimeoutMs: 40 } } })
-    assert.deepEqual(cfg, { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40 })
+    assert.deepEqual(cfg, { enabled: true, rejectThreshold: 0.5, probeTimeoutMs: 40, provider: 'none', probeUrl: '' })
     const eng = makeEngine(h, {
       speakerProbeTimeoutMs: cfg.probeTimeoutMs,
       addressee: { bargeGate: { enabled: cfg.enabled }, speaker: { rejectThreshold: cfg.rejectThreshold, probeTimeoutMs: cfg.probeTimeoutMs } },
@@ -764,14 +764,14 @@ test('p startVad 真实切片：/voice/status pending 不创建引擎；失败/�
     assert.equal(sv.state.captured[0].addressee.bargeGate.enabled, false)
     assert.ok(!sv.state.fetchCalls.some((u) => /\/config$/.test(u)), 'startVad 不得请求 /config')
   }
-  const failDefaults = { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.45, probeTimeoutMs: 150 } }
+  const failDefaults = { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', probeUrl: '' } }
   const cases = [
     { name: 'status reject', provider: () => Promise.reject(new Error('status unavailable')), want: failDefaults, statusOk: false },
     { name: 'status {ok:false, enabled:true}', provider: () => Promise.resolve({ ok: false, addressee: { bargeGate: { enabled: true } } }), want: failDefaults, statusOk: false },
     { name: 'status 非 JSON 字符串', provider: () => Promise.resolve('<html>403</html>'), want: failDefaults, statusOk: false },
     { name: 'status 缺 addressee', provider: () => Promise.resolve({ ok: true }), want: failDefaults, statusOk: false },
-    { name: 'status 成功 enabled=false（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } }, statusOk: true },
-    { name: 'status 成功 enabled=true（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } }, statusOk: true },
+    { name: 'status 成功 enabled=false（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: false }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
+    { name: 'status 成功 enabled=true（自定义 speaker）', provider: () => Promise.resolve({ ok: true, addressee: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120 } } }), want: { bargeGate: { enabled: true }, speaker: { rejectThreshold: 0.8, probeTimeoutMs: 120, provider: 'none', probeUrl: '' } }, statusOk: true },
   ]
   for (const c of cases) {
     const sv = makeStartVadHarness(c.provider)

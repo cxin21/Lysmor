@@ -283,7 +283,7 @@ test('addressee 配置：DEFAULTS 结构值齐全且与 ADDRESSEE_DEFAULTS 一�
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
     bargeGate: { enabled: true },
   })
   assert.deepEqual(DEFAULTS.addressee, ADDRESSEE_DEFAULTS, 'config.js 与 addressee.js 默认值必须一致')
@@ -590,4 +590,87 @@ test('M7 Stage 2 L1 voice.speakMaxChars：布尔/对象/数组/非数字串回�
   assert.equal(hi.config.voice.speakMaxChars, 20000, '超范围夹 20000')
   assert.equal(cfgMod.migrateConfig({ schemaVersion: 4, voice: { speakMaxChars: true } }).config.voice.speakMaxChars, 800, 'true 不得变 1')
   assert.equal(cfgMod.migrateConfig({ schemaVersion: 4, voice: { speakMaxChars: false } }).config.voice.speakMaxChars, 800, 'false 不得变 0 关闭上限')
+})
+
+test('M7 Stage 3 addressee.speaker：provider/serviceUrl/serviceToken/serviceTimeoutMs 默认值与归一', () => {
+  assert.equal(DEFAULTS.addressee.speaker.provider, 'none', 'provider 默认 none')
+  assert.equal(DEFAULTS.addressee.speaker.serviceUrl, '', 'serviceUrl 默认空串')
+  assert.equal(DEFAULTS.addressee.speaker.serviceToken, '', 'serviceToken 默认空串')
+  assert.equal(DEFAULTS.addressee.speaker.serviceTimeoutMs, 800, 'serviceTimeoutMs 默认 800')
+  assert.deepEqual(DEFAULTS.addressee.speaker, ADDRESSEE_DEFAULTS.speaker, 'speaker 默认块与 ADDRESSEE_DEFAULTS 一致')
+  assert.deepEqual(normalizeConfig({}).config.addressee.speaker, DEFAULTS.addressee.speaker, '缺省补齐 speaker 新字段且零修复')
+  assert.deepEqual(normalizeConfig({}).fixes, [], '空配置补默认不产生 fixes')
+  assert.deepEqual(cfgMod.migrateConfig({}).config.addressee.speaker, DEFAULTS.addressee.speaker, 'migrateConfig 补齐新字段')
+
+  // provider 仅 none|http；非法值回落 none 并留 fix
+  for (const raw of ['none', 'http']) {
+    const r = normalizeConfig({ addressee: { speaker: { provider: raw } } })
+    assert.equal(r.config.addressee.speaker.provider, raw)
+    assert.equal(r.fixes.some((f) => f.key === 'addressee.speaker.provider'), false, '合法 provider 不应留 fix：' + raw)
+  }
+  for (const raw of ['local', 'HTTP', ' http ', '', null, 1, true, {}, []]) {
+    const r = normalizeConfig({ addressee: { speaker: { provider: raw } } })
+    assert.equal(r.config.addressee.speaker.provider, 'none', '非法 provider 回落 none：' + JSON.stringify(raw))
+    const safeFrom = typeof raw === 'string' ? raw.slice(0, 32) : (raw === null ? 'null' : (typeof raw === 'object' ? (Array.isArray(raw) ? '[array]' : '[object]') : typeof raw))
+    assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.provider' && f.from === safeFrom && f.to === 'none'), '非法 provider 必须留脱敏 fix：' + JSON.stringify(raw))
+  }
+
+  // serviceUrl：字符串 trim 后仅 http/https 且不带 username/password 保留，其余回落 '' 并留 fix
+  for (const [raw, want] of [
+    ['http://127.0.0.1:8765/verify', 'http://127.0.0.1:8765/verify'],
+    ['  https://sidecar.local/verify  ', 'https://sidecar.local/verify'],
+  ]) {
+    const r = normalizeConfig({ addressee: { speaker: { serviceUrl: raw } } })
+    assert.equal(r.config.addressee.speaker.serviceUrl, want, '合法 serviceUrl 保留（trim）：' + JSON.stringify(raw))
+    assert.equal(r.fixes.some((f) => f.key === 'addressee.speaker.serviceUrl'), raw === want ? false : true, 'trim 才需要 fix')
+  }
+  for (const raw of ['ftp://127.0.0.1:8765/verify', 'not a url', 'http://user:pass@127.0.0.1:8765/verify', '', '   ', 42, null, {}, [], true]) {
+    const r = normalizeConfig({ addressee: { speaker: { serviceUrl: raw } } })
+    assert.equal(r.config.addressee.speaker.serviceUrl, '', '非法 serviceUrl 回落空串：' + JSON.stringify(raw))
+    if (raw !== '') assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.serviceUrl' && f.from === '[redacted]' && f.to === ''), '非法 serviceUrl 必须留脱敏 fix：' + JSON.stringify(raw))
+    assert.equal(JSON.stringify(r.fixes).includes('user:pass'), false, 'fixes 不得回显 serviceUrl 凭据')
+  }
+  // 非字符串 serviceUrl 不产生 '' → '' 的假 fix，但同样回落 ''
+  assert.deepEqual(normalizeConfig({ addressee: { speaker: { serviceUrl: '' } } }).fixes, [], '空串 serviceUrl 零修复')
+
+  // serviceToken：字符串原样保留；非字符串回落 '' 并留 fix（脱敏在 /config 路由层，key 含 token 命中现有 SENSITIVE_KEY_WORDS）
+  const tok = normalizeConfig({ addressee: { speaker: { serviceToken: 'tok-secret' } } })
+  assert.equal(tok.config.addressee.speaker.serviceToken, 'tok-secret', '字符串 serviceToken 保留')
+  assert.deepEqual(tok.fixes, [], '合法 serviceToken 零修复')
+  for (const raw of [null, 42, true, {}, []]) {
+    const r = normalizeConfig({ addressee: { speaker: { serviceToken: raw } } })
+    assert.equal(r.config.addressee.speaker.serviceToken, '', '非字符串 serviceToken 回落空串：' + JSON.stringify(raw))
+    assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.serviceToken' && f.from === '[redacted]' && f.to === ''), '非字符串 serviceToken 必须留脱敏 fix：' + JSON.stringify(raw))
+    assert.equal(JSON.stringify(r.fixes).includes('secret'), false, 'fixes 不得回显 serviceToken 对象内容')
+  }
+  // fixes 回执对敏感字段统一脱敏（S3-05）
+  const leakUrl = normalizeConfig({ addressee: { speaker: { serviceUrl: 'http://user:pass@127.0.0.1:59999/verify?token=abc' } } })
+  assert.equal(leakUrl.config.addressee.speaker.serviceUrl, '')
+  assert.equal(JSON.stringify(leakUrl.fixes).includes('user:pass'), false)
+  assert.equal(JSON.stringify(leakUrl.fixes).includes('token=abc'), false)
+  assert.ok(leakUrl.fixes.some((f) => f.key === 'addressee.speaker.serviceUrl' && f.from === '[redacted]' && f.to === ''))
+  const leakTok = normalizeConfig({ addressee: { speaker: { serviceToken: { raw: 'tok-secret-xyz' } } } })
+  assert.equal(leakTok.config.addressee.speaker.serviceToken, '')
+  assert.equal(JSON.stringify(leakTok.fixes).includes('tok-secret-xyz'), false)
+  assert.ok(leakTok.fixes.some((f) => f.key === 'addressee.speaker.serviceToken' && f.from === '[redacted]' && f.to === ''))
+  assert.deepEqual(normalizeConfig({ addressee: { speaker: { serviceToken: '' } } }).fixes, [], '空串 serviceToken 零修复')
+
+  // serviceTimeoutMs：100..5000 整数；数值/数字串取整夹取，其它非法回落 800 并留 fix
+  for (const [raw, want] of [[800, 800], ['150', 150], [' 1200 ', 1200], [99, 100], [5001, 5000], [-5, 100], [150.6, 151], [99999, 5000]]) {
+    const r = normalizeConfig({ addressee: { speaker: { serviceTimeoutMs: raw } } })
+    assert.equal(r.config.addressee.speaker.serviceTimeoutMs, want, 'serviceTimeoutMs 归一：' + JSON.stringify(raw))
+    if (want !== raw) assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.serviceTimeoutMs' && f.from === raw && f.to === want), '归一必须留 fix：' + JSON.stringify(raw))
+    else assert.equal(r.fixes.some((f) => f.key === 'addressee.speaker.serviceTimeoutMs'), false, '合法值不应留 fix：' + JSON.stringify(raw))
+  }
+  for (const raw of ['abc', '', '   ', true, false, null, {}, [], NaN, Infinity]) {
+    const r = normalizeConfig({ addressee: { speaker: { serviceTimeoutMs: raw } } })
+    assert.equal(r.config.addressee.speaker.serviceTimeoutMs, 800, '非法 serviceTimeoutMs 回落 800：' + String(raw))
+    assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.serviceTimeoutMs' && f.to === 800), '非法 serviceTimeoutMs 必须留 fix：' + String(raw))
+  }
+  assert.deepEqual(normalizeConfig({ addressee: { speaker: { serviceTimeoutMs: 800 } } }).fixes, [], '默认值 800 零修复')
+
+  // 不与默认值共享引用（新字段随 speaker 对象克隆）
+  const clone = normalizeConfig({})
+  clone.config.addressee.speaker.serviceToken = 'mutated'
+  assert.equal(DEFAULTS.addressee.speaker.serviceToken, '', 'speaker 新字段不得与 DEFAULTS 共享引用')
 })

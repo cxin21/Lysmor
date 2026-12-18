@@ -639,12 +639,77 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     }
     return out
   }
+  // M7 Stage 3：内置 HTTP 声纹探测（同源相对路径 probeUrl -> 插件代理端点）。
+  // 任何失败/超时/非法返回 null，绝不 throw 或 reject 到调用方。
+  function isValidSameOriginProbePath(u) {
+    // S3-01：拒绝 C0 控制字符/DEL/反斜杠（WHATWG URL 会剥离 tab/LF/CR，可把 '/\n/evil' 解析成跨源），
+    // 并要求单 '/' 开头；浏览器环境再用 location.origin + URL 解析复核同源/协议/路径。
+    if (typeof u !== 'string' || u.length <= 1) return false
+    if (/[\u0000-\u001f\u007f]/.test(u)) return false
+    if (u.indexOf('\\') >= 0) return false
+    if (u.charAt(0) !== '/' || u.charAt(1) === '/') return false
+    try {
+      if (typeof location !== 'undefined' && location) {
+        if (typeof URL !== 'function') return false
+        var baseOrigin = location.origin
+        if (typeof baseOrigin !== 'string' || !baseOrigin) return false
+        var parsed = new URL(u, baseOrigin)
+        if (parsed.origin !== baseOrigin) return false
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+        var pn = parsed.pathname || ''
+        if (pn.charAt(0) !== '/' || pn.indexOf('//') === 0) return false
+      }
+    } catch (e) { return false }
+    return true
+  }
+  function probeSpeakerViaHttp(probeUrl, samples16k, session, timeoutMs) {
+    return new Promise(function (resolve) {
+      var done = false
+      var timer = null
+      var controller = null
+      function finish(v) {
+        if (done) return
+        done = true
+        if (timer !== null) { try { clearTimeout(timer) } catch (e) {} ; timer = null }
+        try { if (controller && typeof controller.abort === 'function') controller.abort() } catch (e) {}
+        resolve(v)
+      }
+      try {
+        if (!isValidSameOriginProbePath(probeUrl)) { finish(null); return }
+        var raw = Number(timeoutMs)
+        var budget = (typeof timeoutMs === 'number' && Number.isFinite(raw)) ? Math.min(1000, Math.max(10, Math.round(raw))) : 150
+        timer = setTimeout(function () { finish(null) }, budget)
+        var wav = encodeWav(samples16k, 16000)
+        var audio = bytesToBase64(wav)
+        var payload = JSON.stringify({ session: typeof session === 'string' ? session : '', audio: audio })
+        var init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload }
+        if (typeof AbortController === 'function') {
+          controller = new AbortController()
+          if (controller && controller.signal) init.signal = controller.signal
+        }
+        var p
+        try { p = fetch(probeUrl, init) } catch (e) { finish(null); return }
+        Promise.resolve(p).then(function (res) {
+          if (done) return
+          if (!res || !res.ok) { finish(null); return }
+          var jp
+          try { jp = res.json() } catch (e) { finish(null); return }
+          Promise.resolve(jp).then(function (data) {
+            if (done) return
+            if (!data || typeof data !== 'object' || Array.isArray(data) || data.ok !== true) { finish(null); return }
+            var sc = data.ownerScore
+            if (typeof sc !== 'number' || !Number.isFinite(sc) || sc < 0 || sc > 1) { finish(null); return }
+            finish({ ownerScore: sc, wakeWord: false })
+          }, function () { finish(null) })
+        }, function () { finish(null) })
+      } catch (e) { finish(null) }
+    })
+  }
   function collectAddresseeEvidence(samples, base, o) {
     var provider = null
     try {
       if (typeof window !== 'undefined' && window && window.__lysmorSpeaker && typeof window.__lysmorSpeaker.probe === 'function') provider = window.__lysmorSpeaker
     } catch (e) { provider = null }
-    if (!provider) return Promise.resolve(normalizeAddresseeEvidence(null, base))
     // WP-C L1：超时支持 number 或 { speakerProbeTimeoutMs } / { probeTimeoutMs }，clamp 10..1000，默认 150。
     var timeoutMs = 150
     try {
@@ -656,8 +721,28 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       }
       if (typeof rawTimeout === 'number' && Number.isFinite(rawTimeout)) timeoutMs = Math.min(1000, Math.max(10, Math.round(rawTimeout)))
     } catch (e) { timeoutMs = 150 }
+    // M7 Stage 3：window.__lysmorSpeaker.probe 优先；否则 opts.probeUrl / addressee.speaker.probeUrl → 内置 HTTP probe；否则无 provider。
+    var httpProbeUrl = ''
+    var sessionId = ''
+    try {
+      if (o && typeof o === 'object') {
+        var cand1 = (typeof o.probeUrl === 'string' && o.probeUrl) ? o.probeUrl : ''
+        var cand2 = ''
+        if (o.addressee && typeof o.addressee === 'object' && o.addressee.speaker && typeof o.addressee.speaker === 'object' && typeof o.addressee.speaker.probeUrl === 'string') cand2 = o.addressee.speaker.probeUrl
+        if (cand1 && isValidSameOriginProbePath(cand1)) httpProbeUrl = cand1
+        else if (cand2 && isValidSameOriginProbePath(cand2)) httpProbeUrl = cand2
+        if (typeof o.session === 'string') sessionId = o.session
+      }
+      if (!sessionId && typeof session === 'string') sessionId = session
+    } catch (e) { httpProbeUrl = '' }
     var probeP
-    try { probeP = Promise.resolve(provider.probe(samples)) } catch (e) { return Promise.resolve(normalizeAddresseeEvidence(null, base)) }
+    if (provider) {
+      try { probeP = Promise.resolve(provider.probe(samples)) } catch (e) { return Promise.resolve(normalizeAddresseeEvidence(null, base)) }
+    } else if (httpProbeUrl) {
+      probeP = probeSpeakerViaHttp(httpProbeUrl, samples, sessionId, timeoutMs)
+    } else {
+      return Promise.resolve(normalizeAddresseeEvidence(null, base))
+    }
     var timer = null
     var timeoutP = new Promise(function (resolve) { timer = setTimeout(function () { resolve(null) }, timeoutMs) })
     var guarded = probeP.then(function (r) { return r }, function () { return null })
@@ -675,7 +760,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var enabled = !!(bg && bg.enabled === true)
     var rejectThreshold = sp && typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1 ? sp.rejectThreshold : 0.45
     var probeTimeoutMs = sp && typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs) ? Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs))) : 150
-    return { enabled: enabled, rejectThreshold: rejectThreshold, probeTimeoutMs: probeTimeoutMs }
+    var provider = sp && sp.provider === 'http' ? 'http' : 'none'
+    var probeUrl = ''
+    if (provider === 'http' && sp && isValidSameOriginProbePath(sp.probeUrl)) probeUrl = sp.probeUrl
+    return { enabled: enabled, rejectThreshold: rejectThreshold, probeTimeoutMs: probeTimeoutMs, provider: provider, probeUrl: probeUrl }
   }
   function createWorkletVadEngine(opts) {
     var o = opts || {}
@@ -736,6 +824,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var bargeGateEnabled = true
     var bargeGateRejectThreshold = GATE_DEFAULT_REJECT
     var bargeGateProbeTimeoutMs = GATE_DEFAULT_TIMEOUT_MS
+    var bargeGateProbeUrl = ''
+    var bargeGateProbeProvider = 'none'
     function applyGateAddresseeConfig(addressee) {
       if (!addressee || typeof addressee !== 'object') return
       if (addressee.bargeGate && typeof addressee.bargeGate === 'object') {
@@ -746,6 +836,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (sp && typeof sp === 'object') {
         if (typeof sp.rejectThreshold === 'number' && Number.isFinite(sp.rejectThreshold) && sp.rejectThreshold >= 0 && sp.rejectThreshold <= 1) bargeGateRejectThreshold = sp.rejectThreshold
         if (typeof sp.probeTimeoutMs === 'number' && Number.isFinite(sp.probeTimeoutMs)) bargeGateProbeTimeoutMs = Math.min(1000, Math.max(10, Math.round(sp.probeTimeoutMs)))
+        // S3-01/S3-09：只有 provider === 'http' 且 probeUrl 通过统一同源校验才启用内置 HTTP probe。
+        bargeGateProbeProvider = sp.provider === 'http' ? 'http' : 'none'
+        bargeGateProbeUrl = (bargeGateProbeProvider === 'http' && isValidSameOriginProbePath(sp.probeUrl)) ? sp.probeUrl : ''
       }
     }
     if (o.config && typeof o.config === 'object' && o.config.addressee && typeof o.config.addressee === 'object') {
@@ -769,6 +862,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       try {
         if (typeof window !== 'undefined' && window && window.__lysmorSpeaker && typeof window.__lysmorSpeaker.probe === 'function') return window.__lysmorSpeaker
       } catch (e) {}
+      // M7 Stage 3：window provider 不存在时回退内置 HTTP probe（同一探测入口，同样返回 {ownerScore,wakeWord} 或 null）。
+      if (bargeGateProbeProvider === 'http' && bargeGateProbeUrl) {
+        return { probe: function (samples16k) { return probeSpeakerViaHttp(bargeGateProbeUrl, samples16k, session, bargeGateProbeTimeoutMs) } }
+      }
       return null
     }
     function gateDurationMs() { return (gateSamples * 1000) / gateSampleRate }
@@ -4357,7 +4454,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。
           addressee: {
             bargeGate: { enabled: bargeGateEnabled },
-            speaker: { rejectThreshold: rejectThreshold, probeTimeoutMs: speakerProbeTimeoutMs },
+            // M7 Stage 3：/voice/status 下发 provider 与同源相对 probeUrl，随 addressee 一并注入引擎。
+            speaker: { rejectThreshold: rejectThreshold, probeTimeoutMs: speakerProbeTimeoutMs, provider: gateCfg.provider, probeUrl: gateCfg.probeUrl },
           },
         }
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {

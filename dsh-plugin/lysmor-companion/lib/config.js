@@ -48,7 +48,7 @@ export const DEFAULTS = {
     minConfidence: 0.65,
     defaultTarget: 'her',
     wakeWords: ['小满', '小满同学', 'Lysmor'],
-    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 },
+    speaker: { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 },
     // M7 Stage 1：播放态 barge 说话人门（默认开启；无 provider 或关闭时与旧路径完全一致）。
     bargeGate: { enabled: true },
   },
@@ -135,6 +135,20 @@ export const DEFAULTS = {
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
+// M7 Stage 3：本地声纹 HTTP 侧车地址校验（仅 http/https、拒绝内嵌 username/password）。
+// 供 config 归一、/voice/status probeUrl 判定与 /voice/speaker/probe 代理共用，避免三处口径漂移。
+export function isValidSpeakerServiceUrl(raw) {
+  if (typeof raw !== 'string') return false
+  const s = raw.trim()
+  if (!s) return false
+  let u
+  try { u = new URL(s) } catch { return false }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+  if (u.username || u.password) return false
+  if (!u.hostname) return false
+  return true
+}
+
 function merge(base, patch) {
   if (!isObj(patch)) return base
   const out = Array.isArray(base) ? base.slice() : Object.assign({}, base)
@@ -193,7 +207,7 @@ const NUM_RANGES = {
 const BOOL_PATHS = ['bridge.autoApply', 'proactive.notify', 'voice.enabled', 'voice.autoSpeak', 'voice.streamSpeak', 'voice.design.lockPrompt', 'voice.tts.stream', 'voice.asr.preview', 'memory.writerStrict', 'presence.expressionHook', 'obs.timings', 'obs.events', 'gate.enabled', 'gate.modelEnabled', 'talk.enabled', 'progress.nudgeEnabled', 'context.assemblerEnabled', 'context.prefetchEnabled', 'interrupt.bargeCancels', 'addressee.enabled', 'addressee.semanticEnabled', 'addressee.speaker.enabled', 'addressee.bargeGate.enabled']
 const DEFAULT_ROUTES = ['work', 'talk', 'note', 'newtask']
 const ADDRESSEE_DEFAULT_WAKE_WORDS = ['小满', '小满同学', 'Lysmor']
-const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150 }
+const ADDRESSEE_DEFAULT_SPEAKER = { enabled: true, matchThreshold: 0.7, rejectThreshold: 0.45, probeTimeoutMs: 150, provider: 'none', serviceUrl: '', serviceToken: '', serviceTimeoutMs: 800 }
 const ADDRESSEE_DEFAULT_BARGE_GATE = { enabled: true }
 const ADDRESSEE_WAKE_MAX_ITEMS = 16
 const ADDRESSEE_WAKE_MAX_CHARS = 32
@@ -292,6 +306,56 @@ function normalizeAddressee(out, fixes) {
     if (sp.matchThreshold === undefined) sp.matchThreshold = ADDRESSEE_DEFAULT_SPEAKER.matchThreshold
     if (sp.rejectThreshold === undefined) sp.rejectThreshold = ADDRESSEE_DEFAULT_SPEAKER.rejectThreshold
     if (sp.probeTimeoutMs === undefined) sp.probeTimeoutMs = ADDRESSEE_DEFAULT_SPEAKER.probeTimeoutMs
+    // M7 Stage 3：本地声纹 provider 配置归一（provider 仅 none|http；serviceUrl 仅合法 http(s) 无凭据 URL；serviceTimeoutMs 100..5000 整数，非法回落 800）。
+    if (sp.provider === undefined) {
+      sp.provider = ADDRESSEE_DEFAULT_SPEAKER.provider
+    } else if (sp.provider !== 'none' && sp.provider !== 'http') {
+      const from = sp.provider
+      sp.provider = 'none'
+      // fixes 回执可能进入 HTTP 响应/日志：不得原样回显对象/敏感内容（S3-05）。
+      const safeFrom = typeof from === 'string' ? from.slice(0, 32) : (from === null ? 'null' : (typeof from === 'object' ? (Array.isArray(from) ? '[array]' : '[object]') : typeof from))
+      fixes.push({ key: 'addressee.speaker.provider', from: safeFrom, to: 'none' })
+    }
+    if (sp.serviceUrl === undefined) {
+      sp.serviceUrl = ADDRESSEE_DEFAULT_SPEAKER.serviceUrl
+    } else {
+      const from = sp.serviceUrl
+      let next = ''
+      if (typeof from === 'string') {
+        const t = from.trim()
+        if (isValidSpeakerServiceUrl(t)) next = t
+      }
+      if (next !== from) {
+        sp.serviceUrl = next
+        // 被拒绝的 URL 可能内嵌 user:pass 或敏感查询串：fixes 只给脱敏占位，不回显原文（S3-05）。
+        fixes.push({ key: 'addressee.speaker.serviceUrl', from: '[redacted]', to: next })
+      }
+    }
+    if (sp.serviceToken === undefined) {
+      sp.serviceToken = ADDRESSEE_DEFAULT_SPEAKER.serviceToken
+    } else if (typeof sp.serviceToken !== 'string') {
+      const from = sp.serviceToken
+      sp.serviceToken = ''
+      fixes.push({ key: 'addressee.speaker.serviceToken', from: '[redacted]', to: '' })
+    }
+    if (sp.serviceTimeoutMs === undefined) {
+      sp.serviceTimeoutMs = ADDRESSEE_DEFAULT_SPEAKER.serviceTimeoutMs
+    } else {
+      const from = sp.serviceTimeoutMs
+      let n = NaN
+      if (typeof from === 'number') n = from
+      else if (typeof from === 'string' && from.trim() !== '' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(from.trim())) n = Number(from.trim())
+      if (!Number.isFinite(n)) n = ADDRESSEE_DEFAULT_SPEAKER.serviceTimeoutMs
+      else {
+        n = Math.round(n)
+        n = Math.min(5000, Math.max(100, n))
+      }
+      if (n !== from) {
+        sp.serviceTimeoutMs = n
+        const safeFrom = typeof from === 'number' ? from : (typeof from === 'string' ? from.slice(0, 16) : (from === null ? 'null' : (typeof from === 'object' ? (Array.isArray(from) ? '[array]' : '[object]') : typeof from)))
+        fixes.push({ key: 'addressee.speaker.serviceTimeoutMs', from: safeFrom, to: n })
+      }
+    }
     if (!(sp.matchThreshold > sp.rejectThreshold)) {
       const fromMatch = sp.matchThreshold
       const fromReject = sp.rejectThreshold

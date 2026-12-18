@@ -52,7 +52,7 @@ import { createActionQueue, normalizeCommand, modelMetaFromModel3, MOTIONS, PRES
 import {
   loadConfig, saveConfig, configMeta, restoreFishLlmConfig,
   readFishLlmConfig, CONFIG_PATH, ensureFishLlmApplied, probeFishLlmProxy,
-  applyFishLlmConfig, describeFishLlm, configFault } from './config.js'
+  applyFishLlmConfig, describeFishLlm, configFault, isValidSpeakerServiceUrl } from './config.js'
 
 // M0-2：统一事件信封单例（设计 §3.1/§3.7）。容量 50；只读投影，不产生业务副作用。
 const eventBus = createEventBus({ capacity: 50 })
@@ -3435,6 +3435,39 @@ export function apply(ctx) {
     req.on('end', () => resolve(Buffer.concat(chunks)))
     req.on('error', reject)
   })
+  // M7 Stage 3 S3-02：声纹 probe 专用 body 读取器。超 maxBytes 后只标记 tooLarge 并继续把剩余数据读丢弃到
+  // 'end'（硬上限 hardCapBytes 防无限流），不提前 destroy socket，确保 413 JSON 能完整送达客户端。
+  const readProbeBody = (req, maxBytes, hardCapBytes) => new Promise((resolve) => {
+    const chunks = []
+    let size = 0
+    let tooLarge = false
+    let settled = false
+    const max = (typeof maxBytes === 'number' && Number.isFinite(maxBytes) && maxBytes >= 0) ? maxBytes : 4 * 1024 * 1024
+    const hard = (typeof hardCapBytes === 'number' && Number.isFinite(hardCapBytes) && hardCapBytes > 0) ? hardCapBytes : 16 * 1024 * 1024
+    const finish = (result) => { if (settled) return; settled = true; resolve(result) }
+    req.on('data', (c) => {
+      if (settled) return
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c)
+      size += buf.length
+      if (size > hard) {
+        tooLarge = true
+        chunks.length = 0
+        finish({ tooLarge: true, aborted: true })
+        return
+      }
+      if (tooLarge) return
+      if (size > max) { tooLarge = true; chunks.length = 0; return }
+      chunks.push(buf)
+    })
+    req.on('end', () => {
+      if (tooLarge || size > max) finish({ tooLarge: true, aborted: false })
+      else finish({ tooLarge: false, raw: Buffer.concat(chunks) })
+    })
+    req.on('error', () => {
+      if (tooLarge || size > max) finish({ tooLarge: true, aborted: false })
+      else finish({ tooLarge: false, raw: Buffer.alloc(0) })
+    })
+  })
   ctx.inject?.(['webServer'], (webCtx) => {
     // M4-4b §5.12：所有 /__lysmor-companion/* 路由统一先过 routeGuard（纯逻辑在 host/middleware.js）。
     // 失败关闭（fail-closed）：守卫异常/拒绝直接写 JSON 响应，不进入业务 handler；429 带 retryAfterMs。
@@ -4449,10 +4482,149 @@ export function apply(ctx) {
           const rawReject = Number(spCfg.rejectThreshold)
           const rejectThreshold = Number.isFinite(rawReject) ? Math.min(1, Math.max(0, rawReject)) : 0.45
           const bargeGate = { enabled: bgCfg.enabled !== false }
-          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold }, bargeGate } }))
+          // M7 Stage 3：只下发 provider 与同源相对 probeUrl；serviceUrl/serviceToken 绝不出现在状态响应里。
+          const provider = spCfg.provider === 'http' ? 'http' : 'none'
+          const addresseeEnabled = !(cfg && cfg.addressee && cfg.addressee.enabled === false)
+          const speakerEnabled = !(spCfg && spCfg.enabled === false)
+          const probeUrl = addresseeEnabled && speakerEnabled && provider === 'http' && isValidSpeakerServiceUrl(spCfg.serviceUrl)
+            ? '/__lysmor-companion/voice/speaker/probe'
+            : ''
+          sendJson(res, 200, Object.assign({ ok: true }, voiceStatus(cfg), { addressee: { speaker: { probeTimeoutMs, rejectThreshold, provider, probeUrl }, bargeGate } }))
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: voice status')
+
+    // M7 Stage 3：本地声纹 provider 桥（HTTP 侧车契约）。客户端只打同源插件端点，由插件按配置代理到 serviceUrl；
+    // 未配置/配置非法/侧车失败一律 200 {ok:false, code:'E_SPEAKER_UNAVAILABLE'}（客户端回退 null，不阻塞 ASR/交付）。
+    // 请求体可能 >1MB（base64 WAV），不能用 readJsonBody（1,000,000 字符上限会 destroy 并回落 {}）。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/voice/speaker/probe',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
+          const MAX_PROBE_BODY = 4 * 1024 * 1024
+          const MAX_PROBE_HARD = 16 * 1024 * 1024
+          const MAX_AUDIO_CHARS = 3000000
+          const MAX_AUDIO_BYTES = 2000000
+          const cl = Number(req.headers && req.headers['content-length'])
+          if (Number.isFinite(cl) && cl > MAX_PROBE_BODY) {
+            try { if (typeof res.setHeader === 'function') res.setHeader('connection', 'close') } catch { /* ignore */ }
+            if (cl <= MAX_PROBE_HARD) {
+              // 先排空入站请求体再回 413，避免 Windows 下未读数据触发 RST 吞掉响应。
+              try { await readProbeBody(req, 0, MAX_PROBE_HARD) } catch { /* ignore */ }
+            } else {
+              try { if (typeof req.resume === 'function') req.resume() } catch { /* ignore */ }
+            }
+            sendJson(res, 413, { ok: false, code: 'E_BODY_TOO_LARGE' }); return
+          }
+          let bodyRead
+          try { bodyRead = await readProbeBody(req, MAX_PROBE_BODY, MAX_PROBE_HARD) }
+          catch { bodyRead = { tooLarge: true, aborted: false } }
+          if (!bodyRead || bodyRead.tooLarge) {
+            try { if (typeof res.setHeader === 'function') res.setHeader('connection', 'close') } catch { /* ignore */ }
+            try { if (bodyRead && bodyRead.aborted && typeof req.resume === 'function') req.resume() } catch { /* ignore */ }
+            sendJson(res, 413, { ok: false, code: 'E_BODY_TOO_LARGE' }); return
+          }
+          const raw = bodyRead.raw
+          let body
+          try { body = JSON.parse(raw.toString('utf8')) } catch { sendJson(res, 400, { ok: false, code: 'E_BAD_REQUEST' }); return }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { ok: false, code: 'E_BAD_REQUEST' }); return }
+          const sid = typeof body.session === 'string' && body.session.trim() ? body.session : ''
+          if (!sid) { sendJson(res, 400, { ok: false, error: '缺少 session' }); return }
+          let store = {}
+          try { store = getStore() } catch { store = {} }
+          if (!isActiveSession(sid, store)) { sendJson(res, 503, { ok: false, error: 'E_NO_BIND' }); return }
+          const audio = body.audio
+          if (typeof audio !== 'string' || audio.length === 0) { sendJson(res, 400, { ok: false, code: 'E_AUDIO_INVALID' }); return }
+          if (audio.length > MAX_AUDIO_CHARS) { sendJson(res, 413, { ok: false, code: 'E_AUDIO_TOO_LARGE' }); return }
+          if (audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(audio)) { sendJson(res, 400, { ok: false, code: 'E_AUDIO_INVALID' }); return }
+          const decoded = Buffer.from(audio, 'base64')
+          if (decoded.length > MAX_AUDIO_BYTES) { sendJson(res, 413, { ok: false, code: 'E_AUDIO_TOO_LARGE' }); return }
+          if (decoded.length < 12 || decoded.toString('latin1', 0, 4) !== 'RIFF' || decoded.toString('latin1', 8, 12) !== 'WAVE') {
+            sendJson(res, 400, { ok: false, code: 'E_AUDIO_INVALID' }); return
+          }
+          let cfg = null
+          try { cfg = loadConfig() } catch { cfg = null }
+          const ad = cfg && cfg.addressee && typeof cfg.addressee === 'object' ? cfg.addressee : {}
+          const sp = ad.speaker && typeof ad.speaker === 'object' ? ad.speaker : {}
+          const usable = ad.enabled !== false && sp.enabled !== false && sp.provider === 'http' && isValidSpeakerServiceUrl(sp.serviceUrl)
+          if (!usable) { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }); return }
+          const serviceUrl = sp.serviceUrl.trim()
+          const token = typeof sp.serviceToken === 'string' && sp.serviceToken ? sp.serviceToken : ''
+          const rawTimeout = Number(sp.serviceTimeoutMs)
+          const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(5000, Math.max(100, Math.round(rawTimeout))) : 800
+          const ac = new AbortController()
+          const timer = setTimeout(() => { try { ac.abort() } catch { /* ignore */ } }, timeoutMs)
+          try {
+            const headers = { 'content-type': 'application/json' }
+            if (token) headers.authorization = 'Bearer ' + token
+            const upstream = await fetch(serviceUrl, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ audio, sampleRate: 16000 }),
+              redirect: 'error',
+              signal: ac.signal,
+            })
+            if (!upstream || !upstream.ok) throw new Error('upstream_not_ok')
+            // S3-04：拒绝压缩编码（防解压膨胀），并以流式方式按字节硬上限读取响应体（超 65536 立即 cancel/abort）。
+            let contentEncoding = ''
+            try { contentEncoding = upstream.headers && typeof upstream.headers.get === 'function' ? String(upstream.headers.get('content-encoding') || '').trim().toLowerCase() : '' } catch { contentEncoding = '' }
+            if (contentEncoding && contentEncoding !== 'identity') throw new Error('upstream_encoding')
+            let declared = 0
+            try { declared = Number(upstream.headers && typeof upstream.headers.get === 'function' ? upstream.headers.get('content-length') : 0) } catch { declared = 0 }
+            if (Number.isFinite(declared) && declared > 65536) throw new Error('upstream_too_large')
+            let text = ''
+            if (upstream.body && typeof upstream.body.getReader === 'function') {
+              const reader = upstream.body.getReader()
+              const decoder = typeof TextDecoder === 'function' ? new TextDecoder() : null
+              let total = 0
+              let doneReading = false
+              try {
+                for (;;) {
+                  const rr = await reader.read()
+                  if (rr.done) { doneReading = true; break }
+                  const val = rr.value
+                  const chunk = val instanceof Uint8Array ? val : new Uint8Array(val || [])
+                  total += chunk.byteLength
+                  if (total > 65536) {
+                    try { await reader.cancel() } catch { /* ignore */ }
+                    try { ac.abort() } catch { /* ignore */ }
+                    throw new Error('upstream_too_large')
+                  }
+                  if (decoder) text += decoder.decode(chunk, { stream: true })
+                  else text += Buffer.from(chunk).toString('utf8')
+                }
+                if (decoder) text += decoder.decode()
+              } finally {
+                if (!doneReading) { try { await reader.cancel() } catch { /* ignore */ } }
+              }
+            } else if (typeof upstream.arrayBuffer === 'function') {
+              const ab = await upstream.arrayBuffer()
+              if (!ab || ab.byteLength > 65536) throw new Error('upstream_too_large')
+              text = typeof TextDecoder === 'function' ? new TextDecoder().decode(new Uint8Array(ab)) : Buffer.from(ab).toString('utf8')
+            } else {
+              const t = await upstream.text()
+              if (typeof t !== 'string' || t.length > 65536) throw new Error('upstream_too_large')
+              text = t
+            }
+            let data
+            try { data = JSON.parse(text) } catch { throw new Error('upstream_bad_json') }
+            if (!data || typeof data !== 'object' || Array.isArray(data) || data.ok !== true) throw new Error('upstream_bad_payload')
+            let score
+            if (Object.prototype.hasOwnProperty.call(data, 'score')) score = data.score
+            else if (Object.prototype.hasOwnProperty.call(data, 'ownerScore')) score = data.ownerScore
+            else throw new Error('upstream_missing_score')
+            if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1) throw new Error('upstream_bad_score')
+            sendJson(res, 200, { ok: true, ownerScore: score })
+          } catch {
+            sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' })
+          } finally {
+            clearTimeout(timer)
+            try { ac.abort() } catch { /* ignore */ }
+          }
+        } catch { sendJson(res, 200, { ok: false, code: 'E_SPEAKER_UNAVAILABLE' }) }
+      },
+    })), 'lysmor-companion: voice speaker probe')
 
     // ---- M4-4b 健康四态（§5.11）：GET /sys/health；非 GET → 405。返回 check() 的完整 JSON ----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({

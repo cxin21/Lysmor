@@ -16,6 +16,10 @@ export const ADDRESSEE_DEFAULTS = Object.freeze({
     matchThreshold: 0.7,
     rejectThreshold: 0.45,
     probeTimeoutMs: 150,
+    provider: 'none',
+    serviceUrl: '',
+    serviceToken: '',
+    serviceTimeoutMs: 800,
   }),
   bargeGate: Object.freeze({ enabled: true }),
 })
