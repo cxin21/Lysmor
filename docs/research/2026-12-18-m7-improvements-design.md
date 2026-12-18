@@ -90,3 +90,16 @@
 - **Stage 3 非阻塞残余 Low（审查复核记录，未阻塞 pass）**：S3-R1 >16MB Content-Length 硬上限分支立即 413 在真实 socket 可能 ECONNRESET（4MB–16MB 与 chunked 正常 413）；S3-R2 --host ::1 校验通过但 Python ThreadingHTTPServer AF_INET 绑定抛 gaierror（不监听、无暴露）；S3-R3 Python drain 无单连接超时（慢客户端占 daemon 线程）；S3-R4 无 getReader 回退环境；S3-R5 collect 内部 helper 不校验 provider（生产路径 startVad 已校验）。
 - **内存口径（实测/未实测分开）**：默认 provider='none'，不启动侧车、不加载模型，额外常驻内存 0 MB。实测降级模式侧车（Python311 启动 speaker_service.py --port 29177，缺 onnxruntime/librosa/模型，/health available:false reason missing_dependency:librosa）Working Set 23.8 MB / Private 13.7 MB，随后已关闭无残留。**模型加载后的常驻内存、真实声纹打分、EER/ROC 未在本机实测**（本机无 models/wespeaker_resnet34.onnx、onnxruntime、librosa），不能把 23.8 MB 当作加载模型后的内存，也不能宣称已实测识别准确率；模型/权重许可由部署方核实。
 - **Stage 3 部署说明**：pip install onnxruntime librosa soundfile；模型放 code/lab/voice/models/wespeaker_resnet34.onnx；登记 people/voices.npz + people.json（至少一个 role=owner）；启动 python code/lab/voice/speaker_service.py --host 127.0.0.1 --port 8765；插件配置 addressee.speaker.provider='http'、serviceUrl='http://127.0.0.1:8765/verify'、按需 serviceToken。
+
+## 2026-12-18 真实模型本地安装与内存实测（补充）
+- 环境：Python 3.11.9；pip 安装 onnxruntime 1.32.0、librosa 0.11.0（自动安装 numba/llvmlite/scipy/scikit-learn 等）；soundfile 已有。模型采用官方 Wespeaker/wespeaker-voxceleb-resnet34 的 voxceleb_resnet34.onnx（Apache-2.0，25.3MB，SHA256 9FEA6516…E056A1），放 code/lab/voice/models/wespeaker_resnet34.onnx（本地文件不提交；models/ 与 people/ 已加入 .gitignore）。
+- 模型兼容性：ONNX 输入 feats [B,T,80]、输出 embs [B,256]；SpeakerEncoder 真跑通（合成 3s 音频得到 256 维归一化向量）。
+- 真实侧车实测（临时目录中放合成 owner 登记 + 合成音频，仅验证内存/延迟，不代表真人识别准确率；测完临时目录与登记已删除）：不打任何环境变量、使用补丁后的默认配置：
+  - 仅启动：WorkingSet 23.7MB / Private 13.7MB；
+  - /health（导入 speaker_lib/librosa/onnxruntime）后：WorkingSet 54.2MB / Private 35.6MB；
+  - 首次 /verify（加载 ONNX session）后：WorkingSet 249.9MB / Private 230.5MB，耗时 2106ms；
+  - 10 次 /verify 后：WorkingSet 260.9MB / Private 248.6MB / PeakWorkingSet 260.9MB，稳态单次 117–133ms，idle 5s 不变；
+  - 未做线程限制前（同机 16 核）：首次 verify 后 WorkingSet 255.3MB / Private 1198.2MB，8 次后 WorkingSet 265.4MB / Private 1215.2MB，稳态约 237ms；仅 import numpy 私有提交即约 498MB。
+- 优化落地：speaker_service.py 顶部默认 OPENBLAS_NUM_THREADS/OMP_NUM_THREADS/MKL_NUM_THREADS/NUMBA_NUM_THREADS=1（可用环境变量覆盖）；speaker_lib.py SessionOptions 默认 intra_op_num_threads=1（LYSMOR_SPEAKER_ORT_THREADS 可覆盖）/inter_op_num_threads=1。私有提交从约 1.2GB 降到约 250MB，稳态延迟从约 237ms 降到约 120ms。
+- 默认配置 addressee.speaker.provider='none' 时仍不启动侧车、不加载模型，额外常驻 0MB；只有启用侧车后才占用上述内存。
+- 仍未实测：真人语音 EER/ROC、跨设备/外放/耳机 AEC、真实麦克风旁聊与打断端到端；模型权重许可 Apache-2.0（由部署方自行核实）。

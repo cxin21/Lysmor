@@ -158,3 +158,9 @@ ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/
 - 测试：全量 node --test tests/ = 964 tests / 963 pass / 1 skip / 0 fail（约 56s；Python 自动化 2 例实际执行不 skip，约 2-3s）；lib 重建后 src↔lib 42/42 sha256 一致。
 - 内存口径：默认 provider='none' 不启动侧车/不加载模型，额外常驻 0 MB；实测降级模式侧车（缺 onnxruntime/librosa/模型）Working Set 23.8 MB / Private 13.7 MB，测完已关闭；模型加载后的内存、真实声纹打分/EER/ROC 未实测（本机无模型/onnxruntime/librosa），不宣称已实测；模型/权重许可由部署方核实。
 - 部署：pip install onnxruntime librosa soundfile；模型 code/lab/voice/models/wespeaker_resnet34.onnx；登记 people/voices.npz + people.json（role=owner）；python code/lab/voice/speaker_service.py --host 127.0.0.1 --port 8765；插件配置 addressee.speaker.provider='http'、serviceUrl='http://127.0.0.1:8765/verify'。
+
+## 2026-12-18 声纹侧车真实依赖/模型安装与内存实测（M7 Stage 3 部署补充）
+- 已安装到系统 Python 3.11.9：onnxruntime 1.32.0、librosa 0.11.0（依赖 numba/llvmlite/scipy/scikit-learn 等；soundfile 已有）；官方模型 Wespeaker/wespeaker-voxceleb-resnet34 的 voxceleb_resnet34.onnx（Apache-2.0，25.3MB，SHA256 9FEA6516…E056A1）放 code/lab/voice/models/wespeaker_resnet34.onnx；models/ 与 people/ 已加入 .gitignore（不进仓库）。
+- 真实侧车（临时合成登记，仅内存/延迟测试，测完删除）默认线程限制实测：启动 23.7MB WS / 13.7MB Private；/health 后 54.2MB WS / 35.6MB Private；首次 /verify 后 249.9MB WS / 230.5MB Private（2.1s 冷启动）；10 次后稳定 260.9MB WS / 248.6MB Private，稳态 117–133ms；idle 5s 不变。未限制线程时同机 Private 约 1.2GB、稳态约 237ms。
+- 代码优化：speaker_service.py 默认限制 OPENBLAS/OMP/MKL/NUMBA 线程为 1；speaker_lib.py SessionOptions 默认 intra_op=1/inter_op=1（LYSMOR_SPEAKER_ORT_THREADS 可覆盖）；测试适配依赖/模型已装但未登记 people/ 的环境（available:false reason no_enrollment）。
+- 仍未实测：真人 EER/ROC、跨设备 AEC、真实旁聊/打断；默认 provider='none' 时额外常驻仍为 0MB。

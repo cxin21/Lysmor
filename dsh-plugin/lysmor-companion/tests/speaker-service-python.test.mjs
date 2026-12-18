@@ -108,7 +108,7 @@ test('Python 侧车：py_compile 通过；wildcard/非 loopback host（S3-06）�
   }
 })
 
-test('Python 侧车：缺依赖降级 /health /verify，405 JSON，4MB+10 超限 ×10 全 413 且服务存活（S3-03/07/08）', async (t) => {
+test('Python 侧车：/health 降级或就绪、/verify 降级、405 JSON，4MB+10 超限 ×10 全 413 且服务存活（S3-03/07/08）', async (t) => {
   const py = findPython()
   if (!py) { t.skip('未找到 Python 解释器，跳过 Python 侧车测试'); return }
   const side = startSidecar(py)
@@ -118,14 +118,20 @@ test('Python 侧车：缺依赖降级 /health /verify，405 JSON，4MB+10 超限
     base = 'http://127.0.0.1:' + port
     const health = await pollHealth(base)
     assert.equal(health.ok, true)
-    assert.equal(health.available, false, '本机缺 onnxruntime/librosa/模型，应 available:false')
-    assert.match(String(health.reason || ''), /missing_dependency/, 'reason 应含 missing_dependency：' + JSON.stringify(health))
+    assert.equal(typeof health.available, 'boolean', 'available 应为布尔：' + JSON.stringify(health))
+    if (health.available === false) {
+      assert.match(String(health.reason || ''), /missing_dependency|missing_model|no_enrollment|no_owner_enrollment|invalid_/, 'reason 应说明不可用原因：' + JSON.stringify(health))
+    }
 
     const vRes = await fetch(base + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ audio: wavB64() }) })
     assert.equal(vRes.status, 200)
     const vJson = await vRes.json()
-    assert.equal(vJson.ok, false)
-    assert.equal(vJson.code, 'E_SPEAKER_UNAVAILABLE')
+    if (health.available === false) {
+      assert.equal(vJson.ok, false)
+      assert.equal(vJson.code, 'E_SPEAKER_UNAVAILABLE')
+    } else {
+      assert.equal(typeof vJson.ok, 'boolean')
+    }
 
     for (const method of ['PUT', 'PATCH', 'OPTIONS', 'DELETE']) {
       const mRes = await fetch(base + '/verify', { method })
@@ -151,7 +157,7 @@ test('Python 侧车：缺依赖降级 /health /verify，405 JSON，4MB+10 超限
     }
     const health2 = await pollHealth(base)
     assert.equal(health2.ok, true, '超限循环后服务应存活')
-    assert.equal(health2.available, false)
+    assert.equal(health2.available, health.available)
   } finally {
     await stopSidecar(side.child)
   }

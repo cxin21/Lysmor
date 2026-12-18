@@ -50,6 +50,13 @@ class SpeakerEncoder:
             raise FileNotFoundError("缺模型：%s" % MODEL)
         so = ort.SessionOptions()
         so.log_severity_level = 3
+        # M7：默认单线程（小模型 3s 推理实测更快且省内存）；可用 LYSMOR_SPEAKER_ORT_THREADS 覆盖。
+        try:
+            _threads = max(1, int(os.environ.get("LYSMOR_SPEAKER_ORT_THREADS", "1")))
+        except Exception:
+            _threads = 1
+        so.intra_op_num_threads = _threads
+        so.inter_op_num_threads = 1
         self._s = ort.InferenceSession(
             MODEL, so, providers=providers or ["CPUExecutionProvider"])
         self._in = self._s.get_inputs()[0].name

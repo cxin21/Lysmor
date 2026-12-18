@@ -12,15 +12,21 @@ HTTP 服务，供 Lysmor 插件 /__lysmor-companion/voice/speaker/probe 代理�
 
 依赖与资产（部署方自行安装并核实模型/权重许可）：
   pip install onnxruntime librosa soundfile
-  模型：code/lab/voice/models/wespeaker_resnet34.onnx（不随仓库捆绑）
+  模型：code/lab/voice/models/wespeaker_resnet34.onnx（官方 WeSpeaker/wespeaker-voxceleb-resnet34，
+        Apache-2.0，25.3MB，不随仓库捆绑）
   登记：code/lab/voice/people/voices.npz + people.json（至少一个 role == "owner" 的登记）
 
 启动：
   python code/lab/voice/speaker_service.py --host 127.0.0.1 --port 8765
 
-注意（如实声明）：本机开发环境缺少 models/wespeaker_resnet34.onnx、onnxruntime、librosa，
-本脚本只验证了语法与缺依赖时的优雅降级；**未实测真实声纹、EER/ROC 或识别准确率**，
-不能宣称已实测。模型/权重许可由部署方核实。
+资源占用（2026-12-18 本机实测，Python311 + onnxruntime 1.32 + librosa 0.11，合成音频）：
+  · 默认把 BLAS/OpenMP/Numba 线程限制为 1（可在启动前用环境变量覆盖）：侧车首次 /verify 后
+    工作集约 260MB、私有提交约 250MB；稳态单次 /verify 约 0.1–0.2s，冷启动约 2.3s。
+  · 若不限制线程，16 核机器上私有提交可到约 1.2GB（工作集仍约 260MB）——默认已限制。
+  · 未登记 people/ 或缺少依赖/模型时 /health 报 available:false + reason，不加载模型。
+
+注意（如实声明）：本机已用官方 ONNX 模型与合成音频跑通真实推理与内存实测；
+**未做真人语音的 EER/ROC 或识别准确率校准**，不能宣称已实测准确率。模型/权重许可由部署方核实。
 
 隐私：不保存音频（临时 wav 在 finally 删除）、不写 people/记忆、不对外发请求、不回显音频内容。
 """
@@ -36,6 +42,12 @@ import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# M7 内存优化：必须在 speaker_lib / numpy / onnxruntime 导入前限制线程池；
+# 16 核机器上不限制时 numpy OpenBLAS 等会预留约 1GB 私有提交（工作集仍约 260MB）。
+# 如需更高吞吐可在启动侧车前显式设置这些环境变量（例如 OPENBLAS_NUM_THREADS=4）。
+for _k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
+    os.environ.setdefault(_k, "1")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(HERE, "models", "wespeaker_resnet34.onnx")
