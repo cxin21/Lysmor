@@ -135,7 +135,8 @@ export const DEFAULTS = {
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-// M7 Stage 3：本地声纹 HTTP 侧车地址校验（仅 http/https、拒绝内嵌 username/password）。
+// M7 Stage 3：本地声纹 HTTP 侧车地址校验（仅 http/https、仅本机回环、拒绝内嵌 username/password 与 query/hash）。
+// 本地声纹侧车只应监听本机（127.0.0.1 / localhost / ::1）；不接受远端地址或带查询串的 URL，避免 SSRF 与 token 经 URL 泄漏。
 // 供 config 归一、/voice/status probeUrl 判定与 /voice/speaker/probe 代理共用，避免三处口径漂移。
 export function isValidSpeakerServiceUrl(raw) {
   if (typeof raw !== 'string') return false
@@ -146,7 +147,10 @@ export function isValidSpeakerServiceUrl(raw) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
   if (u.username || u.password) return false
   if (!u.hostname) return false
-  return true
+  if (u.search || u.hash) return false
+  const host = String(u.hostname || '').toLowerCase()
+  const loopback = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+  return loopback
 }
 
 function merge(base, patch) {
@@ -796,6 +800,9 @@ export function restoreFishLlmConfig(cfg) {
 /** 配置项说明（UI 直接渲染）：每项 = 名称 + 解释 + 来源 + 类型。 */
 export function configMeta(cfg) {
   const fish = readFishLlmConfig(cfg)
+  const ad = (cfg && cfg.addressee && typeof cfg.addressee === 'object') ? cfg.addressee : {}
+  const sp = (ad.speaker && typeof ad.speaker === 'object') ? ad.speaker : {}
+  const bg = (ad.bargeGate && typeof ad.bargeGate === 'object') ? ad.bargeGate : {}
   return {
     sections: [
       {
@@ -871,9 +878,34 @@ export function configMeta(cfg) {
           { key: 'voice.asr.language', label: '识别语种', type: 'text', value: cfg.voice.asr.language, source: 'config.json → voice.asr.language：auto / zh / en', desc: '明确语种识别更准；auto 交给模型判断。' },
           { key: 'voice.autoSpeak', label: '自动朗读她的回复', type: 'boolean', value: cfg.voice.autoSpeak, source: 'config.json → voice.autoSpeak', desc: '开启后，绑定会话里她的回复会合成语音；输入框旁的扬声器按钮可按会话临时关闭。' },
           { key: 'voice.timeoutMs', label: '请求超时（毫秒）', type: 'number', min: 3000, max: 300000, step: 1000, value: cfg.voice.timeoutMs, source: 'config.json → voice.timeoutMs', desc: '超时即中止，界面显示上游/超时原因。' },
+          { key: 'voice.speakMaxChars', label: '每轮朗读总字数上限（0=不限）', type: 'number', min: 0, max: 20000, step: 100, value: cfg.voice.speakMaxChars, source: 'config.json → voice.speakMaxChars', desc: 'H-4：每个 W 线 turn 实际送入 TTS 的朗读文本上限（按码点计、句末优先截断；写回与记忆仍保留完整文本）。默认 800，长报告只念前缀，其余在屏幕上。0 = 不限制。' },
+          { key: 'voice.streamSpeak', label: '流式投机朗读', type: 'boolean', value: cfg.voice.streamSpeak !== false, source: 'config.json → voice.streamSpeak', desc: '开启时边生成边念（检测到工作轮/工具调用会撤回未播旁白）；关闭则整轮静音、只在轮末朗读最终回复。' },
+          { key: 'voice.graceMs', label: '首句投机窗口（毫秒）', type: 'number', min: 0, max: 5000, step: 50, value: cfg.voice.graceMs, source: 'config.json → voice.graceMs', desc: '流式首句入队前等待的窗口；窗口内出现工具调用则丢弃该旁白。' },
+          { key: 'playback.concurrency', label: '播放并发数', type: 'number', min: 1, max: 4, step: 1, value: (cfg.playback && cfg.playback.concurrency != null) ? cfg.playback.concurrency : 2, source: 'config.json → playback.concurrency', desc: 'TTS 预取/播放并发上限（1..4，默认 2）；实际播放队列按该值并行。' },
         ],
         voice: (() => { try { return voiceStatus(cfg) } catch (e) { return { ok: false, error: String(e && e.message || e) } } })(),
         models: { tts: TTS_MODELS, asr: ASR_MODEL },
+      },
+      {
+        id: 'addressee',
+        title: '说话对象感知（旁聊过滤 / 打断门 / 本地声纹）',
+        note: '全双工插话的说话人判定。默认 fail-open（1:1 通话中阿澈说话默认算对她）；本地声纹 provider 需另外启动 code/lab/voice/speaker_service.py 并登记 owner 声纹（people/voices.npz + people.json，见脚本文件头）；provider=none 时不启动侧车、不加载模型。barge 门只在朗读中声纹判为旁人（且非唤醒词）时抑制暂停/打断；无 provider/超时/异常时保持旧打断行为。',
+        items: [
+          { key: 'addressee.enabled', label: '启用说话对象判定', type: 'boolean', value: ad.enabled !== false, source: 'config.json → addressee.enabled', desc: '关闭后所有语音输入走旧的插话链路（不判定说话对象）。' },
+          { key: 'addressee.semanticEnabled', label: '启用语义兜底判定', type: 'boolean', value: ad.semanticEnabled !== false, source: 'config.json → addressee.semanticEnabled', desc: '规则证据不足时调用一次分类模型判断是否在对她说话；超时/失败回退默认目标，不阻塞交付。' },
+          { key: 'addressee.defaultTarget', label: '无法判定时的默认目标（her / other）', type: 'text', value: ad.defaultTarget || 'her', source: 'config.json → addressee.defaultTarget', desc: '默认 her（1:1 通话中漏回应代价更高）；改为 other 可做 precision-first（只回应明确叫到她或高置信声纹/语义）。' },
+          { key: 'addressee.modelBudgetMs', label: '语义判定超时（毫秒）', type: 'number', min: 20, max: 1000, step: 10, value: ad.modelBudgetMs, source: 'config.json → addressee.modelBudgetMs', desc: '语义分类与路由并行时的等待预算；超时回退规则结果。' },
+          { key: 'addressee.minConfidence', label: '语义最低置信度', type: 'number', min: 0, max: 1, step: 0.01, value: ad.minConfidence, source: 'config.json → addressee.minConfidence', desc: '低于该置信度视为不可用/不作判定。' },
+          { key: 'addressee.bargeGate.enabled', label: '朗读中旁人说话不打断', type: 'boolean', value: bg.enabled !== false, source: 'config.json → addressee.bargeGate.enabled', desc: '播放 TTS 时检测到旁人（声纹 ownerScore ≤ rejectThreshold 且非唤醒词）只短暂 duck，不暂停播放/不执行打断。无 provider 时自动走旧行为。' },
+          { key: 'addressee.speaker.enabled', label: '启用声纹说话人分辨', type: 'boolean', value: sp.enabled !== false, source: 'config.json → addressee.speaker.enabled', desc: '关闭后忽略 ownerScore 证据（文本称呼与语义判定仍可用）。' },
+          { key: 'addressee.speaker.provider', label: '声纹 provider（none / http）', type: 'text', value: sp.provider || 'none', source: 'config.json → addressee.speaker.provider', desc: 'none = 不探测（默认，0 额外内存）；http = 客户端把 WAV 发到插件代理端点，由插件转发到 serviceUrl 本地侧车。' },
+          { key: 'addressee.speaker.serviceUrl', label: '本地声纹侧车地址（http/https）', type: 'text', value: sp.serviceUrl || '', source: 'config.json → addressee.speaker.serviceUrl', desc: '例如 http://127.0.0.1:8765/verify；仅本机回环（127.0.0.1 / localhost / ::1），必须 http/https，不带账号密码、查询串或 hash；不接受重定向。' },
+          { key: 'addressee.speaker.serviceToken', label: '侧车 Bearer Token（可选）', type: 'password', value: sp.serviceToken || '', source: 'config.json → addressee.speaker.serviceToken', desc: '有值时插件调用侧车会带 Authorization: Bearer；保存后回显为 ***，不会泄漏或写成 ***。' },
+          { key: 'addressee.speaker.serviceTimeoutMs', label: '侧车代理超时（毫秒）', type: 'number', min: 100, max: 5000, step: 50, value: sp.serviceTimeoutMs, source: 'config.json → addressee.speaker.serviceTimeoutMs', desc: '插件等待本地声纹侧车上游响应的超时；失败/超时客户端回退无证据（旧行为）。' },
+          { key: 'addressee.speaker.matchThreshold', label: '本人匹配阈值', type: 'number', min: 0, max: 1, step: 0.01, value: sp.matchThreshold, source: 'config.json → addressee.speaker.matchThreshold', desc: 'cosine ≥ 该值判为阿澈本人（默认 0.70）。' },
+          { key: 'addressee.speaker.rejectThreshold', label: '旁人拒绝阈值', type: 'number', min: 0, max: 1, step: 0.01, value: sp.rejectThreshold, source: 'config.json → addressee.speaker.rejectThreshold', desc: 'cosine ≤ 该值判为旁人（默认 0.45）；中间区间交语义判定。也用于 barge 门。' },
+          { key: 'addressee.speaker.probeTimeoutMs', label: '客户端声纹探测等待（毫秒）', type: 'number', min: 10, max: 1000, step: 10, value: sp.probeTimeoutMs, source: 'config.json → addressee.speaker.probeTimeoutMs', desc: '客户端等待声纹结果（与 ASR 并发）的预算；超时保持 ownerScore=null（旧行为）。' },
+        ],
       },
       {
         id: 'art',

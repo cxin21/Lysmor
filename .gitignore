@@ -65,3 +65,7 @@ desktop/build-test/*.spec
 # ---- 本地声纹模型与真人声纹登记（不提交）----
 code/lab/voice/models/
 code/lab/voice/people/
+
+# ---- 本机运行数据与旧运行时备份（保留本机，不提交）----
+data/
+runtime/fish_runtime.bak-*/

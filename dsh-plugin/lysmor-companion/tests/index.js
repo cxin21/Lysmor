@@ -92,3 +92,4 @@ import './barge-gate.test.mjs' // 2026-12-18 M7 Stage 1：播放态 barge 说话
 import './speak-cap.test.mjs' // 2026-12-18 M7 Stage 2：H-4 长回复朗读上限（voice.speakMaxChars 默认 800；流式/轮末共享预算，写回不截断）
 import './speaker-bridge.test.mjs' // 2026-12-18 M7 Stage 3：本地声纹 provider 桥（HTTP 侧车契约 + 客户端 probe 回退 + barge gate HTTP provider）
 import './speaker-service-python.test.mjs' // 2026-12-18 M7 Stage 3：Python 侧车自动化（缺依赖降级 / 413 稳定 / host 校验 / 405 JSON）
+import './startvad-singleflight.test.mjs' // 2026-12-18 closure M-1：startVad 单飞与 pending 取消（防双麦克风/stream/AudioContext 泄漏）

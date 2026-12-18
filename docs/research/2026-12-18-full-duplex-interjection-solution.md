@@ -4,7 +4,7 @@
 >
 > 约束清单：① 思考/工具调用不外显，工作照常推进；② 对话非必要不打断工作，但及时回应；③ 自动判断说话对象是否是她及是否需要回应；④ 落到现有 M6-1 基线，单脑白名单（她的话只能由 DSH 会话 W1/W2/W3 产生）；⑤ 真实设备声学/声纹 EER 等实验本轮不做，列为未执行验收边界。
 
-**实现状态口径（先读）**：截至本次修订核对，**WP-A/WP-B/WP-C 均已在当前工作树落地**（`src/turn/addressee.js`、`src/speech/voiceprint.js`、config addressee 块、say.js addressee 判定与 `onAccepted`/并行判定、index.js `/voice/say` 接线与 judge/`onAccepted`/`/voice/status` probeTimeoutMs/purpose 透传、client.js 证据采集与 probeTimeoutMs、voiceprint 许可注释等）。§2–§5 描述当前实现契约；全量实测 **908 tests / 907 pass / 1 skip / 0 fail**（约 52.4s，详见附录）。**barge 说话人门明确未实现，列为后续非目标**。
+**实现状态口径（先读）**：M7（Stage 1 barge 说话人门、Stage 2 voice.speakMaxChars、Stage 3 本地声纹 provider 桥）已于 2026-12-18 落地并验收，详见文末「M7 更新」；下文早期段落中「barge 门未实现 / speakMaxChars 后续非目标」的旧口径已被 M7 覆盖。**WP-A/WP-B/WP-C 均已在当前工作树落地**（`src/turn/addressee.js`、`src/speech/voiceprint.js`、config addressee 块、say.js addressee 判定与 `onAccepted`/并行判定、index.js `/voice/say` 接线与 judge/`onAccepted`/`/voice/status` probeTimeoutMs/purpose 透传、client.js 证据采集与 probeTimeoutMs、voiceprint 许可注释等）。§2–§5 描述当前实现契约；全量实测 **908 tests / 907 pass / 1 skip / 0 fail**（约 52.4s，详见附录）。**barge 说话人门明确未实现，列为后续非目标**。
 
 ## 1. 解法总览
 
@@ -55,7 +55,7 @@
 
 - **沿用（不要重复实现）**：`say.js` 的 seq/epoch 补缺排序（seq==seqLast+1 立即处理；缺口等待 `reorderWindowMs` 默认 300ms；过期低 seq 走 stale）、t0-only 路径与有效 t0、迟到者守卫（更早 t0 作废）、同轮语义去重（NFKC+保留 Unicode 字母数字、完全相等 → duplicate）、X1 expired 只投首次过期轮一次的 `retryOnlySameTurn`、dispose 取消定时器、`gate.reorderWindowMs` 配置归一（0..2000，默认 300）；客户端在交付时取 seq、t0 在发送 final 时取、utteranceId=`u-<epoch>-<rid>`。
 - **修改（已落地 WP-B/WP-C）**：`say.js` 在 **seq/t0 排序、迟到/stale 判定之后，gate/classifier 之前**调用 addressee 判定；addressee 语义与 gate/classifier 并行发起（ignored 时丢弃路由结果）；`onAccepted` 仅在判定为 her 后触发（由 index 注入，用于 `prefetchContext`；实际在路由分类已并行完成、发布 routed/进入 admission 前调用）。**ignored 的 utterance 消耗 seq，但不写入 `admittedIds`、不更新 `lastDeliveredT0`、不触发 prefetch/召回**；同 id 在 ignored 之后重试按 stale-seq/迟到语义处理（outOfOrder/ack late），不是 duplicate。`index.js` 的 `/voice/say` 与 `/voice/asr` 已移除前置 `prefetchContext`（全仓仅 `onAccepted` 回调调用）；addresseeJudge 通过 index 闭包构造上下文（`buildAddresseeContext` 只含 lastAssistant/awaitingReply/digestTask）；`routeCallModel` 透传 purpose（addressee 请求为 `purpose:'addressee'`，classifier 为 `'route'`）；`/voice/status` 仅下发 `addressee.speaker.probeTimeoutMs`（clamp 10..1000，默认 150）给 client，`speaker.enabled` 由服务端 rule/decide/judge 判定、不下发。`config.js` 新增 `addressee` 默认值与归一；`client.js` 按 `/voice/status` 的 probeTimeoutMs 采集并透传 `addressee` 证据（可选 `window.__lysmorSpeaker.probe`）。
-- **不要做（非目标）**：不重写 gate 六路由/五态（含 R1 整句 backchannel 优先；她刚问完问题用户答“好”当前仍判 backchannel、不触发回答，本轮不改 gate R1）；不改 `barge.js` 常量；不做 barge 帧说话人门（未实现，后续非目标）；不用直接调用 LLM 生成“她的话”做 O4 兜底（违反 `src/single-brain.js` 单脑白名单：她的发言只能由 DSH 会话 W1/W2/W3 产生）；不把 addressee 放在 HTTP 路由外层直接 return（会让该句不消耗 seq → 下一句等 300ms 缺口）；不重复实现 M6-1 排序/去重；不实现 pending-turn 1.5s 合并（见 §6.1）。
+- **不要做（非目标）**：不重写 gate 六路由/五态（含 R1 整句 backchannel 优先；她刚问完问题用户答“好”当前仍判 backchannel、不触发回答，本轮不改 gate R1）；不改 `barge.js` 常量；barge 帧说话人门已由 M7 Stage 1 落地（2026-12-18：旁人只 duck 不打断，owner/unknown/无 provider 旧行为；见文末 M7 更新）；真实外放/AEC 仍未做；不用直接调用 LLM 生成“她的话”做 O4 兜底（违反 `src/single-brain.js` 单脑白名单：她的发言只能由 DSH 会话 W1/W2/W3 产生）；不把 addressee 放在 HTTP 路由外层直接 return（会让该句不消耗 seq → 下一句等 300ms 缺口）；不重复实现 M6-1 排序/去重；不实现 pending-turn 1.5s 合并（见 §6.1）。
 
 ## 2. 思考与工具调用不外显：具体机制与数据流
 
@@ -102,7 +102,7 @@
 - `splitForSpeech(text,{final})` 先 `stripInlineThink` 再 `sanitizeForSpeech`（去闭合 thinking 段、Markdown/代码围栏）再切句。**精确阈值**（splitter.js）：首句目标/最小 minFirst=8、fallbackPunctAt=20、**硬上限 maxFirst=60**；后续第 n 句目标 = min(rest=32, 8×2^(n-1))（8→16→32），**硬上限 maxRest = round(32×1.5)=48**（不是 60）；final 冲尾段正文 >rest 也记 degraded。未闭合 `<think>` 返回 `{pieces:[],overhang:'',complete:true,degraded:false,thinking:true}`（`thinking:true` 标记，不是 overhang/degraded）。
 - **失败降级**：splitter 抛错（`splitForSpeech` 异常）→ 用 `stripForSpeech(text, tts.maxChars || 400)` 单片入队（超过 400 截断，**不是整段全文**）；没有 `failed=true` 字段（`failed` 只是局部变量）；正常返回空 pieces/thinking 时不入队。
 - 客户端 `/voice/queue` 拉取按 seq 播放（并发 2），每句播完 POST /voice/played 回报 offsetChars；服务端 `spokenByTurn` 是唯一已播权威；写回 `rememberedText = merge(played, final)`（只有完整已播项覆盖 final；部分播放不覆盖 final）。
-- **H-4 口径（本期明确）**：本期**默认保持现行整篇朗读 completed final，不改默认**；长 Markdown 报告（p50 1578、p90 6775 字符；98.8% degraded）的整篇/摘要/前 N 字优化（如 `voice.speakMaxChars`）为**后续非目标**，不阻塞本轮验收。`maxFinalChars` 是 vis 函数选项可传，**config 未接**，默认常量 20000 UTF-16。
+- **H-4 口径（本期明确）**：本期**默认保持现行整篇朗读 completed final，不改默认**；长 Markdown 报告（p50 1578、p90 6775 字符；98.8% degraded）的整篇/摘要/前 N 字优化（如 `voice.speakMaxChars`）**已由 M7 Stage 2 落地**（默认 800，0=不限；流式+轮末共享预算、写回完整），不再是非目标。`maxFinalChars` 是 vis 函数选项可传，**config 未接**，默认常量 20000 UTF-16。
 
 ### 2.6 兜底矩阵（思考/工具不外显）
 
@@ -111,7 +111,7 @@
 | 工具轮有两段旁白 | final 严格晚于最后 tool/call/result | 前段 commentary 不读，后段 final 读+写回 | 若事件缺失无 final → 不读不写 |
 | 流式 text-delta 在工具前已入队/已播 | streamSpeak=true；200ms grace 到点且尚未出现 tool-call-delta | 已入队句可能先播；随后 tool-call-delta → cutSpeech 停播并清 streamSpeech，丢弃未播旁白 | 已播部分保留在已播账本并计入写回（已播即算）；严格零投机配置 streamSpeak=false |
 | 模型失控 max-tokens | reason.kind=max-tokens | final=null，不读不写；commentary 仅审计 | 若流式已入队句 → abortSpeechForFailedTurn 清队列（已播保留） |
-| 正常超长报告 | completed 且 final >20000 字符 | final 保留写回、speakable:false 不读 | 函数选项 maxFinalChars 可传、config 未接；>32k 写回按既有 32k 截断；H-4 优化后续非目标 |
+| 正常超长报告 | completed 且 final >20000 字符 | final 保留写回、speakable:false 不读 | 函数选项 maxFinalChars 可传、config 未接；>32k 写回按既有 32k 截断；H-4 优化已由 M7 Stage 2 落地（voice.speakMaxChars 默认 800） |
 | DSML 残片 | 结构标记命中且剥除后 <24 非空白字 | final=null，不读不写 | 弱裸标记且剩 1–23 字保留原文为普通 final；无正文不读不写 |
 | 进度事件/工具调用 | session/event 元数据 | 只发 phase/category/step/elapsed；不读 | 失败静默；SSE 断线 3s 轮询 |
 | 写回 | /voice/played 回报 + final | rememberedText 去重写回 | 鱼脑不可达 → outbox/held 重试，不丢 |
@@ -170,7 +170,7 @@
 | expired 重投 | 200ms 后轮变/再变 | 只投首次过期看到的那一轮一次；否则 expired 零 agent |
 | T 线 | talk 关闭/载体 probe 失败/ask 失败/超时 | O4 ack 或 TALK_UNAVAILABLE_ACK；零 W 调用；不冒充已回答 |
 | 播放 TTS | 合成失败/断网/被 cut | 不播、不记为已播；已播账本保留；客户端 3s 轮询 /turn/state 补进度 |
-| 客户端 barge | AEC 未消/回声 | warmup 3s 内不判；<400ms 记 backchannel 恢复；2s 内静音恢复；commit 只上报 played、不 cancel W（bargeCancels=false）；**barge 不说话人门（未实现）** |
+| 客户端 barge | AEC 未消/回声 | warmup 3s 内不判；<400ms 记 backchannel 恢复；2s 内静音恢复；commit 只上报 played、不 cancel W（bargeCancels=false）；**barge 说话人门已由 M7 Stage 1 落地（旁人不打断；owner/unknown/无 provider 旧行为）** |
 | 客户端证据 probe | provider 慢/失败/超时 | 等待 `/voice/status` 下发的 `probeTimeoutMs`（默认 150ms，clamp 10..1000）后回退默认证据（ownerScore=null、wakeWord=false），不阻塞交付 |
 
 ## 4. 说话人分辨与“她是否需要回应”
@@ -451,5 +451,6 @@
 - Stage 1 Barge 说话人门：已落地并验收（commit 96abe92；barge-gate 17/17；审查 stage1-review/rereview）。
 - Stage 2 H-4 长回复朗读上限：voice.speakMaxChars 默认 800（0=不限），流式+轮末共享预算、写回完整、T 线不限；已落地并验收（commit fc31589；审查 stage2-review/rereview）。
 - Stage 3 本地声纹 provider 桥：插件 /voice/speaker/probe 代理端点 + /voice/status probeUrl + 客户端内置 HTTP probe 与 barge gate 统一 + Python 侧车 speaker_service.py；两轮审查后 PASS（docs/review/2026-12-18-m7-stage3-review.md / -rereview.md）；最终全量 964 tests / 963 pass / 1 skip / 0 fail；lib 42/42 零漂移。
-- 内存：默认 provider='none' 不启动侧车/不加载模型，额外常驻 0 MB；降级模式侧车实测 Working Set 23.8 MB / Private 13.7 MB（未加载模型，缺 onnxruntime/librosa/模型）；模型加载后的常驻内存、真实声纹打分/EER/ROC 未实测，不宣称已实测；模型/权重许可由部署方核实。
-- 仍未做/非目标：真实设备外放/耳机 AEC、真实声纹 provider EER/ROC、真实麦克风旁聊 A/B、真实 TTS 打断、T 线真实宿主/O4 端到端、pending-turn 合并、多页并发、awaitingReply 答“好”语义改造、configMeta UI addressee 分组。
+- 内存：默认 provider='none' 不启动侧车/不加载模型，额外常驻 0 MB。2026-12-18 已安装官方模型与依赖并真实实测（临时合成登记，测完删除）：侧车默认线程限制下首次 /verify 后 Working Set 249.9 MB / Private 230.5 MB，10 次后稳定 Working Set 260.9 MB / Private 248.6 MB，稳态 117–133ms，冷启动约 2.1s；不限制线程时 Private 约 1.2GB、稳态约 237ms（已通过默认 OPENBLAS/OMP/MKL/NUMBA=1 与 ONNX intra/inter=1 修复）。真人语音 EER/ROC 仍未实测；模型 Apache-2.0（部署方核实）。
+- 仍未做/非目标：真实设备外放/耳机 AEC、真人声纹 EER/ROC、真实麦克风旁聊 A/B、真实 TTS 打断、T 线真实宿主/O4 端到端、pending-turn 合并、多页并发、awaitingReply 答“好”语义改造。
+- 2026-12-18 闭环收口补充：configMeta 已补 addressee 分组与 voice.speakMaxChars/streamSpeak/graceMs/playback.concurrency；startVad 单飞与 pending 取消（M-1）已修复；serviceUrl 收紧为本机回环且禁止 query/hash；README 补 M7 部署说明。

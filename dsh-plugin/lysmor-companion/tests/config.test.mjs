@@ -615,16 +615,17 @@ test('M7 Stage 3 addressee.speaker：provider/serviceUrl/serviceToken/serviceTim
     assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.provider' && f.from === safeFrom && f.to === 'none'), '非法 provider 必须留脱敏 fix：' + JSON.stringify(raw))
   }
 
-  // serviceUrl：字符串 trim 后仅 http/https 且不带 username/password 保留，其余回落 '' 并留 fix
+  // serviceUrl：字符串 trim 后仅 http/https、仅本机回环、不带 username/password/query/hash 保留，其余回落 '' 并留 fix
   for (const [raw, want] of [
     ['http://127.0.0.1:8765/verify', 'http://127.0.0.1:8765/verify'],
-    ['  https://sidecar.local/verify  ', 'https://sidecar.local/verify'],
+    ['  http://localhost:8765/verify  ', 'http://localhost:8765/verify'],
+    ['https://[::1]:8765/verify', 'https://[::1]:8765/verify'],
   ]) {
     const r = normalizeConfig({ addressee: { speaker: { serviceUrl: raw } } })
     assert.equal(r.config.addressee.speaker.serviceUrl, want, '合法 serviceUrl 保留（trim）：' + JSON.stringify(raw))
     assert.equal(r.fixes.some((f) => f.key === 'addressee.speaker.serviceUrl'), raw === want ? false : true, 'trim 才需要 fix')
   }
-  for (const raw of ['ftp://127.0.0.1:8765/verify', 'not a url', 'http://user:pass@127.0.0.1:8765/verify', '', '   ', 42, null, {}, [], true]) {
+  for (const raw of ['ftp://127.0.0.1:8765/verify', 'not a url', 'http://user:pass@127.0.0.1:8765/verify', 'https://sidecar.local/verify', 'http://example.com/verify', 'http://127.0.0.1:8765/verify?token=abc', 'http://127.0.0.1:8765/verify#frag', '', '   ', 42, null, {}, [], true]) {
     const r = normalizeConfig({ addressee: { speaker: { serviceUrl: raw } } })
     assert.equal(r.config.addressee.speaker.serviceUrl, '', '非法 serviceUrl 回落空串：' + JSON.stringify(raw))
     if (raw !== '') assert.ok(r.fixes.some((f) => f.key === 'addressee.speaker.serviceUrl' && f.from === '[redacted]' && f.to === ''), '非法 serviceUrl 必须留脱敏 fix：' + JSON.stringify(raw))
@@ -673,4 +674,32 @@ test('M7 Stage 3 addressee.speaker：provider/serviceUrl/serviceToken/serviceTim
   const clone = normalizeConfig({})
   clone.config.addressee.speaker.serviceToken = 'mutated'
   assert.equal(DEFAULTS.addressee.speaker.serviceToken, '', 'speaker 新字段不得与 DEFAULTS 共享引用')
+})
+
+test('configMeta 暴露 M7 新配置（voice.speakMaxChars / streamSpeak / graceMs 与 addressee 分组），serviceToken 为 password', () => {
+  const cfg = loadConfig()
+  const meta = cfgMod.configMeta(Object.assign({}, cfg, {
+    addressee: Object.assign({}, cfg.addressee, {
+      speaker: Object.assign({}, cfg.addressee.speaker, { serviceToken: '***', provider: 'http', serviceUrl: 'http://127.0.0.1:8765/verify', serviceTimeoutMs: 900 }),
+    }),
+  }))
+  const items = (meta.sections || []).flatMap((s) => s.items || [])
+  const byKey = new Map(items.map((it) => [it.key, it]))
+  for (const key of ['voice.speakMaxChars', 'voice.streamSpeak', 'voice.graceMs', 'playback.concurrency']) assert.ok(byKey.has(key), '缺少 ' + key)
+  assert.equal(byKey.get('playback.concurrency').value, 2)
+  assert.equal(byKey.get('playback.concurrency').min, 1)
+  assert.equal(byKey.get('playback.concurrency').max, 4)
+  assert.equal(byKey.get('voice.speakMaxChars').value, 800)
+  assert.equal(byKey.get('voice.speakMaxChars').type, 'number')
+  assert.equal(byKey.get('voice.speakMaxChars').min, 0)
+  assert.equal(byKey.get('voice.speakMaxChars').max, 20000)
+  const addressee = (meta.sections || []).find((s) => s.id === 'addressee')
+  assert.ok(addressee, '缺少 addressee 配置分组')
+  for (const key of ['addressee.enabled', 'addressee.semanticEnabled', 'addressee.defaultTarget', 'addressee.modelBudgetMs', 'addressee.minConfidence', 'addressee.bargeGate.enabled', 'addressee.speaker.enabled', 'addressee.speaker.provider', 'addressee.speaker.serviceUrl', 'addressee.speaker.serviceToken', 'addressee.speaker.serviceTimeoutMs', 'addressee.speaker.matchThreshold', 'addressee.speaker.rejectThreshold', 'addressee.speaker.probeTimeoutMs']) assert.ok(byKey.has(key), '缺少 ' + key)
+  assert.equal(byKey.get('addressee.speaker.serviceToken').type, 'password')
+  assert.equal(byKey.get('addressee.speaker.serviceToken').value, '***')
+  assert.equal(byKey.get('addressee.speaker.serviceUrl').value, 'http://127.0.0.1:8765/verify')
+  assert.equal(byKey.get('addressee.speaker.serviceTimeoutMs').value, 900)
+  assert.equal(byKey.get('addressee.speaker.provider').value, 'http')
+  assert.equal(byKey.get('addressee.bargeGate.enabled').type, 'boolean')
 })

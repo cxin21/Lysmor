@@ -751,7 +751,7 @@ function makeStartVadHarness(statusProvider) {
     API: { voiceStatus: '/__lysmor-companion/voice/status', config: '/__lysmor-companion/config' },
     fetchJson: (u) => { state.fetchCalls.push(u); return statusProvider() },
     isNum: (v) => typeof v === 'number' && Number.isFinite(v),
-    markMsg: (m) => { state.messages.push(String(m)) }, stopDelivery: () => {}, herGateBlocked: () => false, herGateTitle: () => '', finishTracks: () => {}, herVoiceMode: () => {},
+    markMsg: (m) => { state.messages.push(String(m)) }, stopDelivery: () => {}, herGateBlocked: () => false, herGateTitle: () => '', finishTracks: () => {}, herVoiceMode: () => Promise.resolve(true), herEmit: () => {},
     HER_WORK: { open() {}, close() {}, currentTurn() { return 1 } },
     SPEECH: { stop() {}, isAudible() { return true }, duck() {}, suspend() {}, resume() {}, playedMs() { return 0 } },
     herCallOn: () => false, herSet: () => {}, herSetHandsfreeLocal: () => {}, markRec: () => {}, deliverText: () => {},

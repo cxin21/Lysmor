@@ -164,3 +164,10 @@ ode build.mjs 重建 lib，src↔lib 39/39 零漂移；全量 node --test tests/
 - 真实侧车（临时合成登记，仅内存/延迟测试，测完删除）默认线程限制实测：启动 23.7MB WS / 13.7MB Private；/health 后 54.2MB WS / 35.6MB Private；首次 /verify 后 249.9MB WS / 230.5MB Private（2.1s 冷启动）；10 次后稳定 260.9MB WS / 248.6MB Private，稳态 117–133ms；idle 5s 不变。未限制线程时同机 Private 约 1.2GB、稳态约 237ms。
 - 代码优化：speaker_service.py 默认限制 OPENBLAS/OMP/MKL/NUMBA 线程为 1；speaker_lib.py SessionOptions 默认 intra_op=1/inter_op=1（LYSMOR_SPEAKER_ORT_THREADS 可覆盖）；测试适配依赖/模型已装但未登记 people/ 的环境（available:false reason no_enrollment）。
 - 仍未实测：真人 EER/ROC、跨设备 AEC、真实旁聊/打断；默认 provider='none' 时额外常驻仍为 0MB。
+
+## 2026-12-18 闭环审计与收口（closure-audit）
+- 独立审计报告：docs/review/2026-12-18-closure-audit.md（1 Medium M-1：startVad 缺单飞/pending 取消，重复点击可双开麦克风且泄漏首路 stream/AudioContext；herVoiceMode 409 未 await；另有 Low：configMeta 缺口、README/方案文档过期、serviceUrl 可配远端且 query 未脱敏）。
+- M-1 已修：src/client.js startVad 入口同步占位（v+handsRef）、await herVoiceMode 且 false 不启动、每个 await 后检查 closed/vadRef、stopVad/endCall 取消 pending 并释放晚到 stream/engine、异常统一 stopVad 清理；新增 tests/startvad-singleflight.test.mjs 8 例（注册 tests/index.js）；独立探针修复前 2 路麦克风/2 stream → 修复后 fetch=1/getUserMedia=1/streams=1。
+- 补充：configMeta 增加 addressee 分组（含 serviceToken password）与 voice.speakMaxChars/streamSpeak/graceMs/playback.concurrency；isValidSpeakerServiceUrl 收紧为本机回环 http/https、拒绝账号密码/query/hash；CI 新增 plugin job（build + lib 零漂移 + node --test tests/）；.gitignore 忽略 data/ 与 runtime/fish_runtime.bak-*/（保留数据未删）；README 与方案文档更新 M7 落地/部署/内存口径。
+- 验证：定向 barge-gate/speaker-bridge/voice-client/m5-wiring/playback-client 86/86；config/speaker-bridge/startvad-singleflight/barge-gate 68/68；根 Python tests 272 OK、desktop/tests 56 OK；py_compile 全部通过、JSON 模板 OK；最终构建后全量 973 tests / 972 pass / 1 skip / 0 fail（新增 8 例 + 1 configMeta 例，以实际输出为准）。
+- 仍未实测/非目标：真实设备 AEC、真人声纹 EER/ROC、真实外放旁聊与 T 线 O4 端到端；真实声纹侧车需用户亲自登记 people/ 后才能启用（当前 provider='none' 默认不加载）。

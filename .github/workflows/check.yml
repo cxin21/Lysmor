@@ -44,3 +44,21 @@ jobs:
         run: |
           ruff check --select E9,F63,F7,F82 code services runtime desktop/backend tests --exclude quarkplus
           python -m bandit -q code/tools/gate.py code/tools/static_safety.py code/video/text_utils.py --skip B310
+  plugin:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build plugin lib and verify no drift
+        working-directory: dsh-plugin/lysmor-companion
+        run: |
+          node build.mjs
+          git diff --exit-code -- lib
+      - name: Run plugin tests
+        working-directory: dsh-plugin/lysmor-companion
+        run: node --test tests/

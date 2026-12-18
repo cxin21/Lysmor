@@ -4435,11 +4435,27 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var ck = callKind === 'video' ? 'video' : 'voice'
       stopDelivery()
       if (mediaRef.current && mediaRef.current.stream) { try { if (mediaRef.current.state !== 'inactive') mediaRef.current.stop() } catch (e) {} finishTracks(mediaRef.current.stream); mediaRef.current = null }
-      herVoiceMode(ck)
+      // M-1：在 /voice/mode、/voice/status、getUserMedia 任何 await 之前同步占位（单飞）。
+      // 重复点击在入口被 handsRef 挡住；stopVad/endCall 通过 v.closed + vadRef 取消 pending，
+      // 晚到的 stream/engine 会被释放，避免双麦克风与 AudioStream/AudioContext 泄漏。
+      var v = { stream: null, actx: null, analyser: null, buf: null, rec: null, recording: false, startedAt: 0, lastVoiceAt: 0, timer: null, barge: null, engine: null, closed: false, asrCfg: null }
+      vadRef.current = v
+      handsRef.current = true
+      function abortPending() {
+        v.closed = true
+        if (vadRef.current === v) { vadRef.current = null; handsRef.current = false }
+        herEmit()
+      }
+      var modeP
+      try { modeP = Promise.resolve(herVoiceMode(ck)) } catch (e) { modeP = Promise.resolve(true) }
       HER_WORK.open(sid)
       SPEECH.stop()
       // M5：先从 /voice/status 读 asr 端点/两级配置（preview 仅配置为 true 时启用；默认 400/800ms）。
-      fetchJson(API.voiceStatus).catch(function () { return null }).then(function (st) {
+      return modeP.then(function (modeOk) {
+        if (v.closed || vadRef.current !== v) return
+        if (modeOk === false) { abortPending(); return }
+        return fetchJson(API.voiceStatus).catch(function () { return null }).then(function (st) {
+        if (v.closed || vadRef.current !== v) return
         // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。H2 fail-closed：status 失败/错误/缺字段一律 enabled=false（旧路径不探测）。
         var gateCfg = resolveBargeGateStatus(st)
         var asrCfg = (st && st.asr) || {}
@@ -4459,12 +4475,11 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           },
         }
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+          if (v.closed || vadRef.current !== v) { finishTracks(stream); return }
           var AC = window.AudioContext || window.webkitAudioContext
           var actx = new AC()
-          var v = { stream: stream, actx: actx, analyser: null, buf: null, rec: null, recording: false, startedAt: 0, lastVoiceAt: 0, timer: null, barge: createBargeLocal(), engine: null, closed: false, asrCfg: acfg }
+          v.stream = stream; v.actx = actx; v.barge = createBargeLocal(); v.asrCfg = acfg
           v.barge.begin(Date.now())
-          vadRef.current = v
-          handsRef.current = true
           herSetHandsfreeLocal(true)
           recRef.current = true; markRec(true)
           herSet({ callKind: ck, callPhase: 'listening', callSince: Date.now(), callSid: sid, call: ck === 'video' })
@@ -4594,7 +4609,12 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
             startLegacy()
           }
         })
-      }).catch(function (e) { markMsg('麦克风不可用：' + String((e && e.message) || e)) })
+        })
+      }).catch(function (e) {
+        if (v.closed || vadRef.current !== v) return
+        stopVad()
+        markMsg('麦克风不可用：' + String((e && e.message) || e))
+      })
     }
     function endCall() {
       stopVad()

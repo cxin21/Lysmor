@@ -1,4 +1,6 @@
-# dsh-lysmor-companion（Lysmor DSH 插件骨架 v0.1）
+# dsh-lysmor-companion（Lysmor DSH 插件）
+
+> 2026-12-18 更新：早期 v0.1 段落保留作历史；当前功能与部署口径以文末「M7 语音全双工 / 说话对象 / 本地声纹」与 `docs/review/v4-progress.md` 为准。
 
 单脑原则实现：DSH 内「她」的唯一合法皮。一切对话与数据经 INT-001 桥透传给鱼脑（runtime/fish_runtime/lifekernel/standalone_webchat.py），皮不解析触发词、不落库、不直调 LLM（BR-127/128/E4/E11）。
 
@@ -110,3 +112,11 @@ mock 宿主功能测试（重启前，6 场景全绿）：apply 无抛错 / 未�
 - **数据源**：新增聚合桥路由 GET /__lysmor-companion/panel（宿主轮询器缓存 health/today/push，页面零直连鱼脑、5s 刷新）；轮询器收到新推送条目同步写入 cache.push（截 20 条）。
 - **验证**：node --check + build OK；mock 宿主 5 场景（两路由注册/panel 空缓存 {triState:red}/rational POST 写入/section 契约）全绿；桥探针 14 项 PASS（原 13 项 + 合计行）。
 - **待活体验证**（需重启宿主）：侧栏行渲染、main 页挂载、panel 路由带 cookie 同源访问、iframe 链接跳转。
+
+## M7 语音全双工 / 说话对象 / 本地声纹（2026-12-18）
+- **已落地**：Stage 1 barge 说话人门（朗读中旁人只短暂 duck，不 suspend/commit；owner/unknown/超时/无 provider 走旧打断行为；`/voice/status` 同步注入、失败 fail-closed）；Stage 2 `voice.speakMaxChars` 每轮朗读预算（默认 800，0=不限；按码点、句末优先截断；写回/记忆保留完整文本；T 线不受限）；Stage 3 本地声纹 HTTP 侧车桥（`POST /__lysmor-companion/voice/speaker/probe` 代理 + 客户端同源 `probeUrl` 内置 HTTP probe + barge 门统一 + `/voice/status` 不下发 serviceUrl/serviceToken）。
+- **配置面板**：`configMeta` 已暴露 `addressee.*`（enabled / semanticEnabled / defaultTarget / modelBudgetMs / minConfidence / bargeGate.enabled / speaker.enabled / provider / serviceUrl / serviceToken(password) / serviceTimeoutMs / matchThreshold / rejectThreshold / probeTimeoutMs）、`voice.speakMaxChars`、`voice.streamSpeak`、`voice.graceMs`、`playback.concurrency`。`provider` 默认 `none`（不启动侧车、不加载模型、0 额外内存）；设为 `http` 并填 `serviceUrl` 才启用。`serviceUrl` 仅允许本机回环 http/https（`127.0.0.1` / `localhost` / `::1`），不带账号密码、查询串或 hash；不接受重定向。
+- **本地声纹侧车**：`code/lab/voice/speaker_service.py`（Python 标准库 + 现有 `speaker_lib.py`）。依赖安装：`python -m pip install onnxruntime librosa soundfile`。模型：官方 `Wespeaker/wespeaker-voxceleb-resnet34` 的 `voxceleb_resnet34.onnx`（Apache-2.0，25.3MB）放到 `code/lab/voice/models/wespeaker_resnet34.onnx`。登记阿澈本人声纹：运行 `code/lab/voice/enroll_voice.py` 录 3–5 段，生成 `code/lab/voice/people/voices.npz` + `people.json`（至少一个 `role=owner`）。`models/` 与 `people/` 已在 `.gitignore`，不进仓库。
+- **启动**：`python code/lab/voice/speaker_service.py --host 127.0.0.1 --port 8765`（仅允许本机回环地址）；`GET /health` → `{ok:true, available, reason?}`；`POST /verify {audio}` → `{ok:true, score}` 或 `{ok:false, code:'E_SPEAKER_UNAVAILABLE'}`。未登记 people/ 时 `/health` 报 `available:false, reason:no_enrollment`。
+- **资源占用（真实模型实测，2026-12-18，合成音频仅测内存/延迟）**：默认线程限制（`OPENBLAS_NUM_THREADS/OMP_NUM_THREADS/MKL_NUM_THREADS/NUMBA_NUM_THREADS=1`、ONNX `intra_op_num_threads=1`/`inter_op=1`，可用环境变量覆盖）下，侧车仅启动 Working Set 23.7MB / Private 13.7MB；首次 `/verify` 后 249.9MB / 230.5MB（冷启动约 2.1s）；10 次后稳定 260.9MB / 248.6MB，稳态 117–133ms。不限制线程时同机（16 核）Private 约 1.2GB、稳态约 237ms（已默认修复）。真人 EER/ROC 未实测；真实外放/AEC 未实测。
+- **安装/重载**：本目录已通过 `~/.dsh/profiles/{desktop,web}/node_modules/dsh-lysmor-companion` 符号链接安装；改代码后执行 `node build.mjs`（`src` → `lib`），再按宿主提示重启/重载 DSH 生效。CI（`.github/workflows/check.yml`）已新增 plugin job：`node build.mjs` + `git diff --exit-code -- lib` + `node --test tests/`。
