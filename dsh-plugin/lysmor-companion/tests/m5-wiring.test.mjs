@@ -463,7 +463,7 @@ test('M5 客户端静态：addModule 失败回退 MediaRecorder；旧 raw body �
   assert.ok(vad.includes('echoCancellation: true'), '免提仍请求回声消除')
   assert.ok(vad.includes('VAD.silenceMs'), '静音断句仍用统一常量')
   assert.ok(vad.includes('VAD.maxSegmentMs'), '单段封顶仍用统一常量')
-  assert.ok(clientSrc.includes("var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 700, minSpeechMs: 350, maxSegmentMs: 15000, intervalMs: 80 }"), 'VAD 旧门限/时长必须保留')
+  assert.ok(clientSrc.includes("var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 1800, minSpeechMs: 350, maxSegmentMs: 30000, intervalMs: 80 }"), 'VAD 默认门限/时长（1.8s 静音 / 30s 单段）必须保留')
   const rec = (() => {
     const i = clientSrc.indexOf('function startRecorder(stream, opts) {')
     const j = clientSrc.indexOf('// ---- 通话（VAD）', i)

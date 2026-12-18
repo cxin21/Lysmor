@@ -486,7 +486,7 @@ test('guard M2：所有方法校验 Origin —— 回环 GET/HEAD/Upgrade 跨源
     assert.equal(r.code, 'CROSS_ORIGIN')
   }
   // WS Upgrade 也是 GET + Origin：同样被插件守卫拒绝
-  const ws = guard.guard(reqOf({ method: 'GET', url: '/__lysmor-companion/ws/video', headers: Object.assign({ upgrade: 'websocket' }, evil) }))
+  const ws = guard.guard(reqOf({ method: 'GET', url: '/__lysmor-companion/ws/probe', headers: Object.assign({ upgrade: 'websocket' }, evil) }))
   assert.equal(ws.allow, false)
   assert.equal(ws.status, 403)
   assert.equal(ws.code, 'CROSS_ORIGIN')
@@ -505,8 +505,8 @@ test('guard M2：所有方法校验 Origin —— 回环 GET/HEAD/Upgrade 跨源
   assert.equal(crossSiteGet.allow, false)
   assert.equal(crossSiteGet.status, 403)
   // 无 Origin 的回环 Upgrade 仍允许；非回环 Upgrade 有效 token 允许
-  assert.equal(guard.guard(reqOf({ method: 'GET', url: '/__lysmor-companion/ws/video', headers: { upgrade: 'websocket' } })).allow, true)
-  assert.equal(guard.guard(nonLoop({ method: 'GET', url: '/__lysmor-companion/ws/video', headers: { upgrade: 'websocket', authorization: 'Bearer tk-123' } })).allow, true)
+  assert.equal(guard.guard(reqOf({ method: 'GET', url: '/__lysmor-companion/ws/probe', headers: { upgrade: 'websocket' } })).allow, true)
+  assert.equal(guard.guard(nonLoop({ method: 'GET', url: '/__lysmor-companion/ws/probe', headers: { upgrade: 'websocket', authorization: 'Bearer tk-123' } })).allow, true)
 })
 
 test('限流默认口径 M4：asr 容量 10 补充 10/min；tts/say 容量 30 补充 30/min（retryAfterMs 对应补 1 个令牌）', () => {
@@ -602,27 +602,10 @@ function makeUpgradeCtx() {
   }
 }
 
-test('路由级 M2 WS Upgrade：回环带跨源 Origin → 403；非回环无 token → 403；非回环有效 token 放行进入代理', async () => {
+test('旧 8003 视频面板升级代理已移除（不再注册 ws/video）', async () => {
   await withPlugin(async ({ h }) => {
-    const up = h.rec.upgrades.find((u) => u.path === '/__lysmor-companion/ws/video')
-    assert.ok(up && typeof up.handler === 'function', '应注册 ws/video upgrade handler')
-    const makeSocket = () => ({ written: [], destroyed: false, write(s) { this.written.push(String(s)) }, destroy() { this.destroyed = true }, on() {}, pipe() {} })
-    const callUpgrade = (headers, remoteAddress) => {
-      const socket = makeSocket()
-      const req = { method: 'GET', url: '/__lysmor-companion/ws/video', headers: Object.assign({ host: '127.0.0.1', upgrade: 'websocket' }, headers), socket: { remoteAddress } }
-      up.handler(req, socket, Buffer.alloc(0))
-      return socket
-    }
-    const evil = callUpgrade({ origin: 'http://evil.example' }, '127.0.0.1')
-    assert.ok(evil.written.some((x) => /403/.test(x)), '回环跨源 Upgrade 必须被插件守卫 403：' + JSON.stringify(evil.written))
-    assert.equal(evil.destroyed, true)
-    const remote = callUpgrade({}, '10.1.2.3')
-    assert.ok(remote.written.some((x) => /403/.test(x)), '非回环无 token Upgrade 必须 403')
-    assert.equal(remote.destroyed, true)
-    const allowedSocket = callUpgrade({ 'x-lysmor-token': 'tk-123', origin: 'http://127.0.0.1' }, '10.1.2.3')
-    await new Promise((r) => setTimeout(r, 30))
-    assert.ok(!allowedSocket.written.some((x) => /403/.test(x)), '有效 token 的同源 Upgrade 不应被守卫 403：' + JSON.stringify(allowedSocket.written))
-  }, { token: 'tk-123', fetchStub: refuseFetch, config: { panels: { video: 1 } }, ctxFactory: makeUpgradeCtx })
+    assert.equal((h.rec.upgrades || []).some((u) => u.path === '/__lysmor-companion/ws/video'), false, '旧 ws/video 升级代理应已移除')
+  })
 })
 
 test('路由级 config M1：secretKey/privateKey/嵌套对象/数组脱敏为 ***（保留结构且响应无明文）；POST *** 还原旧值并接受新增键', async () => {

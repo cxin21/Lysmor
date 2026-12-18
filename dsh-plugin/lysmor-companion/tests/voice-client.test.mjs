@@ -33,7 +33,9 @@ test('P1：播放器有 enqueue（追加不打断）与代际号；watcher 用 e
 })
 
 test('P2：免提 VAD 参数与打断接线', () => {
-  assert.ok(src.includes('var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 700'), '通话门限与 0.7s 静音断句必须写死在可审计的位置')
+  assert.ok(src.includes('var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 1800'), '通话门限与默认 1.8s 静音断句必须写死在可审计的位置')
+  assert.ok(src.includes('asrCfg.silenceMs'), 'startVad 必须读取 /voice/status 下发的静音等待配置')
+  assert.ok(src.includes('asrCfg.maxSegmentMs'), 'startVad 必须读取 /voice/status 下发的单段上限配置')
   const vad = slice('function startVad(callKind) {', 'function endCall() {')
   assert.ok(vad.includes('echoCancellation: true'), '免提必须请求回声消除（外放场景）')
   assert.ok(vad.includes('v.barge.frame('), '打断必须走 L1 状态机（duck→suspend→commit/resume）')
@@ -74,9 +76,14 @@ test('互斥：语音 / 视频同一时刻只允许一个会话运行；打断�
   assert.ok(vad.includes('herVoiceMode(ck)'), '通话必须按类型切宿主模式（voice / video）')
   const watcher = slice('function HerSpeakWatcher() {', 'function applyVoice(ctx) {')
   assert.ok(watcher.includes('if (it.cut) { SPEECH.stop(); chainRef.current = Promise.resolve(); return }'), '队列 cut 必须立刻停播并清未播')
-  const panel = slice('function VideoPanel(props) {', 'function HerVideoCall() {')
-  assert.ok(panel.includes('streamRef.current.getTracks().forEach'), '视频窗卸载必须停摄像头')
-  assert.ok(panel.includes('audioRef.current.pause()'), '视频窗卸载必须停播放')
+  const vcall = slice('function HerVideoCall() {', 'function sidOfNow() {')
+  assert.ok(vcall.includes('getUserMedia({ video: { width: 320, height: 240 }, audio: false })'), '视频通话使用本地摄像头画中画')
+  assert.ok(vcall.includes('streamRef.current = st'), '视频通话必须持有本地摄像头流')
+  assert.ok(vcall.includes('st.getTracks().forEach'), '视频窗卸载必须停摄像头')
+  for (const legacy of ['toggleRec', 'VideoPanel', 'CompanionView', '说一句', '按住说话', '停止说话', '停止录音', 'videoAudio', 'wsVideo', 'videoJson', 'videoLook', 'ws/video', 'video/audio', 'video/json', 'video/look']) {
+    assert.equal(src.includes(legacy), false, '旧说一句/按住说话或 8003 旧视频舞台残留必须清除：' + legacy)
+  }
+  assert.equal((src.match(/data-lysmor-call':/g) || []).length, 2, '只保留语音/视频通话两个入口')
   assert.ok(src.includes('function herSetHandsfreeLocal(v)'), '免提状态函数必须存在（此前只有调用没有定义，免提会 ReferenceError）')
 })
 

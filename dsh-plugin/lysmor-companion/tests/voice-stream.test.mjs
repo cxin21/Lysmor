@@ -183,21 +183,32 @@ test('P1：流式逐句入队、工作轮不念中间说明、轮末只念最后
   assert.equal(finalText.length, 1, '轮末只念最后一条')
   assert.equal(finalText[0].text, '改好了，两处都收口了。')
 
-  // 切到视频通话：立刻打断并清队列，之后不再朗读
+  // 切到视频通话：同一条 DSH 通话链路继续自动朗读（不 cut）
   const vid = await call(routes, '/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: 's-stream', mode: 'video' } })
   assert.equal(vid.json.mode, 'video')
   const vidCut = await takeSince()
-  assert.equal(vidCut.length, 1)
-  assert.equal(vidCut[0].cut, true, '切到视频通话必须打断语音')
+  assert.equal(vidCut.length, 0, '切到视频通话不应打断朗读')
   emitStream('s-stream', { type: 'start', attemptId: 'a3', revision: 1, turn: 3, step: 1 })
-  emitStream('s-stream', { type: 'chunk', attemptId: 'a3', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: '视频通话期间这句话不该被念。' } })
+  emitStream('s-stream', { type: 'chunk', attemptId: 'a3', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: '视频通话期间这句话也要念出来。然后' } })
   await wait(30)
-  assert.deepEqual((await takeSince()).filter((x) => x.text), [], '视频通话期间零朗读（两个会话不能同时运行）')
+  const vidSpeak = await takeSince()
+  assert.equal(vidSpeak.filter((x) => x.text).length, 1, '视频通话期间继续自动朗读')
+
+  // 离开通话（off）：立刻打断并清队列，之后不再朗读
+  const off = await call(routes, '/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: 's-stream', mode: 'off' } })
+  assert.equal(off.json.mode, 'off')
+  const offCut = await takeSince()
+  assert.equal(offCut.length, 1)
+  assert.equal(offCut[0].cut, true, '离开通话必须打断语音')
+  emitStream('s-stream', { type: 'start', attemptId: 'a4', revision: 1, turn: 4, step: 1 })
+  emitStream('s-stream', { type: 'chunk', attemptId: 'a4', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: '挂断以后这句话不该被念。' } })
+  await wait(30)
+  assert.deepEqual((await takeSince()).filter((x) => x.text), [], '离开通话后零朗读')
 
   // 回到语音会话：恢复朗读
   await call(routes, '/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: 's-stream', mode: 'voice' } })
-  emitStream('s-stream', { type: 'start', attemptId: 'a4', revision: 1, turn: 4, step: 1 })
-  emitStream('s-stream', { type: 'chunk', attemptId: 'a4', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: '回来以后我们继续说话吧，我在听呢。你说吧。' } })
+  emitStream('s-stream', { type: 'start', attemptId: 'a5', revision: 1, turn: 5, step: 1 })
+  emitStream('s-stream', { type: 'chunk', attemptId: 'a5', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: '回来以后我们继续说话吧，我在听呢。你说吧。' } })
   await wait(30)
   const back = await takeSince()
   assert.equal(back.filter((x) => x.text).length, 1, '回到语音会话后必须恢复朗读')

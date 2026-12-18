@@ -1866,7 +1866,7 @@ export function apply(ctx) {
     return blocks.map(b => (b && b.type === 'text' ? String(b.text || '') : '')).join(' ').trim()
   }
   // 语音会话模式（每会话内存态，不落盘）：'voice' 语音对话进行中；'video' 视频通话；'off' 都没有。
-  // 朗读只在 'voice' 下发生——普通打字对话不自动朗读（不是所有回复都转语音）。
+  // 朗读只在 'voice'/'video' 通话下发生——普通打字对话不自动朗读（不是所有回复都转语音）。
   const voiceMode = new Map()
   // 打断/清队列：浏览器下一次轮询拿到 {cut:true} 就立刻停播并丢掉未播分块。
   function cutSpeech(sid) {
@@ -1879,7 +1879,7 @@ export function apply(ctx) {
     const m = (mode === 'voice' || mode === 'video') ? mode : 'off'
     const prev = voiceMode.get(sid) || 'off'
     voiceMode.set(sid, m)
-    if (m !== 'voice') { cancelSpeechStream(sid); cutSpeech(sid) }
+    if (m === 'off') { cancelSpeechStream(sid); cutSpeech(sid) }
     if (m === 'voice') {
       try { if ((loadConfig().talk || {}).enabled === true) startTalkEnsure(sid) } catch { /* talk 启动失败不影响语音对话 */ }
     } else if (prev === 'voice') {
@@ -1948,7 +1948,8 @@ export function apply(ctx) {
     }
     const st = getStore()[key] || {}
     if (!talking && !st.bound) return null
-    if ((voiceMode.get(key) || 'off') !== 'voice') return null
+    const callMode = voiceMode.get(key) || 'off'
+    if (callMode !== 'voice' && callMode !== 'video') return null
     const cfg = loadConfig()
     const v = resolveVoice(cfg)
     if (!v.enabled || !v.autoSpeak) return null
@@ -4059,51 +4060,6 @@ export function apply(ctx) {
         res.end(buf)
       } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
     }
-    const registerWsBridge = (pathName, basePath, makeTarget) => {
-      const reg = webCtx.webServer && webCtx.webServer.registerUpgrade
-      if (typeof reg !== 'function') return
-      webCtx.effect(() => webCtx.webServer.registerUpgrade({
-        path: pathName,
-        handler: (req, socket, head) => {
-          let wsVerdict = null
-          try { wsVerdict = routeGuard.guard(req) } catch (e) {
-            try { healthService.recordIncident(e) } catch { /* ignore */ }
-            wsVerdict = { allow: false, status: 403 }
-          }
-          if (!wsVerdict || wsVerdict.allow !== true) {
-            try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n') } catch { /* ignore */ }
-            try { socket.destroy() } catch { /* ignore */ }
-            return
-          }
-          try {
-            const cfg = loadConfig()
-            const target = makeTarget(cfg)
-            const t = new URL(target.base + basePath)
-            const q = String(req.url || '').includes('?') ? String(req.url).slice(String(req.url).indexOf('?')) : ''
-            const upstream = net.connect(Number(t.port) || 80, t.hostname, () => {
-              const lines = ['GET ' + t.pathname + q + ' HTTP/1.1']
-              const hdrs = req.headers || {}
-              for (const k of Object.keys(hdrs)) {
-                if (['host', 'connection', 'upgrade', 'keep-alive', 'proxy-connection', 'transfer-encoding'].includes(k)) continue
-                const v = hdrs[k]
-                if (Array.isArray(v)) for (const x of v) lines.push(k + ': ' + x)
-                else if (v != null) lines.push(k + ': ' + v)
-              }
-              lines.push('Host: ' + t.host)
-              lines.push('Connection: Upgrade')
-              if (req.headers.upgrade) lines.push('Upgrade: ' + req.headers.upgrade)
-              if (target.auth) lines.push('X-Lysmor-Proxy: 1')
-              upstream.write(lines.join('\r\n') + '\r\n\r\n')
-              if (head && head.length) upstream.write(head)
-              socket.pipe(upstream)
-              upstream.pipe(socket)
-            })
-            upstream.on('error', () => { try { socket.destroy() } catch {} })
-            socket.on('error', () => { try { upstream.destroy() } catch {} })
-          } catch { try { socket.destroy() } catch {} }
-        },
-      }), 'lysmor-companion: ws bridge ' + pathName)
-    }
     const gatewayGet = async (u) => {
       const cfg = loadConfig()
       const repo = repoRootOf(cfg)
@@ -4432,42 +4388,6 @@ export function apply(ctx) {
       },
     })), 'lysmor-companion: media proxy route')
 
-    registerWsBridge('/__lysmor-companion/ws/video', '/ws', (cfg) => ({ base: videoBaseOf(cfg) }))
-
-    const videoJsonProxy = async (req, res) => {
-      try {
-        const u = new URL(req.url || '/', 'http://127.0.0.1')
-        const p = String(u.searchParams.get('path') || '')
-        const method = req.method === 'POST' ? 'POST' : 'GET'
-        const allowGet = ['/api/mood', '/api/history', '/api/settings', '/api/companion/state', '/api/companion/status', '/api/camera_source', '/api/pet-line', '/api/she-state', '/api/her-notes', '/api/live2d_arch']
-        const allowPost = ['/api/companion/toggle', '/api/companion/panic', '/api/companion/flush', '/api/pet-touch', '/api/pet-say', '/api/settings', '/api/camera_source', '/api/her-notes']
-        if ((method === 'GET' ? allowGet : allowPost).indexOf(p) < 0) { sendJson(res, 400, { ok: false, error: 'path not allowed' }); return }
-        const cfg = loadConfig()
-        const body = method === 'POST' ? await readJsonBody(req) : null
-        const r = await fetch(videoBaseOf(cfg) + p, method === 'POST' ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(9000) } : { signal: AbortSignal.timeout(9000) })
-        const data = await r.json().catch(() => null)
-        sendJson(res, 200, { ok: r.ok, status: r.status, data })
-      } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
-    }
-    webCtx.effect(() => webCtx.webServer.register(guardRoute({
-      kind: 'exact', path: '/__lysmor-companion/video/json',
-      handler: videoJsonProxy,
-    })), 'lysmor-companion: video json proxy')
-
-    const videoBinaryProxy = async (req, res, upstreamPath, ctype) => {
-      try {
-        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return }
-        const cfg = loadConfig()
-        const raw = await readRawBody(req, 15 * 1024 * 1024)
-        const r = await fetch(videoBaseOf(cfg) + upstreamPath, { method: 'POST', headers: { 'content-type': String(req.headers['content-type'] || ctype || 'application/octet-stream') }, body: raw, signal: AbortSignal.timeout(120000) })
-        const data = await r.json().catch(() => null)
-        sendJson(res, 200, { ok: r.ok, status: r.status, data })
-      } catch (e) { sendJson(res, 502, { ok: false, error: String((e && e.message) || e) }) }
-    }
-    webCtx.effect(() => webCtx.webServer.register(guardRoute({
-      kind: 'exact', path: '/__lysmor-companion/video/audio',
-      handler: (req, res) => videoBinaryProxy(req, res, '/api/voice', 'audio/webm'),
-    })), 'lysmor-companion: video voice proxy')
     // ---- 语音面路由（MiMo TTS / ASR；同源，浏览器端用来听她说话 + 说话给她听）----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
       kind: 'exact', path: '/__lysmor-companion/voice/status',
@@ -5290,11 +5210,7 @@ export function apply(ctx) {
       kind: 'prefix', path: '/__lysmor-companion/live2d',
       handler: (req, res) => serveLive2dAsset(req, res),
     })), 'lysmor-companion: live2d assets')
-    webCtx.effect(() => webCtx.webServer.register(guardRoute({
-      kind: 'exact', path: '/__lysmor-companion/video/look',
-      handler: (req, res) => videoBinaryProxy(req, res, '/api/look', 'image/jpeg'),
-    })), 'lysmor-companion: video look proxy')
-    // ---- OpenAI 兼容代理：鱼脑 -> 本插件 -> 宿主 llm.stream() ----
+        // ---- OpenAI 兼容代理：鱼脑 -> 本插件 -> 宿主 llm.stream() ----
     // B1 根因：鱼脑是服务端到服务端调用，手里没有浏览器 cookie；宿主 webServer 路由默认
     // auth:'required'，请求在到达插件前就被 401 拦掉（与 token 无关，桌面端也没有 token 可给）。
     // 修法：显式声明 auth:'anonymous' 放行宿主闸门，再在 handler 内做两道自证——

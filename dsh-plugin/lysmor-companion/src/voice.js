@@ -122,6 +122,8 @@ export const VOICE_DEFAULTS = {
   asr: {
     language: 'zh',             // auto / zh / en
     maxBytes: 10 * 1024 * 1024, // MiMo 文档：base64 后 ≤ 10MB
+    silenceMs: 1800,            // 静音等待：说话停顿超过该时长才判说完
+    maxSegmentMs: 30000,        // 单段最长语音（毫秒）
   },
 }
 
@@ -180,6 +182,8 @@ export function voiceStatus(cfg, env) {
   const asrPreview = !!(depAsr.preview)
   const asrPreviewMinMs = asrNum(depAsr.previewMinMs, 400)
   const asrReopenMs = asrNum(depAsr.reopenMs, 800)
+  const asrSilenceMs = asrNum(depAsr.silenceMs, 1800)
+  const asrMaxSegmentMs = asrNum(depAsr.maxSegmentMs, 30000)
   const asrMode = String(depAsr.mode || 'final')
   const blockers = []
   if (!v.enabled) blockers.push('voice.enabled = false（配置里未开启语音）')
@@ -207,7 +211,7 @@ export function voiceStatus(cfg, env) {
       lowLatency: v.tts.stream !== false,
       note: v.tts.stream === false ? 'tts.stream=false，走一次性合成' : '流式固定用 mimo-v2.5-tts；design/clone 模式不参与流式',
     },
-    asr: { model: ASR_MODEL, language: v.asr.language, preview: asrPreview, previewMinMs: asrPreviewMinMs, reopenMs: asrReopenMs, mode: asrMode },
+    asr: { model: ASR_MODEL, language: v.asr.language, preview: asrPreview, previewMinMs: asrPreviewMinMs, reopenMs: asrReopenMs, mode: asrMode, silenceMs: asrSilenceMs, maxSegmentMs: asrMaxSegmentMs },
     autoSpeak: v.autoSpeak,
     voicePromptChars: String(v.design.prompt || '').length,
     blockers,

@@ -23,10 +23,6 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     restore: '/__lysmor-companion/config/restore-fish',
     rational: '/__lysmor-companion/rational',
     media: '/__lysmor-companion/media',
-    videoJson: '/__lysmor-companion/video/json',
-    videoAudio: '/__lysmor-companion/video/audio',
-    videoLook: '/__lysmor-companion/video/look',
-    wsVideo: '/__lysmor-companion/ws/video',
     voiceStatus: '/__lysmor-companion/voice/status',
     voiceTts: '/__lysmor-companion/voice/tts',
     voiceAsr: '/__lysmor-companion/voice/asr',
@@ -1583,7 +1579,6 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     { id: 'memory', label: '心迹', desc: '8006 星图 / 遗忘曲线 / 记忆库 / 脑区' },
     { id: 'home', label: '居所', desc: '大平层 2D/3D 原生绘制、房间、环境与事件' },
     { id: 'gallery', label: '创作', desc: '画作、简笔画、她的笔记、出画（阻塞如实标注）' },
-    { id: 'companion', label: '相伴', desc: '视频通话与 Live2D 形象（即点即开）' },
     { id: 'system', label: '系统', desc: '配置/模型、服务、权限、运行时、鱼脑与阻塞清单' },
   ]
   function paneDef(id) { for (var i = 0; i < PANES.length; i++) if (PANES[i].id === id) return PANES[i]; return PANES[0] }
@@ -2525,155 +2520,6 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     return jsx('svg', { viewBox: '0 0 150 170', className: 'lx-pet-svg', role: 'img', 'aria-label': 'Coo 占位形象预览' }, [jsx('rect', { key: 'bg', x: 0, y: 0, width: 150, height: 170, rx: 18, fill: bg }), ...kids])
   }
 
-  // ---------------- 相伴 ----------------
-  function CompanionView() {
-    var f = useFetch(API.studio + '?view=companion', 10000)
-    var d = f.data || {}
-    var video = d.video || {}
-    var state = (video.state && video.state.data) || {}
-    var settings = (video.settings && video.settings.data) || {}
-    var hist = (video.history && video.history.data) || {}
-    return jsx(VideoPanel, { key: 'v', state: state, settings: settings, hist: hist, reload: f.reload })
-  }
-  function VideoPanel(props) {
-    var st = props.state || {}
-    var hist = props.hist || {}
-    var settings = props.settings || {}
-    var s2 = react.useState('')
-    var status = s2[0]; var setStatus = s2[1]
-    var s3 = react.useState(false)
-    var connected = s3[0]; var setConnected = s3[1]
-    var wsRef = react.useRef(null)
-    var audioRef = react.useRef(null)
-    var s4 = react.useState('')
-    var caption = s4[0]; var setCaption = s4[1]
-    var camRef = react.useRef(null)
-    var streamRef = react.useRef(null)
-    var s5 = react.useState(false)
-    var camOn = s5[0]; var setCamOn = s5[1]
-    var s6 = react.useState(false)
-    var rec = s6[0]; var setRec = s6[1]
-    var mediaRef = react.useRef(null)
-    var chunksRef = react.useRef([])
-    var post = useJsonPost()
-    react.useEffect(function () {
-      var proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      var sid = 'dsh-ui-' + Date.now()
-      var ws = new WebSocket(proto + '//' + location.host + API.wsVideo + '?sid=' + encodeURIComponent(sid) + '&panel=1')
-      wsRef.current = ws
-      ws.onopen = function () { setConnected(true); setStatus('已连接 8003 /ws（经插件同源代理，panel=1 静音观察）') }
-      ws.onerror = function () { setStatus('WebSocket 连接失败：8003 或插件 upgrade 路由不可用') }
-      ws.onclose = function () { setConnected(false) }
-      ws.onmessage = function (ev) {
-        var m = null; try { m = JSON.parse(ev.data) } catch (e) { return }
-        if (m.type === 'status') setStatus('状态：' + text(m.status || m.value))
-        else if (m.type === 'audio' && m.audio) { if (audioRef.current) { audioRef.current.src = 'data:audio/mp3;base64,' + m.audio; audioRef.current.play().catch(function () {}) } }
-        else if (m.type === 'error') setStatus('鱼脑错误：' + text(m.error || m.message))
-        else if (m.type === 'hello' || m.type === 'ready') setStatus('8003 已就绪')
-      }
-      return function () {
-        try { ws.close() } catch (e) {}
-        try { if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' } } catch (e) {}
-        try { if (streamRef.current) streamRef.current.getTracks().forEach(function (t) { t.stop() }) } catch (e) {}
-        try { if (mediaRef.current && mediaRef.current.state && mediaRef.current.state !== 'inactive') mediaRef.current.stop() } catch (e) {}
-        try { if (mediaRef.current && mediaRef.current.stream) mediaRef.current.stream.getTracks().forEach(function (t) { t.stop() }) } catch (e) {}
-        streamRef.current = null
-        mediaRef.current = null
-      }
-    }, [])
-    function startCam() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setCaption('浏览器不支持 getUserMedia'); return }
-      navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(function (stream) {
-        streamRef.current = stream
-        if (camRef.current) { camRef.current.srcObject = stream; camRef.current.play().catch(function () {}) }
-        setCamOn(true)
-      }).catch(function (e) { setCaption('摄像头不可用：' + String((e && e.message) || e)) })
-    }
-    function shoot() {
-      var v = camRef.current; if (!v || !v.videoWidth) { setCaption('请先打开摄像头'); return }
-      var c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * v.videoHeight / v.videoWidth)
-      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
-      c.toBlob(function (blob) {
-        if (!blob) { setCaption('抓帧失败'); return }
-        fetch(API.videoLook, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob }).then(function (r) { return r.json() }).then(function (r) {
-          setCaption(r && r.ok ? ('她看到：' + text((r.data && r.data.caption) || '')) : ('抓帧失败：' + text((r && r.error) || '未知')))
-        }).catch(function (e) { setCaption('抓帧失败：' + String((e && e.message) || e)) })
-      }, 'image/jpeg', 0.78)
-    }
-    function toggleRec() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus('浏览器不支持录音'); return }
-      if (rec) { if (mediaRef.current) mediaRef.current.stop(); setRec(false); return }
-      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-        var mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '' })
-        chunksRef.current = []
-        mr.ondataavailable = function (e) { if (e.data && e.data.size) chunksRef.current.push(e.data) }
-        mr.onstop = function () {
-          stream.getTracks().forEach(function (t) { t.stop() })
-          var blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' })
-          if (blob.size < 1000) { setStatus('录音太短（<1000B），8003 会拒绝'); return }
-          setStatus('上传语音到 8003 /api/voice…')
-          fetch(API.videoAudio, { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob }).then(function (r) { return r.json() }).then(function (r) {
-            if (r && r.ok && r.data) {
-              setStatus('转写：' + text(r.data.transcript || '—') + ' · 回复：' + text(r.data.text || '—'))
-              if (r.data.audio && audioRef.current) { audioRef.current.src = 'data:audio/mp3;base64,' + r.data.audio; audioRef.current.play().catch(function () {}) }
-            } else setStatus('语音失败：' + text((r && r.error) || '未知'))
-          }).catch(function (e) { setStatus('语音失败：' + String((e && e.message) || e)) })
-        }
-        mediaRef.current = mr
-        mr.start()
-        setRec(true)
-      }).catch(function (e) { setStatus('麦克风不可用：' + String((e && e.message) || e)) })
-    }
-    function act(action, body, label) {
-      post.run(API.videoJson + '?path=' + encodeURIComponent(action), body || {}, label).then(function (r) { if (r) { setStatus(label + '：' + JSON.stringify(r.data || r)); props.reload && props.reload() } })
-    }
-    if (props.compact) {
-      return jsx('div', { className: 'lh-call-body' }, [
-        jsx('div', { key: 'stage', className: 'lh-call-stage' }, [
-          jsx(HerStage, { key: 'st' }),
-          jsx('video', { key: 'v', ref: camRef, className: camOn ? 'lh-call-pip' : 'lx-hidden', muted: true, playsInline: true }),
-          jsx('div', { key: 's', className: 'lh-call-status' }, [
-            jsx('div', { key: 'a', className: 'lh-call-line' }, status || '正在连接 8003…'),
-            caption ? jsx('div', { key: 'b', className: 'lh-call-line' }, caption) : null,
-          ]),
-          jsx('audio', { key: 'au', ref: audioRef, className: 'lx-hidden' }),
-        ]),
-        jsx('div', { key: 'ctl', className: 'lh-call-ctl' }, [
-          jsx('button', { key: 'm', type: 'button', className: 'lh-call-btn', 'data-on': rec, onClick: toggleRec }, rec ? '停止说话' : '说一句'),
-          jsx('button', { key: 'c', type: 'button', className: 'lh-call-btn', 'data-on': camOn, onClick: startCam }, camOn ? '摄像头已开' : '打开摄像头'),
-          jsx('button', { key: 'l', type: 'button', className: 'lh-call-btn', disabled: !camOn, onClick: shoot }, '看看她'),
-          jsx('button', { key: 'x', type: 'button', className: 'lh-call-btn danger', onClick: function () { if (props.onClose) props.onClose() } }, '挂断'),
-        ]),
-      ])
-    }
-    return jsx('div', { className: 'lx-grid two' }, [
-      jsx(Card, { key: 'stage', title: '视频通话 · 原生舞台', badge: jsx(Pill, { key: 'b', tone: connected ? 'ok' : 'bad', dot: true }, connected ? 'WS 已连接' : 'WS 未连接') }, [
-        jsx('div', { key: 's', className: 'lx-stage' }, [
-          jsx('div', { key: 'o', className: 'st-orb' }),
-          jsx('div', { key: 't', className: 'st-title' }, '她的视频舞台'),
-          jsx('div', { key: 'd', className: 'st-sub' }, 'Live2D 素材缺失：不显示假模型。视频通话的语音、字幕与陪玩控制仍走真实 8003。'),
-          jsx('div', { key: 'st', className: 'st-sub' }, status || '等待连接…'),
-          caption ? jsx('div', { key: 'c', className: 'st-sub' }, caption) : null,
-          jsx('audio', { key: 'a', ref: audioRef, controls: true, className: 'lx-hidden' }),
-        ]),
-        jsx('div', { key: 'cam', className: 'lx-row' }, [
-          jsx('button', { key: 'b', type: 'button', className: 'lx-btn', onClick: startCam }, camOn ? '摄像头已开' : '打开摄像头'),
-          jsx('button', { key: 's', type: 'button', className: 'lx-btn', onClick: shoot, disabled: !camOn }, '抓一帧给她看'),
-          jsx('button', { key: 'r', type: 'button', className: rec ? 'lx-btn danger' : 'lx-btn', onClick: toggleRec }, rec ? '停止录音' : '按住说话（点击开始）'),
-        ]),
-        jsx('video', { key: 'v', ref: camRef, className: camOn ? 'lx-video' : 'lx-hidden', muted: true, playsInline: true }),
-        jsx('div', { key: 'meta', className: 'lx-note' }, '设置：视觉间隔 ' + text(settings.vision_interval_ms) + 'ms · 最大 token ' + text(settings.vision_max_tokens) + ' · 摄像头模式 ' + text(settings.camera_mode) + ' · 采集间隔 ' + text(settings.camera_interval_ms) + 'ms'),
-      ]),
-      jsx(Card, { key: 'text', title: '对话入口 · 已迁到 DSH 原生会话' }, [
-        jsx('div', { key: 'l', className: 'lx-note' }, '对话只在中央 DSH 会话区进行：插件把身份、此刻情绪生理与相关记忆注入那里，并把这一轮写回鱼脑。这里不再提供第二个聊天输入框。'),
-        jsx('div', { key: 'act', className: 'lx-row' }, [
-          jsx('button', { key: 'f', type: 'button', className: 'lx-btn', onClick: function () { act('/api/companion/flush', { clear: true }, '转写冲刷') } }, '清空转写'),
-        ]),
-        jsx('div', { key: 'st', className: 'lx-note' }, '当前：on=' + String(st.on) + ' · play=' + String(st.play) + ' · video_clients=' + text(st.video_clients) + ' · pet_clients=' + text(st.pet_clients) + ' · overlay_pids=' + JSON.stringify(st.overlay_pids || [])),
-        hist && hist.items ? jsx('div', { key: 'h', className: 'lx-note' }, '历史：' + JSON.stringify(hist).slice(0, 240)) : null,
-      ]),
-    ])
-  }
   function SystemView() {
     var f = useFetch(API.studio + '?view=system', 8000)
     var d = f.data || {}
@@ -2887,7 +2733,6 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     else if (pane === 'memory') body = jsx(MemoryView, {})
     else if (pane === 'home') body = jsx(HomeView, {})
     else if (pane === 'gallery') body = jsx(GalleryView, {})
-    else if (pane === 'companion') body = jsx(CompanionView, {})
     else if (pane === 'system') body = jsx(SystemView, {})
     return jsx('div', { className: 'lx', 'data-lysmor-view': pane }, [
       jsx('header', { className: 'lx-head', key: 'h' }, [
@@ -4150,9 +3995,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     ])
   }
   // JavaScript 的键名与 DSH 输入坞一致：只注册「她」一个按钮。
-  // 通话：麦克风常开（本地 RMS VAD，静音 0.7s 自动断句）→ ASR → 写进 DSH 输入框并提交；
+  // 通话：麦克风常开（本地 RMS VAD，默认静音 1.8s 自动断句，可用 voice.asr.silenceMs 调整）→ ASR → 写进 DSH 输入框并提交；
   // 她的回复按句流式朗读，播放中检测到用户说话立即打断并回到聆听。挂断才算结束。
-  var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 700, minSpeechMs: 350, maxSegmentMs: 15000, intervalMs: 80 }
+  var VAD = { threshold: 0.045, duringSpeech: 0.09, silenceMs: 1800, minSpeechMs: 350, maxSegmentMs: 30000, intervalMs: 80 }
   function HerDock(props) {
     var sid = sessionIdOf(props)
     var sBound = react.useState(null); var bound = sBound[0]; var setBound = sBound[1]
@@ -4466,6 +4311,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           preview: asrCfg.preview === true,
           previewMinMs: isNum(asrCfg.previewMinMs) && asrCfg.previewMinMs >= 0 ? asrCfg.previewMinMs : 400,
           reopenMs: isNum(asrCfg.reopenMs) && asrCfg.reopenMs >= 0 ? asrCfg.reopenMs : 800,
+          silenceMs: isNum(asrCfg.silenceMs) && asrCfg.silenceMs >= 300 ? asrCfg.silenceMs : 1800,
+          maxSegmentMs: isNum(asrCfg.maxSegmentMs) && asrCfg.maxSegmentMs >= 3000 ? asrCfg.maxSegmentMs : 30000,
           speakerProbeTimeoutMs: speakerProbeTimeoutMs,
           // M7 Stage 1：/voice/status 同步注入；引擎不再异步拉 /config。
           addressee: {
@@ -4561,8 +4408,8 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
               threshold: VAD.threshold,
               duringSpeech: VAD.duringSpeech,
               minSpeechMs: VAD.minSpeechMs,
-              silenceMs: VAD.silenceMs,
-              maxSegmentMs: VAD.maxSegmentMs,
+              silenceMs: acfg.silenceMs,
+              maxSegmentMs: acfg.maxSegmentMs,
               barge: v.barge,
               isPlayback: function () { return SPEECH.isAudible() },
               markMsg: markMsg,

@@ -85,11 +85,10 @@ const EXPECTED = [
   { pane: 'memory', label: '心迹' },
   { pane: 'home', label: '居所' },
   { pane: 'gallery', label: '创作' },
-  { pane: 'companion', label: '相伴' },
   { pane: 'system', label: '系统' },
 ]
 
-test('client.js 真跑：九模块页签只在「她」接入当前会话时注册（同源 bound，解绑即撤）', async () => {
+test('client.js 真跑：八模块页签只在「她」接入当前会话时注册（同源 bound，解绑即撤）', async () => {
   const state = { bound: true }
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, bound: state.bound, rational: false }) })
   const bundle = loadClientBundle(fetchImpl)

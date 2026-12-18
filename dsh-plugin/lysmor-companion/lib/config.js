@@ -118,6 +118,9 @@ export const DEFAULTS = {
       preview: false,
       previewMinMs: 400,
       reopenMs: 800,
+      // 2026-12-18 语音体验：默认静音等待 1800ms 才判说完（原 700ms 会在自然停顿处提前提交）；单段上限 30000ms。
+      silenceMs: 1800,
+      maxSegmentMs: 30000,
     },
   },
   art: {
@@ -193,6 +196,8 @@ const NUM_RANGES = {
   'voice.tts.cacheSize': [1, 4096, true],
   'voice.asr.previewMinMs': [0, 10000, true],
   'voice.asr.reopenMs': [0, 30000, true],
+  'voice.asr.silenceMs': [300, 10000, true],
+  'voice.asr.maxSegmentMs': [3000, 120000, true],
   'obs.sampleRate': [0, 1, false],
   'playback.concurrency': [1, 4, true],
   'voice.asr.maxBytes': [1024, 10485760, true],
@@ -881,6 +886,8 @@ export function configMeta(cfg) {
           { key: 'voice.speakMaxChars', label: '每轮朗读总字数上限（0=不限）', type: 'number', min: 0, max: 20000, step: 100, value: cfg.voice.speakMaxChars, source: 'config.json → voice.speakMaxChars', desc: 'H-4：每个 W 线 turn 实际送入 TTS 的朗读文本上限（按码点计、句末优先截断；写回与记忆仍保留完整文本）。默认 800，长报告只念前缀，其余在屏幕上。0 = 不限制。' },
           { key: 'voice.streamSpeak', label: '流式投机朗读', type: 'boolean', value: cfg.voice.streamSpeak !== false, source: 'config.json → voice.streamSpeak', desc: '开启时边生成边念（检测到工作轮/工具调用会撤回未播旁白）；关闭则整轮静音、只在轮末朗读最终回复。' },
           { key: 'voice.graceMs', label: '首句投机窗口（毫秒）', type: 'number', min: 0, max: 5000, step: 50, value: cfg.voice.graceMs, source: 'config.json → voice.graceMs', desc: '流式首句入队前等待的窗口；窗口内出现工具调用则丢弃该旁白。' },
+          { key: 'voice.asr.silenceMs', label: '静音断句等待（毫秒）', type: 'number', min: 300, max: 10000, step: 100, value: cfg.voice.asr.silenceMs, source: 'config.json → voice.asr.silenceMs', desc: '说话停顿达到该时长才判说完并提交；默认 1800ms（原 700ms 太短，会在自然停顿处截断）。' },
+          { key: 'voice.asr.maxSegmentMs', label: '单段最长语音（毫秒）', type: 'number', min: 3000, max: 120000, step: 1000, value: cfg.voice.asr.maxSegmentMs, source: 'config.json → voice.asr.maxSegmentMs', desc: '连续说话超过该时长强制切段；默认 30000ms。' },
           { key: 'playback.concurrency', label: '播放并发数', type: 'number', min: 1, max: 4, step: 1, value: (cfg.playback && cfg.playback.concurrency != null) ? cfg.playback.concurrency : 2, source: 'config.json → playback.concurrency', desc: 'TTS 预取/播放并发上限（1..4，默认 2）；实际播放队列按该值并行。' },
         ],
         voice: (() => { try { return voiceStatus(cfg) } catch (e) { return { ok: false, error: String(e && e.message || e) } } })(),

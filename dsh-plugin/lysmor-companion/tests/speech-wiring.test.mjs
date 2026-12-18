@@ -753,18 +753,38 @@ voiceTest('H-2 think 前缀 final：流式剥离后已入队，轮末不重复�
   } finally { s.env.cleanup() }
 })
 
-test('H-3 G2：grace 窗口内切 video → 清旧 graceTimer + cut，cut 后不再出现 text 入队', () => withSharedConfig({ voice: { graceMs: 80 } }, async () => {
+test('H-3 G2：grace 窗口内切 off → 清旧 graceTimer + cut，cut 后不再出现 text 入队', () => withSharedConfig({ voice: { graceMs: 80 } }, async () => {
   const s = await setupSpeech({ sid: 's-h3-g2' })
   try {
     await s.start('g2', 20)
     await s.chunk('g2', '第一句话足够长了吧。然后')
-    const sw = await s.h.call('/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: s.sid, mode: 'video' } })
+    const sw = await s.h.call('/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: s.sid, mode: 'off' } })
     assert.equal(sw.status, 200, sw.body)
-    assert.equal((await s.queue()).items.filter((x) => x && x.cut === true).length, 1, '切 video 立即 cut')
+    assert.equal((await s.queue()).items.filter((x) => x && x.cut === true).length, 1, '切 off 立即 cut')
     assert.equal(s.seam.streamSpeech.has(s.sid), false, '旧 cur 已从 streamSpeech 移除')
     await wait(160)
     assert.deepEqual(await s.queueTexts(), [], 'cut 后旧 grace 定时器不得再把旁白追加进队列')
     assert.equal(s.busEvents().filter((e) => e.type === 'speech/queued').length, 0)
+  } finally { s.env.cleanup() }
+}))
+
+test('video 通话自动朗读：session-mode video 不 cut，语音闸门放行并正常入队；切 off 才 cut', () => withSharedConfig({ voice: { graceMs: 30 } }, async () => {
+  const s = await setupSpeech({ sid: 's-video-speak' })
+  try {
+    const sr = await s.h.call('/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: s.sid, mode: 'video' } })
+    assert.equal(sr.status, 200, sr.body)
+    const q0 = await s.queue()
+    assert.equal((q0.items || []).filter((x) => x && x.cut === true).length, 0, '切到 video 不应 cut 朗读')
+    await s.start('vs1', 22)
+    await s.chunk('vs1', '视频通话里也要念出来才行。然后')
+    await wait(160)
+    const texts = await s.queueTexts()
+    assert.ok(texts.length >= 1, 'video 通话下她的回复应进入朗读队列')
+    assert.ok(texts[0].text.includes('视频通话'), '队列文本应是本轮回复')
+    const off = await s.h.call('/__lysmor-companion/voice/session-mode', { method: 'POST', body: { session: s.sid, mode: 'off' } })
+    assert.equal(off.status, 200, off.body)
+    const q1 = await s.queue()
+    assert.equal((q1.items || []).filter((x) => x && x.cut === true).length, 1, '切 off 必须 cut')
   } finally { s.env.cleanup() }
 }))
 
