@@ -1,4 +1,5 @@
 # 自审：通话分支设计 v4（先对照原话与最新约束，再机制/改动/冲突）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 被审文档：`docs/research/2026-12-18-visible-call-branches-design.md`（v4）
 > 日期：2026-12-18；基线 `aa86bd8`；DSH `0.3.0-rc.3`。自审顺序：**原话逐句对照 → 最新追问与硬约束 → DSH 机制证据 → 改动点/冲突/最小验证**。

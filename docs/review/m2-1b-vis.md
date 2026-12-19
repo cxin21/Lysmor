@@ -1,4 +1,5 @@
 # M2-1 返工复审（`src/turn/vis.js` / `tests/turn-vis.test.mjs`）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 复审者：rev-m2-1b（独立复审，非作者）
 - 复审时间：2026-12-17 16:37–16:42（Asia/Shanghai）

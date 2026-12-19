@@ -1,4 +1,5 @@
 # M3-4b 复审报告（M3-4 返工：T 工具违规检测 / maxTokens / 单一朗读出口 / 真实宿主契约 / 探针 checks / 映射持久化 / 写回豁免判别力 / nudge 门禁）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：[index.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/index.js>)（4726 行）、[say.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/turn/say.js>)（295 行）、[config.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/config.js>)（560 行）、[m3-wiring.test.mjs](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/m3-wiring.test.mjs>)（24 例）。
 - 上一轮报告：[m3-4-wiring.md](</D:/DSH-PLUGIN/Lysmor/docs/review/m3-4-wiring.md>)（needs_revision：B-1/H-1/H-2/H-3/M-1/M-2/M-3 + L-2）。

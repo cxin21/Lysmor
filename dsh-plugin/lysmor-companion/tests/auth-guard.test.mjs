@@ -288,7 +288,7 @@ async function withPlugin(fn, opts = {}) {
   try { prevCfg = fs.readFileSync(TEST_CONFIG_PATH, 'utf8') } catch { prevCfg = null }
   try { fs.mkdirSync(path.dirname(TEST_CONFIG_PATH), { recursive: true }); fs.writeFileSync(TEST_CONFIG_PATH, cfgText, 'utf8') } catch {}
   const sid = 'auth-guard-sid'
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ [sid]: { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ __primary: sid, [sid]: { bound: true, rational: false } }), 'utf8')
   const prev = {
     dir: process.env.LYSMOR_COMPANION_DIR,
     hooks: process.env.LYSMOR_TEST_HOOKS,

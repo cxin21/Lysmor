@@ -1,4 +1,5 @@
 # 方案 G 第 1 节「本轮已修」独立验证报告（蓝军）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 验证者：独立子代理（只读）｜时间：2026-12-15 22:55–23:05（Asia/Shanghai）
 > 仓库：`D:\DSH-PLUGIN\Lysmor`｜Python：`py -3`｜现役鱼脑：PID 19304，`127.0.0.1:8791`

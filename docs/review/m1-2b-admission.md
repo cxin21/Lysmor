@@ -1,4 +1,5 @@
 # M1-2b 插话 admission 复审（第二轮：返工验收）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 复审对象（本轮工作树实测）
   - `dsh-plugin/lysmor-companion/src/turn/admission.js`：513 行 / 24,953 B，sha256 `61df785fd7c6a50efb950b44949fd23b1462e9d24620915fdfd99d10695662f3`（重写）

@@ -1,4 +1,5 @@
 # 独立验证报告 · 插件三处改动 + 回归（2026-12-15）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 验证身份：蓝军 / 独立验证者（不采信实现者自述，全部命令取证）
 - 仓库：D:\DSH-PLUGIN\Lysmor；插件：dsh-plugin/lysmor-companion

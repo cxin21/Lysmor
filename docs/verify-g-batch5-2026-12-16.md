@@ -1,4 +1,5 @@
 # G 批 5 独立验证报告（2026-12-16）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 验证者：verify-batch5（独立蓝军）。只取证、不下结论；每条给命令与输出摘录。
 > 窗口：2026-12-16 09:17–09:28（Asia/Shanghai）。

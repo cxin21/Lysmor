@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
@@ -381,7 +382,7 @@ async function loadPlugin(opts) {
   const prevDir = process.env.LYSMOR_COMPANION_DIR
   const prevHooks = process.env.LYSMOR_TEST_HOOKS
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-addressee-wiring-state-'))
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -594,7 +595,8 @@ test('c 真 HTTP /voice/say her 路径：vocative/owner 高分/无 addressee/dis
   const agents = new Map()
   const sessions = new Map()
   for (const sid of sids) {
-    store[sid] = { bound: true, rational: false }
+    // E9：任意时刻最多一个普通 bound active；本用例需四个会话依次可用，用 control 标记保持 active（不参与 primary 选举）。
+    store[sid] = { bound: true, rational: false, control: true }
     const sess = makeSession(sid, '任务：改成 out.txt')
     const agent = makeAgent()
     agent.session = sess.obj
@@ -947,23 +949,22 @@ test('e 客户端静态：sendFinal/probe 证据采集、deliverText sayBody.add
   assert.ok(src.includes('addressee: acfg.addressee'), 'createWorkletVadEngine 必须同步传入 addressee 配置')
 })
 
-test('e 客户端 VM：deliverText meta.addressee 白名单进入 sayBody；非法字段回落；ignored 响应 ok:true 不触发 fallback', async () => {
+test('e 客户端 VM：deliverText 只把证据引用（voiceToken+片段上下文）放入 sayBody，不自证 owner/score；ignored 响应 ok:true 不触发 fallback', async () => {
   const vm1 = loadDeliverTextVm()
   vm1.deliverText('把输出存到 out.txt', 3, {
     t0: 1700000000123, utteranceId: 'u-e1-asr-4', seq: 2, epoch: 'e1',
-    addressee: { inCall: true, ownerScore: 0.83, wakeWord: true, duringPlayback: true, speechMs: 1234.5, echoRisk: 0.25, text: 'LEAK', why: 'LEAK', extra: 1 },
+    addressee: { inCall: true, ownerScore: 0.83, wakeWord: true, owner: true, profileMatched: true, diarized: true, speakerLabel: 'LEAK', personId: 'LEAK', duringPlayback: true, speechMs: 1234.5, echoRisk: 0.25, voiceToken: 'vtok_ref_1', segmentStartMs: 0, segmentEndMs: 1234, text: 'LEAK', why: 'LEAK', extra: 1 },
   })
   await tick()
   assert.equal(vm1.calls.length, 1)
   const body1 = vm1.calls[0].body
-  assert.deepEqual(body1.addressee, { inCall: true, ownerScore: 0.83, wakeWord: true, duringPlayback: true, speechMs: 1234.5, echoRisk: 0.25 })
-  assert.equal('text' in body1.addressee, false)
-  assert.equal('why' in body1.addressee, false)
+  assert.deepEqual(body1.addressee, { inCall: true, duringPlayback: true, speechMs: 1234.5, voiceToken: 'vtok_ref_1', segmentStartMs: 0, segmentEndMs: 1234 })
+  for (const k of ['ownerScore', 'wakeWord', 'owner', 'profileMatched', 'diarized', 'speakerLabel', 'personId', 'echoRisk', 'text', 'why', 'extra']) assert.equal(k in body1.addressee, false, '控制通话不得自证/透传字段：' + k)
   assert.ok(!JSON.stringify(body1.addressee).includes('LEAK'), 'addressee 白名单不得透传泄漏字段')
-  // 非法类型/越界字段回落默认，非法 echoRisk 不附带
-  vm1.deliverText('坏证据', 3, { utteranceId: 'u-e1-bad', addressee: { inCall: 'true', ownerScore: 2, wakeWord: 1, duringPlayback: 'yes', speechMs: -5, echoRisk: 2, text: 'LEAK' } })
+  // 非法类型/越界字段回落默认；没有 voiceToken 时只剩上下文
+  vm1.deliverText('坏证据', 3, { utteranceId: 'u-e1-bad', addressee: { inCall: 'true', ownerScore: 2, wakeWord: 1, duringPlayback: 'yes', speechMs: -5, echoRisk: 2, voiceToken: 123, text: 'LEAK' } })
   await tick()
-  assert.deepEqual(vm1.calls[1].body.addressee, { inCall: false, ownerScore: null, wakeWord: false, duringPlayback: false, speechMs: 0 })
+  assert.deepEqual(vm1.calls[1].body.addressee, { inCall: false, duringPlayback: false, speechMs: 0 })
   // 无 meta.addressee → body 不带 addressee 字段（旧客户端兼容）
   vm1.deliverText('无证据', 3, { utteranceId: 'u-e1-none' })
   await tick()
@@ -1051,3 +1052,10 @@ test('e 客户端 VM：collectAddresseeEvidence 无 provider 默认值 / provide
     assert.ok(elapsed >= lo && elapsed < hi, label + ' 超时预算应生效：实际 ' + elapsed + 'ms')
   }
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

@@ -1,11 +1,13 @@
 /** DSH 工作区/会话/模型管理工具：给通话控制会话（以及任何 agent）使用，全部走宿主公开服务，不直接写数据库。
  *  通话控制会话是「执行者 + 调度员」：这些工具用于派发与监听，不限制她亲自执行任务。
- *  handler 返回普通 JSON 对象；registerCallTools 负责包成 ctx.tools.register 的字符串输出。
+ *  handler 返回普通 JSON 对象；统一适配器 mountExposureTools 负责注册与输出编码（M4：旧薄包装已移除）。
  */
 import path from 'node:path'
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { BUILTIN_WORKSPACE_NAME } from './call-hub.js'
+import { CALL_TOOLS } from './exposure/tools/call.js'
+import { PRIMARY_KEY, effectivePrimary, isActiveSession, setBound, sessionView } from './session-state.js'
 
 function errMsg(e) { return String((e && e.message) || e || '未知错误') }
 function svcOf(ctx, name) {
@@ -204,57 +206,19 @@ async function resolveModel(ctx, args) {
   return { selection }
 }
 
-export const CALL_TOOL_DEFS = [
-  {
-    name: 'lysmor_workspaces_list',
-    description: '只读列出 DSH 的全部工作区（id、标题、路径、会话数、会话 id 列表；builtin=true 表示插件内置的 Lysmor-Sessions 通话工作区）。管理会话前先用它确认工作区。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'lysmor_sessions_list',
-    description: '只读列出 DSH 的工作区会话（可按工作区过滤）。返回 sessionId、标题、所属工作区、运行/空白/agentAvailable 状态、更新时间、agentPreset，以及该会话是否已绑定 Lysmor（bound）、是否启用绝对理智模式（rational）、是否为通话控制会话（control）、是否为主会话（primary）、当前是否实际获得 Lysmor 注入（active）。给已有会话发消息或改设置前用它确认目标。',
-    parameters: { type: 'object', properties: { workspace: { type: 'string', description: '可选：工作区 id 或标题（如 Lysmor-Sessions、项目名）；省略列出全部工作区的会话。' }, limit: { type: 'integer', description: '可选：最多返回多少条，默认 50，上限 100。' } }, additionalProperties: false },
-  },
-  {
-    name: 'lysmor_workspace_create',
-    description: '在已有目录上注册（或取回）一个 DSH 工作区。path 必须是本机已存在的目录；本工具不创建目录。title 可选（重复注册同路径时若标题不同会尝试改标题）。',
-    parameters: { type: 'object', properties: { path: { type: 'string', description: '已存在的目录绝对路径。' }, title: { type: 'string', description: '可选：工作区标题。' } }, required: ['path'], additionalProperties: false },
-  },
-  {
-    name: 'lysmor_workspace_update',
-    description: '重命名一个已有 DSH 工作区。workspace 传工作区 id 或唯一标题，title 传新标题。',
-    parameters: { type: 'object', properties: { workspace: { type: 'string', description: '工作区 id 或唯一标题。' }, title: { type: 'string', description: '新标题（必填）。' } }, required: ['workspace', 'title'], additionalProperties: false },
-  },
-  {
-    name: 'lysmor_models_list',
-    description: '只读列出当前 DSH 可用模型（按提供方分组），并给出默认模型选择。创建会话要指定模型前先查；返回项的 provider + id 即 selectModel 可用的路由。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'lysmor_session_create',
-    description: '在指定工作区创建一个新的 DSH 会话（强制新 sessionId，不复用空白会话），新会话默认绑定 Lysmor（bound=true，rational=false；不自动设置/抢占 __primary：无主会话时 bound 本就 active，已有别的主会话时仅绑定为附着会话 active=false，不改已有主会话）。可选设置标题、agent 预设、模型（provider/model/reasoningEffort）和初始用户指令。工作区用 id 或标题；模型用 provider+model 或直接给 model（唯一匹配时）；任何一步失败都会在返回里如实说明，返回 active/primary 表示实际状态。',
-    parameters: { type: 'object', properties: { workspace: { type: 'string', description: '目标工作区 id 或标题（必填）。' }, prompt: { type: 'string', description: '可选：创建后立即以 queue 模式发给新会话的第一条用户指令。' }, title: { type: 'string', description: '可选：新会话的标题。' }, agentPreset: { type: 'string', description: '可选：agent 预设 id 或显示名。' }, provider: { type: 'string', description: '可选：模型提供方 id；省略时按 model 在所有提供方中唯一匹配。' }, model: { type: 'string', description: '可选：模型 id（或 provider/model）。' }, reasoningEffort: { type: 'string', description: '可选：推理强度（模型支持时）。' } }, required: ['workspace'], additionalProperties: false },
-  },
-  {
-    name: 'lysmor_session_send',
-    description: '给一个已有 DSH 会话发用户消息。session 可以是精确 sessionId，或会话标题（必须唯一）。mode=queue（默认，排队/空闲即开始）或 steer（插话当前轮）。不修改模型/预设/理智模式。',
-    parameters: { type: 'object', properties: { session: { type: 'string', description: '目标会话的 sessionId 或唯一标题。' }, text: { type: 'string', description: '要发送给该会话的用户消息正文。' }, mode: { type: 'string', enum: ['queue', 'steer'], description: '可选：queue（默认）或 steer。' } }, required: ['session', 'text'], additionalProperties: false },
-  },
-  {
-    name: 'lysmor_session_update',
-    description: '针对一个已有 DSH 会话管理 Lysmor 接入设置：bound（是否绑定 Lysmor）与 rational（是否启用绝对理智模式）。session 可以是精确 sessionId 或唯一标题；至少给 bound 或 rational 布尔字段。新建会话默认 bound=true。不自动设置/抢占 __primary：无主会话（__primary 为空）时 bound=true 本就 active；已有别的主会话时默认只绑定为附着会话（active=false），只有明确传 takeover:true 且 bound:true 才接管 __primary；bound=false 会清除本会话的主会话资格（若它正是主会话）。通话控制会话由插件托管，不能解绑或接管主会话，但可以切自己的 rational；不修改全局默认模型。',
-    parameters: { type: 'object', properties: { session: { type: 'string', description: '目标会话的 sessionId 或唯一标题。' }, bound: { type: 'boolean', description: '可选：是否绑定 Lysmor（true=绑定；不写 __primary，无主会话时 bound 即 active；false=解绑并清除本会话主会话资格（若它正是主会话）；控制会话不可解绑）。' }, rational: { type: 'boolean', description: '可选：是否启用该会话的绝对理智模式。' }, takeover: { type: 'boolean', description: '可选（默认 false）：仅在 bound:true 且用户明确要求把 Lysmor 主会话切到该会话时传 true 接管 __primary，旧主会话降级。' } }, required: ['session'], additionalProperties: false },
-  },
-  {
-    name: 'lysmor_delegations_list',
-    description: '只读监控自己派发的任务：返回当前调用会话通过 lysmor_session_create/lysmor_session_send 派发过的会话任务实时状态（running / queued / waiting_input / completed / dispatched / missing），以及本会话派出的 DSH 子代理（优先读 DSH subagents.listDescendants 目录，给出 activity/mode/path；服务不可用时回退 sessionController.list 的 origin=subagent、parentSessionId=当前会话）。通话控制会话既可自己执行任务，也可在派发后周期性调用本工具监听进度、汇报完成或阻塞。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-  },
-]
+/** 兼容导出：定义唯一源在 src/exposure/tools/call.js（CALL_TOOLS），此处仅投影 name/description/parameters。 */
+export const CALL_TOOL_DEFS = CALL_TOOLS.map(function (t) { return { name: t.dshName, description: t.description, parameters: t.parameters } })
 
 export function createCallToolHandlers(options) {
   const ctx = options && options.ctx
   const sessionStateOpt = options && options.sessionState
+  const delegCfg = options && options.delegations && typeof options.delegations === 'object' ? options.delegations : {}
+  function intOpt(v, lo, hi, def) { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.floor(n))) : def }
+  const DELEGATIONS_CONCURRENCY = intOpt(delegCfg.concurrency, 1, 32, 8)
+  const DELEGATIONS_TOTAL_TIMEOUT_MS = intOpt(delegCfg.totalTimeoutMs, 50, 60000, 4000)
+  const DELEGATIONS_PROBE_TIMEOUT_MS = intOpt(delegCfg.probeTimeoutMs, 10, 30000, 2500)
+  const DELEGATION_TTL_MS = intOpt(delegCfg.ttlMs, 1, 7 * 24 * 60 * 60 * 1000, 6 * 60 * 60 * 1000)
+  const MAX_DELEGATION_OWNERS = intOpt(delegCfg.maxOwners, 1, 1000, 32)
   const fallbackStore = {}
   function readStore() {
     try {
@@ -274,16 +238,91 @@ export function createCallToolHandlers(options) {
       return true
     } catch { return false }
   }
-  const delegationsByOwner = new Map()
+  const DELEGATIONS_FILE = (function () {
+    try {
+      if (typeof delegCfg.file === 'string' && delegCfg.file.trim()) return path.resolve(delegCfg.file.trim())
+      if (options && typeof options.stateDir === 'string' && options.stateDir.trim()) return path.join(path.resolve(options.stateDir), 'call-delegations.json')
+    } catch {}
+    return ''
+  })()
+  let delegationsByOwner = new Map()
+  function saveDelegations() {
+    if (!DELEGATIONS_FILE) return false
+    try {
+      fs.mkdirSync(path.dirname(DELEGATIONS_FILE), { recursive: true })
+      const owners = {}
+      for (const [owner, list] of delegationsByOwner.entries()) owners[owner] = list
+      const tmp = DELEGATIONS_FILE + '.tmp-' + process.pid + '-' + Date.now()
+      try {
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), owners }), 'utf8')
+        fs.renameSync(tmp, DELEGATIONS_FILE)
+      } catch (e) {
+        try { fs.unlinkSync(tmp) } catch {}
+        throw e
+      }
+      return true
+    } catch { return false }
+  }
+  function loadDelegations() {
+    if (!DELEGATIONS_FILE) return false
+    try {
+      const raw = JSON.parse(fs.readFileSync(DELEGATIONS_FILE, 'utf8'))
+      const owners = raw && raw.owners && typeof raw.owners === 'object' && !Array.isArray(raw.owners) ? raw.owners : {}
+      for (const [owner, list] of Object.entries(owners)) {
+        if (!Array.isArray(list)) continue
+        const clean = list.filter(function (r) { return r && typeof r === 'object' && typeof r.sessionId === 'string' && r.sessionId }).map(function (r) {
+          return Object.assign({}, r, { ownerSid: String(owner), sessionId: String(r.sessionId) })
+        }).slice(-50)
+        if (clean.length) delegationsByOwner.set(String(owner), clean)
+      }
+      return true
+    } catch { return false }
+  }
+  function pruneDelegations(now) {
+    const t = Number.isFinite(Number(now)) ? Number(now) : Date.now()
+    let changed = false
+    for (const [owner, list] of Array.from(delegationsByOwner.entries())) {
+      const kept = (Array.isArray(list) ? list : []).filter(function (r) { return r && (t - Number(r.at || 0)) <= DELEGATION_TTL_MS })
+      if (!kept.length) { delegationsByOwner.delete(owner); changed = true }
+      else if (kept.length !== list.length) { delegationsByOwner.set(owner, kept); changed = true }
+    }
+    while (delegationsByOwner.size > MAX_DELEGATION_OWNERS) {
+      let oldestOwner = null
+      let oldestAt = Infinity
+      for (const [owner, list] of delegationsByOwner.entries()) {
+        let at = 0
+        for (const r of list) at = Math.max(at, Number(r && r.at || 0))
+        if (at < oldestAt) { oldestAt = at; oldestOwner = owner }
+      }
+      if (oldestOwner == null) break
+      delegationsByOwner.delete(oldestOwner)
+      changed = true
+    }
+    return changed
+  }
+  loadDelegations()
+  if (pruneDelegations(Date.now())) saveDelegations()
+  function cleanupDelegations(ownerSid) {
+    try {
+      let n = 0
+      if (ownerSid == null || ownerSid === '') { n = delegationsByOwner.size; delegationsByOwner.clear() }
+      else n = delegationsByOwner.delete(String(ownerSid)) ? 1 : 0
+      if (n) saveDelegations()
+      return n
+    } catch { return 0 }
+  }
+  try { if (options && typeof options.registerCleanup === 'function') options.registerCleanup(cleanupDelegations) } catch { /* ignore */ }
   function recordDelegation(exec, rec) {
     const owner = callerSidOf(exec)
     if (!owner) return null
+    pruneDelegations(Date.now())
     const list = delegationsByOwner.get(owner) || []
     const item = Object.assign({}, rec, { id: 'dg-' + randomUUID(), ownerSid: owner, at: Date.now(), seenRunning: false, lastStatus: '' })
     if (item.task != null) item.task = String(item.task).slice(0, 600)
     list.push(item)
     while (list.length > 50) list.shift()
     delegationsByOwner.set(owner, list)
+    saveDelegations()
     return item
   }
 
@@ -347,16 +386,15 @@ export function createCallToolHandlers(options) {
     if (!Number.isFinite(limit) || limit <= 0) limit = 50
     limit = Math.min(100, Math.floor(limit))
     const allStore = readStore()
-    const primaryNow = typeof allStore.__primary === 'string' ? allStore.__primary : ''
+    const primaryNow = effectivePrimary(allStore)
     rows = rows.map(function (r) {
-      const st = (allStore && allStore[r.sessionId]) || {}
-      const bound = st.bound === true
+      const view = sessionView(allStore, r.sessionId)
       return Object.assign({}, r, {
-        bound: bound,
-        rational: st.rational === true,
-        control: st.control === true,
+        bound: view.bound,
+        rational: view.rational,
+        control: view.control,
         primary: primaryNow === r.sessionId,
-        active: st.control === true || (bound && (!primaryNow || primaryNow === r.sessionId)),
+        active: isActiveSession(r.sessionId, allStore),
       })
     })
     const total = rows.length
@@ -420,19 +458,20 @@ export function createCallToolHandlers(options) {
       const all = readStore()
       const had = Object.prototype.hasOwnProperty.call(all, sid)
       const prevSt = had && all[sid] && typeof all[sid] === 'object' ? Object.assign({}, all[sid]) : null
-      const prevPrimary = Object.prototype.hasOwnProperty.call(all, '__primary') ? all.__primary : undefined
+      const prevPrimary = Object.prototype.hasOwnProperty.call(all, PRIMARY_KEY) ? all[PRIMARY_KEY] : undefined
       const st = all[sid] || (all[sid] = {})
-      if (st.control !== true) st.bound = true
+      if (st.control !== true) setBound(all, sid, true)
       if (typeof st.rational !== 'boolean') st.rational = false
-      out.bound = st.bound !== false
-      out.rational = st.rational === true
-      out.primary = typeof all.__primary === 'string' ? all.__primary : null
-      out.active = st.control === true || (st.bound === true && (!all.__primary || all.__primary === sid))
+      const view = sessionView(all, sid)
+      out.bound = view.bound
+      out.rational = view.rational
+      out.primary = view.primary
+      out.active = view.active
       const saved = saveStoreSafe()
       out.persisted = saved
       if (!saved) {
         if (had) all[sid] = prevSt; else delete all[sid]
-        if (prevPrimary === undefined) delete all.__primary; else all.__primary = prevPrimary
+        if (prevPrimary === undefined) delete all[PRIMARY_KEY]; else all[PRIMARY_KEY] = prevPrimary
         out.bound = false; out.rational = false; out.active = false
         out.warnings.push('默认绑定未能落盘，重启后不会保留')
       }
@@ -508,51 +547,138 @@ export function createCallToolHandlers(options) {
     const all = readStore()
     const had = Object.prototype.hasOwnProperty.call(all, row.sessionId)
     const prevSt = had && all[row.sessionId] && typeof all[row.sessionId] === 'object' ? Object.assign({}, all[row.sessionId]) : null
-    const prevPrimary = Object.prototype.hasOwnProperty.call(all, '__primary') ? all.__primary : undefined
+    const prevPrimary = Object.prototype.hasOwnProperty.call(all, PRIMARY_KEY) ? all[PRIMARY_KEY] : undefined
     const st = all[row.sessionId] || (all[row.sessionId] = {})
     if (st.control === true && hasBound && a.bound === false) return { ok: false, error: 'Lysmor-Sessions 通话控制会话由插件托管，不能解绑', control: true, sessionId: row.sessionId }
     if (st.control === true && takeover) return { ok: false, error: '通话控制会话不能接管为主会话', control: true, sessionId: row.sessionId }
     if (hasBound && st.control !== true) {
-      st.bound = a.bound
-      if (a.bound === false) {
-        if (all.__primary === row.sessionId) delete all.__primary
-      } else if (takeover) all.__primary = row.sessionId
+      if (a.bound === false) setBound(all, row.sessionId, false)
+      else setBound(all, row.sessionId, true, { takeover: takeover })
     }
     if (hasRational) st.rational = a.rational
     if (st.control === true) st.bound = true
     if (!saveStoreSafe()) {
       if (had) all[row.sessionId] = prevSt; else delete all[row.sessionId]
-      if (prevPrimary === undefined) delete all.__primary; else all.__primary = prevPrimary
+      if (prevPrimary === undefined) delete all[PRIMARY_KEY]; else all[PRIMARY_KEY] = prevPrimary
       return { ok: false, code: 'E_STATE_PERSIST', error: '会话设置未能落盘，未生效（已恢复原状态）', sessionId: row.sessionId }
     }
-    const primaryNow = typeof all.__primary === 'string' ? all.__primary : ''
-    const active = st.control === true || (st.bound === true && (!primaryNow || primaryNow === row.sessionId))
+    const view = sessionView(all, row.sessionId)
     return {
       ok: true, sessionId: row.sessionId, title: row.title, workspaceId: row.workspaceId, workspaceTitle: row.workspaceTitle,
-      bound: st.bound === true, rational: st.rational === true, control: st.control === true,
-      primary: primaryNow || null, active: active, tookOver: takeover && primaryNow === row.sessionId,
+      bound: view.bound, rational: view.rational, control: view.control,
+      primary: view.primary, active: view.active, tookOver: takeover && view.primary === row.sessionId,
     }
+  }
+
+  function remainingMs(deadline) { return Math.max(0, deadline - Date.now()) }
+  function raceDeadline(promise, ms, onTimeout) {
+    return new Promise(function (resolve) {
+      let done = false
+      let timer = null
+      function finish(v) { if (done) return; done = true; if (timer) { try { clearTimeout(timer) } catch {} } resolve(v) }
+      timer = setTimeout(function () { try { if (onTimeout) onTimeout() } catch {} ; finish(null) }, Math.max(0, ms))
+      Promise.resolve(promise).then(finish, function () { finish(null) })
+    })
+  }
+  async function mapLimit(items, limit, worker) {
+    const list = Array.isArray(items) ? items : []
+    const results = new Array(list.length)
+    const width = Math.max(1, Math.min(limit, list.length))
+    let next = 0
+    const runners = []
+    for (let r = 0; r < width; r += 1) {
+      runners.push((async function () {
+        for (;;) {
+          const idx = next
+          next += 1
+          if (idx >= list.length) return
+          results[idx] = await worker(list[idx], idx)
+        }
+      })())
+    }
+    await Promise.all(runners)
+    return results
   }
 
   async function delegationsList(args, exec) {
     const owner = callerSidOf(exec)
     if (!owner) return { ok: false, error: '无法确定调用会话：请从通话控制会话（或任意 DSH 会话）内调用此工具' }
     const sc = svcOf(ctx, 'sessionController')
+    // E11：整轮探测共享一个总 deadline；探测有界并发（默认 8），单条仍受 probeTimeoutMs 约束。
+    const deadline = Date.now() + DELEGATIONS_TOTAL_TIMEOUT_MS
+    if (pruneDelegations(Date.now())) saveDelegations()
+    let statusChanged = false
     let loaded
-    try { loaded = await loadSessionRows(ctx, { includeHidden: true }) } catch (e) { return { ok: false, error: errMsg(e) } }
+    try {
+      // 列表读取也纳入整轮总预算：宿主 list 挂起时不得把 delegations_list 拖过总 deadline。
+      const loadBudget = remainingMs(deadline)
+      const loadRes = loadBudget > 0
+        ? await raceDeadline(loadSessionRows(ctx, { includeHidden: true }).then(function (v) { return { ok: true, v: v } }, function (e) { return { ok: false, error: errMsg(e) } }), loadBudget, null)
+        : null
+      if (loadRes && loadRes.ok === false) return { ok: false, error: loadRes.error }
+      loaded = (loadRes && loadRes.ok && loadRes.v) ? loadRes.v : { rows: [], workspaces: [], reg: null }
+    } catch (e) { return { ok: false, error: errMsg(e) } }
     const byId = new Map(loaded.rows.map(function (r) { return [r.sessionId, r] }))
-    async function probe(sid) {
-      if (!sc || typeof sc.state !== 'function') return null
-      try { return await sc.state({ sessionId: sid }, withSignal(2500)) } catch { return null }
-    }
     const tracked = (delegationsByOwner.get(owner) || []).slice()
+    const probeResults = new Map()
+    async function probeRaw(sid) {
+      if (!sc || typeof sc.state !== 'function') return null
+      const budget = Math.min(DELEGATIONS_PROBE_TIMEOUT_MS, remainingMs(deadline))
+      if (budget <= 0) return null
+      const ac = new AbortController()
+      let timer = null
+      const timeoutP = new Promise(function (resolve) {
+        timer = setTimeout(function () { try { ac.abort(new Error('timeout')) } catch {} ; resolve(null) }, budget)
+      })
+      const work = Promise.resolve().then(function () { return sc.state({ sessionId: sid }, ac.signal) }).catch(function () { return null })
+      try { return await Promise.race([work, timeoutP]) } finally { if (timer) { try { clearTimeout(timer) } catch {} } }
+    }
+    let subagents = []
+    let subagentSource = 'sessionController.list'
+    const subagentDiagnostics = []
+    const subSvc = svcOf(ctx, 'subagents')
+    let catalogEntries = null
+    if (subSvc && typeof subSvc.listDescendants === 'function') {
+      const subBudget = Math.min(4000, remainingMs(deadline))
+      if (subBudget > 0) {
+        try {
+          const acSub = new AbortController()
+          const cat = await raceDeadline(Promise.resolve(subSvc.listDescendants(owner, acSub.signal)), subBudget, function () { try { acSub.abort(new Error('timeout')) } catch {} })
+          if (cat != null) { subagentSource = 'subagents.listDescendants'; catalogEntries = Array.isArray(cat) ? cat : [] }
+        } catch { catalogEntries = null }
+      }
+    }
+    const probeSids = new Set()
+    for (const rec of tracked) probeSids.add(rec.sessionId)
+    const catalogChildren = []
+    if (subagentSource === 'subagents.listDescendants') {
+      for (const entry of (catalogEntries || [])) {
+        if (!entry || entry.id == null) continue
+        if (entry.kind === 'diagnostic') {
+          subagentDiagnostics.push({ sessionId: String(entry.id), reason: entry.reason || 'unknown' })
+          continue
+        }
+        const sid = String(entry.id)
+        catalogChildren.push(entry)
+        probeSids.add(sid)
+      }
+    } else {
+      for (const row of loaded.rows) {
+        if (row.origin === 'subagent' && row.parentSessionId === owner) probeSids.add(row.sessionId)
+      }
+    }
+    const sidList = Array.from(probeSids)
+    await mapLimit(sidList, DELEGATIONS_CONCURRENCY, async function (sid) {
+      probeResults.set(sid, await probeRaw(sid))
+    })
     const tasks = []
     for (const rec of tracked) {
       const row = byId.get(rec.sessionId) || null
-      const st = await probe(rec.sessionId)
+      const st = probeResults.get(rec.sessionId) || null
       const running = !!(st && st.running) || !!(row && row.running)
       const pendingInput = (st && Array.isArray(st.pendingInput)) ? st.pendingInput.map(String) : []
       const queueLen = st && Array.isArray(st.queue) ? st.queue.length : null
+      const wasSeenRunning = rec.seenRunning === true
       if (running) rec.seenRunning = true
       let status = 'missing'
       if (!row && !st) status = 'missing'
@@ -563,6 +689,7 @@ export function createCallToolHandlers(options) {
       else if (rec.seenRunning) status = 'completed'
       else status = 'dispatched'
       const changed = !!rec.lastStatus && rec.lastStatus !== status
+      if (changed || wasSeenRunning !== (rec.seenRunning === true)) statusChanged = true
       rec.lastStatus = status
       tasks.push({
         kind: rec.kind, id: rec.id, sessionId: rec.sessionId,
@@ -574,54 +701,36 @@ export function createCallToolHandlers(options) {
         pendingInput: pendingInput, queueLength: queueLen, active: !!(st && st.active), origin: 'tracked',
       })
     }
-    let subagents = []
-    let subagentSource = 'sessionController.list'
-    const subagentDiagnostics = []
-    const subSvc = svcOf(ctx, 'subagents')
-    if (subSvc && typeof subSvc.listDescendants === 'function') {
-      try {
-        const catalog = await subSvc.listDescendants(owner, withSignal(4000)) || []
-        subagentSource = 'subagents.listDescendants'
-        for (const entry of catalog) {
-          if (!entry || entry.id == null) continue
-          if (entry.kind === 'diagnostic') {
-            subagentDiagnostics.push({ sessionId: String(entry.id), reason: entry.reason || 'unknown' })
-            continue
-          }
-          const sid = String(entry.id)
-          const row = byId.get(sid) || null
-          const st = await probe(sid)
-          const stateKnown = !!(st && typeof st.running === 'boolean')
-          const running = stateKnown ? st.running === true : (entry.activity === 'running' || !!(row && row.running))
-          const pendingInput = (st && Array.isArray(st.pendingInput)) ? st.pendingInput.map(String) : []
-          const queueLen = st && Array.isArray(st.queue) ? st.queue.length : null
-          let status = 'queued'
-          if (pendingInput.length) status = 'waiting_input'
-          else if (running) status = 'running'
-          else if (queueLen != null && queueLen > 0) status = 'queued'
-          else if (entry.activity === 'inactive') status = 'inactive'
-          else if (stateKnown) status = 'completed'
-          subagents.push({
-            kind: 'subagent', source: 'subagents.listDescendants', sessionId: sid,
-            title: entry.name || entry.label || (row && row.title) || '',
-            name: entry.name || null, label: entry.label || null, mode: entry.mode || null,
-            parentSessionId: entry.parentId ? String(entry.parentId) : owner,
-            depth: entry.depth != null ? Number(entry.depth) : null, path: entry.path || null,
-            activity: entry.activity || null, updatedAt: row ? row.updatedAt : null,
-            running: running, status: status, pendingInput: pendingInput,
-            queueLength: queueLen, active: !!(st && st.active),
-          })
-        }
-      } catch (e) {
-        subagents = []
-        subagentSource = 'sessionController.list'
-        subagentDiagnostics.length = 0
+    if (subagentSource === 'subagents.listDescendants') {
+      for (const entry of catalogChildren) {
+        const sid = String(entry.id)
+        const row = byId.get(sid) || null
+        const st = probeResults.get(sid) || null
+        const stateKnown = !!(st && typeof st.running === 'boolean')
+        const running = stateKnown ? st.running === true : (entry.activity === 'running' || !!(row && row.running))
+        const pendingInput = (st && Array.isArray(st.pendingInput)) ? st.pendingInput.map(String) : []
+        const queueLen = st && Array.isArray(st.queue) ? st.queue.length : null
+        let status = 'queued'
+        if (pendingInput.length) status = 'waiting_input'
+        else if (running) status = 'running'
+        else if (queueLen != null && queueLen > 0) status = 'queued'
+        else if (entry.activity === 'inactive') status = 'inactive'
+        else if (stateKnown) status = 'completed'
+        subagents.push({
+          kind: 'subagent', source: 'subagents.listDescendants', sessionId: sid,
+          title: entry.name || entry.label || (row && row.title) || '',
+          name: entry.name || null, label: entry.label || null, mode: entry.mode || null,
+          parentSessionId: entry.parentId ? String(entry.parentId) : owner,
+          depth: entry.depth != null ? Number(entry.depth) : null, path: entry.path || null,
+          activity: entry.activity || null, updatedAt: row ? row.updatedAt : null,
+          running: running, status: status, pendingInput: pendingInput,
+          queueLength: queueLen, active: !!(st && st.active),
+        })
       }
-    }
-    if (subagentSource === 'sessionController.list') {
+    } else {
       for (const row of loaded.rows) {
         if (row.origin !== 'subagent' || row.parentSessionId !== owner) continue
-        const st = await probe(row.sessionId)
+        const st = probeResults.get(row.sessionId) || null
         const running = !!(st && st.running) || row.running === true
         const pendingInput = (st && Array.isArray(st.pendingInput)) ? st.pendingInput.map(String) : []
         const queueLen = st && Array.isArray(st.queue) ? st.queue.length : null
@@ -639,6 +748,7 @@ export function createCallToolHandlers(options) {
         })
       }
     }
+    if (statusChanged) saveDelegations()
     tasks.sort(function (a, b) { return (Number(b.running) - Number(a.running)) || (Number(b.updatedAt || 0) - Number(a.updatedAt || 0)) })
     subagents.sort(function (a, b) { return (Number(b.running) - Number(a.running)) || (Number(b.updatedAt || 0) - Number(a.updatedAt || 0)) })
     const all = tasks.concat(subagents)
@@ -651,7 +761,6 @@ export function createCallToolHandlers(options) {
       note: 'tasks 是本会话通过 lysmor_session_create / lysmor_session_send 派发的会话任务；subagents 是本会话通过 DSH subagent 派出的子代理（优先用 DSH subagents.listDescendants 目录，失败回退 sessionController.list）。running / queued / waiting_input 需继续轮询；completed 表示已观测到运行结束。执行者也可以是自己：简单任务直接做，派发任务用本工具监听。',
     }
   }
-
   return {
     lysmor_workspaces_list: workspacesList,
     lysmor_workspace_create: workspaceCreate,
@@ -663,40 +772,4 @@ export function createCallToolHandlers(options) {
     lysmor_session_update: sessionUpdate,
     lysmor_delegations_list: delegationsList,
   }
-}
-
-export function registerCallTools(ctx, options = {}) {
-  const handlers = createCallToolHandlers({ ctx, sessionState: options && options.sessionState })
-  const output = (options && options.toolOutput) || { schema: { type: 'string' }, render: function (_args, value) { return [{ type: 'text', text: String(value == null ? '' : value) }] } }
-  const getCallHub = typeof options.getCallHub === 'function' ? options.getCallHub : () => null
-  // 会话管理类工具只允许当前通话控制会话调用：防止普通会话/子代理/提示注入跨会话发消息或抢占主会话。
-  // 未注入 getCallHub 的单元测试/旧场景保持原行为；index.js 生产接线总会提供 getCallHub。
-  const CALL_SCOPE_TOOLS = new Set(['lysmor_workspace_create', 'lysmor_workspace_update', 'lysmor_session_create', 'lysmor_session_send', 'lysmor_session_update'])
-  let registered = 0
-  if (!ctx || !ctx.tools || typeof ctx.tools.register !== 'function') return { registered: 0, handlers }
-  for (const def of CALL_TOOL_DEFS) {
-    const handler = handlers[def.name]
-    ctx.tools.register({
-      name: def.name,
-      description: def.description,
-      parameters: def.parameters,
-      output,
-      async execute(args, exec) {
-        try {
-          if (CALL_SCOPE_TOOLS.has(def.name)) {
-            const hub = getCallHub()
-            if (hub) {
-              const sid = callerSidOf(exec)
-              const active = hub.active
-              const allowed = !!(active && sid && typeof hub.isControlSession === 'function' && hub.isControlSession(sid))
-              if (!allowed) return JSON.stringify({ ok: false, code: 'E_CALL_CONTROL_ONLY', error: '只有当前通话控制会话可以调用会话管理工具（调度/管理仅限通话中的她）' })
-            }
-          }
-          return JSON.stringify(await handler(args || {}, exec))
-        } catch (e) { return JSON.stringify({ ok: false, error: errMsg(e) }) }
-      },
-    })
-    registered++
-  }
-  return { registered, handlers }
 }

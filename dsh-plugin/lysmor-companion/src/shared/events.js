@@ -31,8 +31,46 @@ function monoMs() {
   return performance.now()
 }
 
-/** payload 白名单清洗：返回清洗后的对象；非对象 / 序列化超过 2KB → null（整体拒绝）。 */
-export function sanitizePayload(payload) {
+/** 结构化值清洗（仅 allowStructuredPayloads 的专用总线，如 avatar/cue 的纯动作数据使用）。
+ *  禁止敏感键、原型污染键、非有限数字、超长字符串；深度/元素数量有界。绝不用于正文/工具结果。 */
+function sanitizeStructuredValue(value, depth) {
+  if (value === null || typeof value === 'boolean') return value
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+  if (typeof value === 'string') return value.length <= MAX_STRING ? value : undefined
+  if (depth >= 6) return undefined
+  if (Array.isArray(value)) {
+    if (value.length > 512) return undefined
+    const out = []
+    for (const item of value) {
+      const v = sanitizeStructuredValue(item, depth + 1)
+      if (v === undefined) return undefined
+      out.push(v)
+    }
+    return out
+  }
+  if (typeof value === 'object') {
+    let keys
+    try { keys = Object.keys(value) } catch { return undefined }
+    if (keys.length > 80) return undefined
+    const out = {}
+    for (const key of keys) {
+      const lower = String(key).toLowerCase()
+      if (BLOCKED_PAYLOAD_KEYS.indexOf(lower) >= 0 || UNSAFE_KEYS.indexOf(lower) >= 0) return undefined
+      const v = sanitizeStructuredValue(value[key], depth + 1)
+      if (v === undefined) return undefined
+      out[key] = v
+    }
+    return out
+  }
+  return undefined
+}
+
+/** payload 白名单清洗：返回清洗后的对象；非对象 / 序列化超过上限（默认 2KB）→ null（整体拒绝）。
+ *  默认仍只接受扁平原始值；只有特殊总线显式传 allowStructured 才允许有界 JSON 动作数据。 */
+export function sanitizePayload(payload, options) {
+  const o = options || {}
+  const allowStructured = o.allowStructured === true
+  const maxBytes = Number.isFinite(Number(o.maxBytes)) && Number(o.maxBytes) > 0 ? Number(o.maxBytes) : MAX_PAYLOAD_BYTES
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
   const out = {}
   for (const key of Object.keys(payload)) {
@@ -46,16 +84,22 @@ export function sanitizePayload(payload) {
     if (typeof v === 'boolean') out[key] = v
     else if (typeof v === 'number') { if (Number.isFinite(v)) out[key] = v }
     else if (typeof v === 'string') { if (v.length <= MAX_STRING) out[key] = v }
+    else if (allowStructured && v !== null && typeof v === 'object') {
+      const sv = sanitizeStructuredValue(v, 0)
+      if (sv !== undefined) out[key] = sv
+    }
   }
   let json
   try { json = JSON.stringify(out) } catch { return null }
-  if (byteLength(json) > MAX_PAYLOAD_BYTES) return null
+  if (byteLength(json) > maxBytes) return null
   return out
 }
 
 export function createEventBus(options) {
   const o = options || {}
   const capacity = Math.max(1, Math.floor(Number(o.capacity) || DEFAULT_CAPACITY))
+  const allowStructured = o.allowStructuredPayloads === true
+  const maxBytes = Number.isFinite(Number(o.maxPayloadBytes)) && Number(o.maxPayloadBytes) > 0 ? Number(o.maxPayloadBytes) : MAX_PAYLOAD_BYTES
   let seq = 0
   let ring = []
   let published = 0
@@ -65,7 +109,7 @@ export function createEventBus(options) {
   /** 发布一条 LyEvent：补 v/seq/id/ts；payload 被拒或超限则整条丢弃并计数。返回入环事件或 null。 */
   function publish(fields) {
     const f = fields || {}
-    const payload = sanitizePayload(f.payload)
+    const payload = sanitizePayload(f.payload, { allowStructured, maxBytes })
     if (!payload) { dropped += 1; return null }
     const lane = String(f.lane == null ? 'work' : f.lane)
     seq += 1

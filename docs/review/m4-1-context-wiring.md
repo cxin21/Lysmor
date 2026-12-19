@@ -1,4 +1,5 @@
 # M4-1 W 线上下文装配接线 —— 架构审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`src/index.js` M4-1 接线（createAssembler / fetchL1 / fetchL2 / recall / prefetchContext / markCompaction / W pre-step / session/compacted / session/event / voice 路由 / __lysmorTest）、`src/config.js` `DEFAULTS.context` + `BOOL_PATHS`、`tests/context-wiring.test.mjs`、`tests/index.js`
 - 审查时间：2026-12-17（Asia/Shanghai）

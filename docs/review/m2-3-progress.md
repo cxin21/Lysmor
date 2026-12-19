@@ -1,4 +1,5 @@
 # M2-3 进度投影审查报告（`turn/progress.js` + `index.js` 接线 + `/turn/state`）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 日期：2026-12-17｜审查者：rev-m2-3｜范围：`dsh-plugin/lysmor-companion/src/turn/progress.js`（546 行，新）、`tests/progress.test.mjs`（16 例，新）、`src/index.js` 中 progress 接线（import、progressProjector、session/event 与 agent/assistant-stream 钩子、1s tick interval、GET /turn/state、`__lysmorTest` 暴露）
 

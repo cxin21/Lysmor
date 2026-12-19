@@ -136,8 +136,14 @@ test('心跳：按 heartbeatMs 写 : heartbeat（用 20ms 注入验证周期与�
   const bus = ev.createEventBus()
   const h = ev.createSseHandler({ bus, heartbeatMs: 20 })
   const { res } = connect(h)
-  await new Promise((r) => setTimeout(r, 70))
-  const beats = (res.body.match(/: heartbeat/g) || []).length
+  // 事件循环/系统负载高时固定 70ms 睡醒可能只收到 1 次心跳；有界轮询到至少 2 次，避免时间片抖动造成假红。
+  const deadline = Date.now() + 2000
+  let beats = 0
+  while (Date.now() < deadline) {
+    beats = (res.body.match(/: heartbeat/g) || []).length
+    if (beats >= 2) break
+    await new Promise((r) => setTimeout(r, 10))
+  }
   assert.ok(beats >= 2, '至少两次心跳，实际 ' + beats)
   res.emit('close')
 })

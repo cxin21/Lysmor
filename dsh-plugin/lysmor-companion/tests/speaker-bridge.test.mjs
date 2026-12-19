@@ -8,12 +8,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import http from 'node:http'
 import zlib from 'node:zlib'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
-import { createBargeMachine } from '../src/barge.js'
+import { loadClientBarge } from './helpers/client-inline.mjs'
+const { createBargeMachine } = loadClientBarge()
 
 const nodeFetch = globalThis.fetch.bind(globalThis)
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -186,7 +188,7 @@ async function loadPlugin(opts = {}) {
   const prevDir = process.env.LYSMOR_COMPANION_DIR
   const prevHooks = process.env.LYSMOR_TEST_HOOKS
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-speaker-bridge-state-'))
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(opts.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(opts.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -1238,3 +1240,10 @@ test('h6 源码静态：config 新字段/端点/客户端 helper/引擎 HTTP 分
   assert.ok(clientSrc.includes('probeSpeakerViaHttp(httpProbeUrl, samples, sessionId, timeoutMs)'), 'collectAddresseeEvidence 必须回退 HTTP probe')
   assert.ok(engine.includes('bargeGateProbeUrl') && engine.includes('probeSpeakerViaHttp(bargeGateProbeUrl'), 'barge gate 必须统一支持 HTTP probe')
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

@@ -1,4 +1,5 @@
 # M2-5 客户端审查：播放并发/淡出、已播边界、进度合并、SSE 兜底、turnBefore、TTS 回退
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`dsh-plugin/lysmor-companion/src/client.js`（M2-5 改动）、`tests/playback-client.test.mjs`（16 例）；交叉核对 `src/index.js`、`src/shared/events.js`、`src/turn/progress.js`、`lib/` 与既有测试。
 - 审查时间：2026-12-17 17:52–18:05（Asia/Shanghai）。最终快照（18:04）：`src/client.js` = `lib/client.js` sha256 `d8e81fd0890d59ce41f1d9fe74cb570c37f96643f74efaf2ed42b150a432f01f`；`src/index.js` = `lib/index.js` `637ad56dfcd0e35fa2d9e276cb3cf14f2a5d77d84ceeac222dbcd79d0b692ad5`；`src/shared/events.js` = `lib/shared/events.js` `e5078be1b56915f4…`；src/lib 27 个文件逐文件 sha256 全部一致（0 mismatch）。

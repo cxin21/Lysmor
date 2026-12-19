@@ -1,4 +1,5 @@
 # 社交档案与关系网：实现契约（2026-12-18）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；canonical 配套契约，隶属社交主题 canonical
 
 > 配套设计：[design-social-profiles-and-network-2026-12-18.md](design-social-profiles-and-network-2026-12-18.md)。本文件是并行实现用的接口契约，所有模块按此对齐；设计正文优先于本契约。
 

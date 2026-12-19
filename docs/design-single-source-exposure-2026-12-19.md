@@ -1,4 +1,9 @@
 # 工具与注入规则唯一源机制：现状调研与设计（2026-12-19）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；实施状态：设计稿；实施中，最终状态以 docs/IMPLEMENTATION-AUDIT.md 为准
+>
+> **实施状态回填（2026-12-19）**：原“调研 + 设计稿（未实现）”为定稿时状态，保留不改。本轮为**部分实现（🔶）**：M0 基线快照/校验器与单测、M1 工具唯一 manifest（26 工具）+ 适配器注册 + execute 二次门禁、M2 静态稳定规则/TTS prompts/section 适配器与审计字段子集、M3 策略矩阵/guard/per-agent restrict 代码与单测已完成；动态/aux/context 模板尚未全迁；真实 DSH 宿主验收未执行；M4 仅部分清理。逐项证据/冲突/风险见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) 与 [ADR 0003](adr/0003-exposure-and-live2d-implementation-status-2026-12-19.md)。
+> **审计整改最终状态（2026-12-19，E1/E2/E3/E6/E12/E13/E14/E15）**：默认已切回 `registry/strict`；模型可见包装收编 `src/exposure/renderers/**`（26 工具/63 规则/27 contexts）；per-agent 策略变更即时重算；inlineMarkers 仅在正式 `llm/stream` 钩子安装后可用；section 补偿与审计 entryIds 全链路完成；`compileAgentContext` 死导出已删除。最终实现同步见本文附录 C；验证/残余见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36。
+
 
 > 状态：**调研 + 设计稿（未实现）**。本轮只新增本文档与 README 文档入口，不改运行时代码。
 > 代码基线：`a334d46`（含上一份 Live2D 自由动作/主动表演设计文档），插件目录 `dsh-plugin/lysmor-companion`。本文所有现状判断来自对 `src/` 的实际扫描与宿主 `dsh-doc` 文档核对，外部项目结论来自公开仓库/文档（2026-12-19 抓取）。
@@ -520,3 +525,48 @@ dsh-plugin/lysmor-companion/src/exposure/
 ---
 
 *本文为调研与设计稿，不代表唯一源机制已实现；代码仍为 `a334d46` 状态，落地需按 M0–M4 分阶段验收。*
+
+## 附录 C：2026-12-19 审计整改最终实现同步（E1/E2/E3/E6/E12/E13/E14/E15）
+
+> 追加记录，不改写前文定稿时判断；最终事实以 live source 与本轮测试输出为准。完整验收、测试计数与残余风险见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36 与 [audit-remediation-plan-2026-12-19.md](audit-remediation-plan-2026-12-19.md) §5。
+
+### C.1 E1 默认安全档
+
+- `src/config.js` 默认 `exposure = { mode:'registry', scopeEnforcement:'strict', audit:{ enabled:true } }`；`normalizeExposureConfig()` 只在显式配置 `legacy` 时回退，缺省/未知值都落到 `registry/strict`（`src/exposure/policy.js`）。
+- strict 矩阵：`unbound`/`talk`/`branch` = **0** 个工具；`bound` 与 `rational` = **21** 个（17 个直接工具 + 4 个只读 call 工具 workspaces_list/sessions_list/models_list/delegations_list，rational 复用 bound 面）；`control` = **26** 个（含 5 个仅 control 的管理工具）；管理工具对非 control 在 guard/execute 返回 `E_CALL_CONTROL_ONLY`。显式 `legacy` 才恢复全部 26 个可见。
+- 验证：`tests/exposure.test.mjs`、`tests/design-defaults.test.mjs`、`tests/exposure-lifecycle-wiring.test.mjs`。
+
+### C.2 E2 per-agent 策略生命周期
+
+- `src/exposure/adapters/dsh-tools.js` 用 `RESTRICTION_STATES WeakMap<agent, Map<tracker,{dispose,allow,scope}>>` 持有每 agent 的可释放 restriction；`applyAgentExposurePolicy` 每次先 `releaseAgentExposurePolicy` 释放旧 restriction 再按当前 scope 重算 `restrict({ allow })`，避免真实宿主多条 restriction 取交集导致只收不扩。`allow` 只含宿主非插件工具 + 当前 scope 允许的 manifest 工具；跳过宿主禁止在 allow 点名的 PTC 入口 `run_code`；branch 期间由分支 restriction 接管但仍登记 agent，离开 branch 可重算；宿主无法枚举/不提供 restrict 时退回 guard-only（仍由 guard 二次拒绝）。
+- `mountExposureTools` 返回 `syncAgent`/`syncAll`/`releaseAgent`/`getAgentState`/`trackedCount`；`src/index.js` 的 `syncExposureAgent`/`syncExposureForSid`/`syncExposureAll` 在 `/lysmor`、`/rational`、绑定/解绑/primary/control 变化、talk/通话开始结束、pre-step 首见与工具执行后立即重算；`resolveScope` 只把当前 active bound 视为 bound（非 primary 的 bound 会话零工具）。
+- 残余：真实 DSH 宿主 `tools.restrict({allow})` 的枚举形状与语义未做真机端到端验收；显式 legacy 回退开关保留。
+
+### C.3 E3 inlineMarkers 撤除假过滤、改走正式 llm/stream 钩子
+
+- 原 `agent/assistant-stream` 是 emit/void，监听器返回值被宿主丢弃，不能改写 UI/历史。整改改在宿主正式出站变换钩子 `llm/stream`（waterfall）实现：插件 apply 时调用 `installLive2dInlineOutboundHook`（`ctx.on('llm/stream', ..., { global:true, prepend:true })`），只处理带 `sessionId` 且 `purpose === undefined` 的主对话请求，辅助模型调用原样透传。
+- 新增 `src/live2d-inline-outbound.js`：纯 chunk 变换，复用 `src/live2d-inline.js` 的 parser；每个 text block index 独立状态（交错 delta 不串），`block-end`/`finish`/`abort` flush 尾部文本/动作/拒绝，权威 block-end 文本由已过滤文本重建；动作经回调派发 `live2dDispatchInline`，不把标记写回可见文本。
+- `live2dFeatureFlags()`：`inlineMarkers = 请求配置开启 && inlineOutboundHookReady === true`，只在 active bound 且非 rational/talk/branch 会话生效；未安装成功时如实返回 `inlineMarkers:false` 并回显 `inlineMarkersRequested`（`inlineHostFilterConfirmed` 同步）。assistant-stream 处理器只保留可见缓冲/导演相位，不再假装改写宿主帧。默认 `live2d.inlineMarkers.enabled=false`。
+- 残余：真实 DSH 宿主端到端输出过滤未验收；宿主无 `ctx.on` 时该开关不会生效（不是假过滤）。
+
+### C.4 E6 模型可见包装收编 exposure
+
+- 新增 `src/exposure/renderers/{ids,emotion,voice,snapshot,life,memory,persona,budget,social,section,talk}.js`（11 个）：section/persona/snapshot/life/memory/social/budget 标题与段包装、emotion 的 voiceStyle 与强度指令、voice 包装+fallback、talk 包装唯一源都在此；业务模块（section/emotion/voice/persona/snapshot/life/memory/social/context/budget/assembler）只保留数据读取/解析并 re-export 旧 API；renderers 不反向依赖业务模块（仅允许纯工具如 timefmt）。
+- manifest 实测：**26 tools / 63 rules / 27 contexts**（version 1）；voice 包装与 fallback 4 条规则 `rule.voice.emotion-suffix`、`rule.voice.direction-prefix`、`rule.voice.fallback`、`rule.voice.style-prefix` 进入 `EXPOSURE_MANIFEST.rules`，由 `compileVoicePrompt(manifest, mode, {vars})` 编译（emotion/direction/fallback/style）。
+- 静态防回流：`tests/exposure-single-source-lint.test.mjs` 扫描 `src/exposure/**` 之外禁止出现列出的模型可见文案/段头（client.js 浏览器 UI 文案豁免），并断言业务模块委托/再导出关系与 renderers 无反向依赖；既有输出 golden 契约测试保持通过。
+
+### C.5 E12 section 空前缀补偿
+
+- `sectionMode` 由单个 bound 布尔改为记录 `{ bound, emitted, hash, version }`（`src/index.js` 生成稳定前缀时写入）；`includeL1` 以「宿主实际拿到前缀」为准：`prefixMode.bound && prefixMode.emitted === true && prefixMode.version === EXPOSURE_MANIFEST_VERSION`；`l1Injected` 配合 `l1InjectedVersion` 跟踪已注入 L1 的 manifest 版本。非 primary 会话拿到空前缀时 `emitted=false`，之后成为 primary 会补 L1；legacy/无前缀路径 `emitted=false` 补身份锚；compaction 后重注。
+- 验证：`tests/context-wiring.test.mjs`（E12 用例）、`tests/section.test.mjs`。
+
+### C.6 E13 审计 entryIds 全链路
+
+- budget/assembler/legacy 路径收集实际渲染条目的 `entryIds`（L1/L2 标题、降级文案、人物卡、moment、记忆摘要、生命摘要、快照、回忆等）；`appendVolatile` 合并 assembler 与 motion 的 `entryIds` 后写审计；persona 记录 `ctx.persona.card` 且 section 审计行 `source=persona`；`noAudit` 只保留在已由上层汇总的调用点，避免重复/丢失。
+- `recordInjection`/`recordExposure` 只落白名单元数据（manifestVersion/manifestHash/entryIds/channel/scope/chars/hash/turn/session/source/kind），不保存正文/preview。
+- 验证：`tests/context-wiring.test.mjs`（E13 用例）、`tests/context-memory-entries.test.mjs`、`tests/audit-sink-shadow-wiring.test.mjs`。
+
+### C.7 E14 / E15
+
+- E14：`/live2d/status` 的 `director.stateCount` 改为 `Object.keys(live2dDirector.getAllStates()).length`（真实 0→N，不再 undefined）；验证在 `tests/exposure-lifecycle-wiring.test.mjs`。
+- E15：删除死导出 `compileAgentContext`（`src/exposure/context.js` 与 `lib/exposure/context.js` 同步移除）；运行时使用 `contextText()` 逐条渲染。删除死模块 `src/presence/expression.js`、`src/presence/lipsync.js`、`src/speech/voiceprint.js`（及 lib 副本）与仅测死码的 `tests/voiceprint.test.mjs` / `tests/presence.test.mjs` 中 expression+lipsync 用例；`audio/capture.js` 与 `barge.js` 仍被 live 测试作为客户端内联实现的一致性 oracle/驱动，按 E15「若测试仍依赖则停止并报告」暂留并登记在审计 §36。`package.json` 新增可运行 `test` 脚本（`node scripts/run-tests.mjs`，显式递归列出 `tests/**/*.test.mjs` 传给 `node --test --test-force-exit`）。

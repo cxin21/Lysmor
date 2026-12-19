@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createCallHub, BUILTIN_WORKSPACE_NAME, CALL_CONTROL_PROMPT, classifyControlUtterance, normalizeCallMode, isCallControlToolAllowed, createCallControlToolGuard, controlVoiceprintDecision } from '../src/call-hub.js'
+import { createCallHub, BUILTIN_WORKSPACE_NAME, CALL_CONTROL_PROMPT, classifyControlUtterance, normalizeCallMode, controlVoiceprintDecision, sidecarVoiceprintEvidence } from '../src/call-hub.js'
 
 function makeEnv(opts = {}) {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-callhub-'))
@@ -85,22 +85,6 @@ test('classifyControlUtterance：附和/停止/消息/空', () => {
   assert.ok(CALL_CONTROL_PROMPT.includes('lysmor_session_update'), '必须说明可管理会话绑定与绝对理智')
   assert.ok(CALL_CONTROL_PROMPT.includes('lysmor_live2d'), '通话每轮必须有 Live2D 表情/动作')
   assert.ok(CALL_CONTROL_PROMPT.includes('lysmor_see'), '视频通话必须可调用实时视觉工具')
-})
-
-test('控制会话工具守卫：执行与调度工具都放行，不再封锁自己执行任务；不影响普通会话', () => {
-  for (const n of ['lysmor_workspaces_list', 'lysmor_sessions_list', 'lysmor_models_list', 'lysmor_session_create', 'lysmor_session_send', 'lysmor_session_update', 'lysmor_delegations_list', 'subagent', 'subagent_fork', 'list_subagent_models', 'bash', 'read', 'write', 'edit', 'apply_patch', 'lysmor_live2d', 'skill', 'lysmor_see', 'run_code', 'pwsh', 'glob', 'grep']) {
-    assert.equal(isCallControlToolAllowed(n), true, n)
-  }
-  const guard = createCallControlToolGuard({ isControl: (sid) => sid === 'ctl-1', sessionIdOf: (a) => String(a.id || (a.session && a.session.id) || '') })
-  const ctlExec = { agent: { id: 'ctl-1', session: { id: 'ctl-1' } } }
-  assert.equal(guard({ ...ctlExec, name: 'lysmor_delegations_list' }), undefined)
-  assert.equal(guard({ ...ctlExec, name: 'subagent' }), undefined)
-  assert.equal(guard({ ...ctlExec, name: 'bash' }), undefined, '控制会话可以自己执行终端命令')
-  assert.equal(guard({ ...ctlExec, name: 'write' }), undefined, '控制会话可以自己读写文件')
-  assert.equal(guard({ ...ctlExec, name: 'lysmor_live2d' }), undefined, '控制会话必须能控制形象/情绪')
-  assert.equal(guard({ agent: { id: 'normal-1' }, name: 'bash' }), undefined)
-  assert.equal(guard({ agent: { id: 'normal-1' }, name: 'lysmor_live2d' }), undefined)
-  assert.equal(guard({ name: 'bash' }), undefined)
 })
 
 test('控制会话声纹门：主人/唤醒放行；旁人/灰区/未知拒绝；侧车不可用默认降级放行、严格模式拒绝', () => {
@@ -250,7 +234,7 @@ test('handleSay：非控制 session / 空文本报错；正常消息 queue/steer
   const a = await env.hub.start({ mode: 'voice' })
   assert.equal((await env.hub.handleSay({ session: 'other', text: '你好' })).ok, false)
   env.opts.busy = false
-  const r1 = await env.hub.handleSay({ session: a.controlSid, text: '帮我在 Main 工作区新建一个会话', utteranceId: 'u-1' })
+  const r1 = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '帮我在 Main 工作区新建一个会话', utteranceId: 'u-1' })
   assert.equal(r1.ok, true); assert.equal(r1.control, true); assert.equal(r1.ignored, undefined)
   assert.deepEqual(r1.route, { route: 'work' }); assert.equal(r1.ack, ''); assert.equal(r1.session, a.controlSid)
   assert.equal(env.events.prompts.length, 1)
@@ -258,13 +242,13 @@ test('handleSay：非控制 session / 空文本报错；正常消息 queue/steer
   assert.equal(env.events.prompts[0].req.mode, 'queue'); assert.equal(env.events.prompts[0].req.requestId, 'u-1')
   assert.deepEqual(env.events.prompts[0].req.content, [{ type: 'text', text: '帮我在 Main 工作区新建一个会话' }])
   env.opts.busy = true
-  const r2 = await env.hub.handleSay({ session: a.controlSid, text: '顺便告诉它要快一点' })
+  const r2 = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '顺便告诉它要快一点' })
   assert.equal(r2.ok, true); assert.equal(r2.admission.action, 'steer'); assert.equal(env.events.prompts[1].req.mode, 'steer')
   assert.ok(env.events.prompts[1].req.requestId.startsWith('lysmor-call-'))
   env.opts.failPrompt = true
-  const r3 = await env.hub.handleSay({ session: a.controlSid, text: '再试试' })
+  const r3 = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '再试试' })
   assert.equal(r3.ok, false); assert.equal(r3.code, 'E_PROMPT_FAILED'); assert.match(r3.error, /prompt boom/)
-  const r3b = await env.hub.handleSay({ session: a.controlSid, text: a.controlSid === 'x' ? '' : '   ' })
+  const r3b = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: a.controlSid === 'x' ? '' : '   ' })
   assert.equal(r3b.ok, false)
 })
 
@@ -272,17 +256,17 @@ test('handleSay：附和忽略不打断；停止取消忙碌控制轮，空闲�
   const env = makeEnv()
   const a = await env.hub.start({ mode: 'voice' })
   env.opts.busy = true
-  const n = await env.hub.handleSay({ session: a.controlSid, text: '嗯嗯' })
+  const n = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '嗯嗯' })
   assert.deepEqual(n, { ok: true, control: true, ignored: true, route: { route: 'backchannel' }, ack: null, session: a.controlSid })
   assert.equal(env.events.prompts.length, 0)
-  const stop = await env.hub.handleSay({ session: a.controlSid, text: '停！' })
+  const stop = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '停！' })
   assert.equal(stop.ok, true); assert.equal(stop.ack, '好，停了'); assert.equal(stop.admission.result, 'cancelled')
   assert.deepEqual(env.events.cancels, [a.controlSid]); assert.equal(env.events.prompts.length, 0)
   env.opts.busy = false
-  const stopIdle = await env.hub.handleSay({ session: a.controlSid, text: '停下' })
+  const stopIdle = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '停下' })
   assert.equal(stopIdle.ack, '好，没在做'); assert.equal(stopIdle.admission.result, 'noop'); assert.equal(env.events.cancels.length, 1)
   env.opts.busy = true; env.opts.failCancel = true
-  const stopFail = await env.hub.handleSay({ session: a.controlSid, text: '打住' })
+  const stopFail = await env.hub.handleSay({ callToken: a.callToken, session: a.controlSid, text: '打住' })
   assert.equal(stopFail.ok, true); assert.equal(stopFail.admission.result, 'cancel_failed'); assert.notEqual(stopFail.ack, '好，停了'); assert.equal(env.events.cancels.length, 2)
 })
 
@@ -358,5 +342,87 @@ test('originSid 来源上下文只在首条消息注入一次；callToken 错误
   assert.match(env.events.prompts[0].req.content[0].text, /刚聊到 A/)
   const r2 = await env.hub.handleSay({ session: a.controlSid, text: '继续', utteranceId: 'u-o2', callToken: a.callToken, originBrief: '不应再注入' })
   assert.equal(r2.ok, true)
+  assert.deepEqual(env.events.prompts[1].req.content, [{ type: 'text', text: '继续' }])
+})
+
+test('E10 sidecarVoiceprintEvidence：只信侧车结果 + 服务端 ownerId；伪造字段不参与', () => {
+  const cfg = { enabled: true, wakeWords: ['小满'], speaker: { enabled: true, provider: 'http', matchThreshold: 0.7, rejectThreshold: 0.45 } }
+  // 显式 owner（兼容旧 fake / 未来侧车字段）
+  const ex = sidecarVoiceprintEvidence({ ok: true, label: { kind: 'owner', text: '阿澈', person_id: 'p_owner' } }, '')
+  assert.equal(ex.owner, true); assert.equal(controlVoiceprintDecision('帮我查日程', ex, cfg).allow, true)
+  // 真实侧车形状：label.kind=matched + person_id 必须等于服务端 ownerId
+  const matchedOwner = sidecarVoiceprintEvidence({ ok: true, kind: 'matched', label: { kind: 'matched', decision: 'matched', text: '阿澈', person_id: 'p_owner' }, deferred: { match: { decision: 'confirmed', person_id: 'p_owner' } } }, 'p_owner')
+  assert.equal(matchedOwner.owner, true); assert.equal(controlVoiceprintDecision('帮我查日程', matchedOwner, cfg).reason, 'voiceprint-owner')
+  // 真实侧车新增 label.is_owner：不依赖插件与侧车 data_root 路径一致性，也不需要服务端 ownerId 匹配
+  const explicitOwner = sidecarVoiceprintEvidence({ ok: true, label: { kind: 'matched', decision: 'matched', text: '阿澈', person_id: 'p_other_root', is_owner: true } }, '')
+  assert.equal(explicitOwner.owner, true); assert.equal(controlVoiceprintDecision('帮我查日程', explicitOwner, cfg).reason, 'voiceprint-owner')
+  const explicitGuest = sidecarVoiceprintEvidence({ ok: true, label: { kind: 'matched', decision: 'matched', text: '客人', person_id: 'p_guest', is_owner: false } }, 'p_guest')
+  assert.equal(explicitGuest.owner, false, '显式 is_owner:false 即使 person_id 撞上也不得当作主人'); assert.equal(controlVoiceprintDecision('今天天气不错', explicitGuest, cfg).reason, 'other-speaker')
+  // 已确认旁人的 person_id != ownerId → other-speaker；无 ownerId 可核时也绝不当作主人
+  const matchedGuest = sidecarVoiceprintEvidence({ ok: true, label: { kind: 'matched', decision: 'matched', text: '客人', person_id: 'p_guest' } }, 'p_owner')
+  assert.equal(matchedGuest.owner, false); assert.equal(controlVoiceprintDecision('今天天气不错', matchedGuest, cfg).reason, 'other-speaker')
+  const unknownOwner = sidecarVoiceprintEvidence({ ok: true, label: { kind: 'matched', person_id: 'p_owner' } }, '')
+  assert.equal(unknownOwner.owner, false); assert.equal(controlVoiceprintDecision('今天天气不错', unknownOwner, cfg).allow, false)
+  // provisional/acquaintance → other-speaker；unknown/uncalibrated → voiceprint-unknown
+  const acq = sidecarVoiceprintEvidence({ ok: true, kind: 'acquaintance', label: { kind: 'acquaintance', text: '新声音', person_id: 'p_new' } }, 'p_owner')
+  assert.equal(controlVoiceprintDecision('今天天气不错', acq, cfg).reason, 'other-speaker')
+  const unk = sidecarVoiceprintEvidence({ ok: true, kind: 'unknown', label: { kind: 'unknown', text: '另一位声音' } }, 'p_owner')
+  assert.equal(controlVoiceprintDecision('今天天气不错', unk, cfg).reason, 'voiceprint-unknown')
+  // 非法/空输入返回 null（调用方按无证据降级）
+  assert.equal(sidecarVoiceprintEvidence(null, 'p_owner'), null)
+  assert.equal(sidecarVoiceprintEvidence([], 'p_owner'), null)
+  // 文本唤醒仍由服务端 vocativeHit 判定，不依赖客户端 wakeWord
+  assert.equal(controlVoiceprintDecision('小满，帮我查日程', unk, cfg).allow, true)
+})
+
+test('E10 handleSay 与挂断竞态：在途 prompt 收到 AbortSignal 取消并返回 E_CALL_ENDED；忽略 signal 的 prompt 完成后也不生效', async () => {
+  const env = makeEnv()
+  const a = await env.hub.start({ mode: 'voice', originSid: 'origin-race' })
+  let startedResolve; const startedP = new Promise((r) => { startedResolve = r })
+  let seenSignal = null; let aborted = false
+  env.sc.prompt = async (req, signal) => {
+    seenSignal = signal
+    signal.addEventListener('abort', () => { aborted = true })
+    startedResolve()
+    return await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason || new Error('aborted')))
+    })
+  }
+  const pending = env.hub.handleSay({ session: a.controlSid, callToken: a.callToken, text: '帮我查日程', utteranceId: 'u-race-1', originBrief: '来源摘要 A' })
+  await startedP
+  assert.ok(seenSignal && typeof seenSignal.aborted === 'boolean', 'handleSay 必须向宿主 prompt 传 AbortSignal')
+  const ended = await env.hub.end({ callId: a.callId, callToken: a.callToken })
+  assert.equal(ended.active, false)
+  const res = await pending
+  assert.equal(res.ok, false); assert.equal(res.code, 'E_CALL_ENDED')
+  assert.equal(aborted, true, '挂断必须 abort 在途 prompt')
+  assert.equal(seenSignal.aborted, true)
+  // 宿主 prompt 忽略 abort 且挂断后才 resolve：二次 active 检查保证不返回成功、不记 originBriefSent
+  const env2 = makeEnv()
+  const b = await env2.hub.start({ mode: 'voice', originSid: 'origin-race-2' })
+  let release; const gate = new Promise((r) => { release = r })
+  env2.sc.prompt = async () => { await gate; return { accepted: true } }
+  const pending2 = env2.hub.handleSay({ session: b.controlSid, callToken: b.callToken, text: '帮我查日程', utteranceId: 'u-race-2', originBrief: '来源摘要 B' })
+  await new Promise((r) => setTimeout(r, 10))
+  await env2.hub.end({ callId: b.callId, callToken: b.callToken })
+  release()
+  const res2 = await pending2
+  assert.equal(res2.ok, false); assert.equal(res2.code, 'E_CALL_ENDED', '挂断后才完成的 prompt 不得回报成功')
+})
+
+test('E10 originBriefSent 只在 prompt 成功后置位：失败可重发简报，成功后才不再注入', async () => {
+  const env = makeEnv()
+  const a = await env.hub.start({ mode: 'voice', originSid: 'origin-brief' })
+  env.opts.failPrompt = true
+  const rFail = await env.hub.handleSay({ session: a.controlSid, callToken: a.callToken, text: '接着刚才', utteranceId: 'u-brief-1', originBrief: '用户：刚聊到 A\nLys：好的' })
+  assert.equal(rFail.ok, false); assert.equal(rFail.code, 'E_PROMPT_FAILED')
+  assert.equal(env.hub.active.originBriefSent, false, 'prompt 失败后 originBriefSent 必须保持 false')
+  env.opts.failPrompt = false
+  const rOk = await env.hub.handleSay({ session: a.controlSid, callToken: a.callToken, text: '接着刚才', utteranceId: 'u-brief-2', originBrief: '用户：刚聊到 A\nLys：好的' })
+  assert.equal(rOk.ok, true)
+  assert.match(env.events.prompts[0].req.content[0].text, /刚聊到 A/, '失败后的下一次重试必须重新带简报')
+  assert.equal(env.hub.active.originBriefSent, true)
+  const rNext = await env.hub.handleSay({ session: a.controlSid, callToken: a.callToken, text: '继续', utteranceId: 'u-brief-3', originBrief: '不应再注入' })
+  assert.equal(rNext.ok, true)
   assert.deepEqual(env.events.prompts[1].req.content, [{ type: 'text', text: '继续' }])
 })

@@ -1,4 +1,5 @@
 # M6-3 审查报告：progress.js 真实数据修复（B-1 / H-2 / H-3 / M-1 / M-2 / M-4）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 审查者：rev-m6-3（独立审查，未修改 src/tests/其他 docs；仅写本报告与 `.out/rev-m6-3/` 工件，未提交 git）。
 > 审查日期：2026-12-18。基线：`src/turn/progress.js` 799 行，sha256 `33207f26699905e16a89cbc869ca4f06092d98464a34eae350286f4708b2876d`；`tests/progress.test.mjs` 30 例，sha256 `7fff6adb0bd98f4d1cbc890c195a1e6cccb3451ee1adeca1feb06470228f2c95`；旧版（HEAD）`progress.js` sha256 `99b65def4d38af30a571bef961e71965f67a9c61718588bc65aa67824cf51eb8`。

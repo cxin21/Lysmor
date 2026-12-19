@@ -1,4 +1,5 @@
 # M6-4 返工复审报告：B-1 / M-1 / M-2（rev-m6-4b）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m6-4b（独立复审，非作者）
 - 审查时间：2026-12-18 00:5x–01:3x（Asia/Shanghai）

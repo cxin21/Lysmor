@@ -1,4 +1,5 @@
 # M3-2 第三轮返工复审报告：T 线载体探针与运行时 `src/turn/lane.js`
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 复审对象：[lane.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/turn/lane.js>)（1773 行）、[talk-lane.test.mjs](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/talk-lane.test.mjs>)（1089 行，44 例）。
 - 上轮报告：[m3-2b-lane.md](</D:/DSH-PLUGIN/Lysmor/docs/review/m3-2b-lane.md>)（needs_revision：N-1..N-5 新问题；上轮 10 项已关闭）。

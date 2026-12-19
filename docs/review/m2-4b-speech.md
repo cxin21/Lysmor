@@ -1,4 +1,5 @@
 # M2-4b 复审：服务端朗读接线返工（H-1/H-2/H-3/M-1/L-2）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m2-4b（独立于实现者）
 - 日期：2026-12-17（Asia/Shanghai）

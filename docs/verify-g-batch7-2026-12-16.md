@@ -1,4 +1,5 @@
 # G 批第 7 批复验报告（独立验证者 / 蓝军）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复验时间：2026-12-16 10:00–10:11（本机 Asia/Shanghai 时钟）
 - 工作目录：`D:\DSH-PLUGIN\Lysmor`

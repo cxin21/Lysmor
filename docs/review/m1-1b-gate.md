@@ -1,4 +1,5 @@
 # M1-1 闸门规则层返工复审（第 2 轮）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象（本轮只审这两份返工产物）
   - `dsh-plugin/lysmor-companion/src/turn/gate.js`（213 行，重写；sha256 `17e81070f56de6186d047c425a542449223f369d07b6443fe8da825cf13571b7`）

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
 
@@ -397,7 +398,7 @@ async function loadPlugin(opts) {
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bridge: { port: 18792, fishRuntimeDir: fishRuntime } }), 'utf8')
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -759,3 +760,10 @@ test('客户端：deliverText 只走 /voice/say（成功 markMsg ack）、失败
   const rf = src.slice(rf0, rf1)
   assert.ok(rf.includes('opts.cancel === true') && rf.includes('body.cancel = true'), 'reportInterrupt 必须透传 cancel:true')
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

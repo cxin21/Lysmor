@@ -10,6 +10,8 @@
  *  - 任何内部失败都不抛，降级为可用文本并置 degraded=true。
  */
 import { assembleL2, fitL1 } from './budget.js'
+import { contextText } from '../exposure/context.js'
+import { RENDER_IDS } from '../exposure/renderers/ids.js'
 
 const PREFETCH_TTL_MS = 30000
 
@@ -166,23 +168,27 @@ function memoryTextOf (item) {
 }
 
 function buildMemories (recallState, l2Data) {
-  if (!recallState || recallState.ok !== true) return ['记忆暂时读不到']
+  if (!recallState || recallState.ok !== true) {
+    return { items: [contextText('ctx.assembler.degrade.memory-short', {}, { noAudit: true })], entryIds: [RENDER_IDS.memoryDegrade, RENDER_IDS.memoryDegradeFull] }
+  }
   const items = Array.isArray(recallState.items) ? recallState.items : []
   const hasRecall = items.some((it) => memoryTextOf(it).trim() !== '')
   const baseRaw = l2Data && l2Data.memories
   const base = Array.isArray(baseRaw) ? baseRaw.slice()
     : typeof baseRaw === 'string' && baseRaw.trim() ? [baseRaw] : []
-  if (hasRecall) return items.concat(base)
-  return base.concat(['没有相关记忆'])
+  if (hasRecall) return { items: items.concat(base), entryIds: [] }
+  return { items: base.concat([contextText('ctx.assembler.memory-none', {}, { noAudit: true })]), entryIds: [RENDER_IDS.memoryNone] }
 }
 
 /** M4-1c（M-7）：拆出 memory 只承载召回 items；基础记忆摘要单独走 memoryBase 段，互不挤占。
  *  旧调用方没有 memoryBase 字段时仍走 buildMemories，保持旧行为（召回+基础同段）。 */
 function buildRecallOnly (recallState) {
-  if (!recallState || recallState.ok !== true) return ['记忆暂时读不到']
+  if (!recallState || recallState.ok !== true) {
+    return { items: [contextText('ctx.assembler.degrade.memory-short', {}, { noAudit: true })], entryIds: [RENDER_IDS.memoryDegrade, RENDER_IDS.memoryDegradeFull] }
+  }
   const items = Array.isArray(recallState.items) ? recallState.items : []
   const hasRecall = items.some((it) => memoryTextOf(it).trim() !== '')
-  return hasRecall ? items.slice() : ['没有相关记忆']
+  return hasRecall ? { items: items.slice(), entryIds: [] } : { items: [contextText('ctx.assembler.memory-none', {}, { noAudit: true })], entryIds: [RENDER_IDS.memoryNone] }
 }
 
 export function createAssembler (deps = {}) {
@@ -227,11 +233,12 @@ export function createAssembler (deps = {}) {
       chars: record.chars,
       cached,
       fetchedAt: record.fetchedAt,
+      entryIds: Array.isArray(record.entryIds) ? record.entryIds.slice() : [],
     }
   }
 
   function emptyL1 (cached) {
-    return { persona: '', contract: '', text: '', chars: 0, cached: !!cached, fetchedAt: readClock() }
+    return { persona: '', contract: '', text: '', chars: 0, cached: !!cached, fetchedAt: readClock(), entryIds: [] }
   }
 
   function getL1Internal (session) {
@@ -263,12 +270,18 @@ export function createAssembler (deps = {}) {
         const contract = safeString(raw.contract)
         let fit = { text: '', chars: 0, truncated: false }
         try { fit = fitL1({ persona, contract }) } catch {}
+        let entryIds = Array.isArray(raw.entryIds) ? raw.entryIds.filter((x) => typeof x === 'string' && x) : []
+        if (!entryIds.length) {
+          if (persona) entryIds.push(RENDER_IDS.personaCard)
+          if (contract) entryIds.push(RENDER_IDS.usageRules)
+        }
         const record = {
           persona,
           contract,
           text: fit.text,
           chars: fit.chars,
           fetchedAt: readClock(),
+          entryIds,
         }
         if (l1Inflight.get(sid) === entry) {
           l1Cache.set(sid, record)
@@ -458,6 +471,8 @@ export function createAssembler (deps = {}) {
     let recallFailed = false
     let l1Text = ''
     let l2Data = {}
+    let l1EntryIds = []
+    let recallContextIds = []
     let recallState = { ok: false, items: [] }
     let failureRecorded = false
     const recordRecallFailure = () => {
@@ -497,6 +512,7 @@ export function createAssembler (deps = {}) {
       }
       if (l1Got.failed) degraded = true
       l1Text = l1Got.snapshot && typeof l1Got.snapshot.text === 'string' ? l1Got.snapshot.text : ''
+      l1EntryIds = Array.isArray(l1Got.snapshot && l1Got.snapshot.entryIds) ? l1Got.snapshot.entryIds.slice() : []
 
       const cachedTurn = stepNo > 1 ? turnCache.get(turnKey) : null
       if (cachedTurn && cachedTurn.recall && cachedTurn.recall.ok === true) {
@@ -651,11 +667,13 @@ export function createAssembler (deps = {}) {
     const l2Source = l2Data && typeof l2Data === 'object' ? l2Data : {}
     const hasMemoryBase = Object.prototype.hasOwnProperty.call(l2Source, 'memoryBase')
     try {
+      const recallBuilt = hasMemoryBase ? buildRecallOnly(recallState) : buildMemories(recallState, l2Source)
+      recallContextIds = Array.isArray(recallBuilt.entryIds) ? recallBuilt.entryIds.slice() : []
       l2Assembled = assembleL2({
         life: l2Source.life ?? '',
         relation: l2Source.relation ?? '',
         moment: l2Source.moment ?? '',
-        memories: hasMemoryBase ? buildRecallOnly(recallState) : buildMemories(recallState, l2Source),
+        memories: recallBuilt.items,
         memoryBase: hasMemoryBase ? (l2Source.memoryBase ?? '') : '',
         callState: l2Source.callState ?? '',
         note: l2Source.note ?? '',
@@ -663,19 +681,27 @@ export function createAssembler (deps = {}) {
       })
     } catch {
       degraded = true
+      recallContextIds = [RENDER_IDS.memoryDegradeFull, RENDER_IDS.memoryDegrade]
       l2Assembled = {
-        text: '【记忆】\n记忆暂时读不到',
+        text: contextText('ctx.assembler.degrade.memory', {}, { noAudit: true }),
         chars: 0,
         contentChars: 0,
-        sections: { life: '', relation: '', moment: '', memory: '记忆暂时读不到', memoryBase: '', callState: '', note: '', interjection: '' },
+        sections: { life: '', relation: '', moment: '', memory: contextText('ctx.assembler.degrade.memory-short', {}, { noAudit: true }), memoryBase: '', callState: '', note: '', interjection: '' },
         dropped: [],
         truncated: false,
+        entryIds: [RENDER_IDS.memoryDegradeFull, RENDER_IDS.memoryDegrade],
       }
       l2Assembled.chars = Array.from(l2Assembled.text).length
       l2Assembled.contentChars = Array.from(l2Assembled.sections.memory).length
     }
 
-    const l1Out = { text: l1Text, chars: Array.from(l1Text).length }
+    const l1Ids = l1EntryIds.slice()
+    const l2Ids = []
+    const addL2 = (id) => { if (typeof id === 'string' && id && !l2Ids.includes(id)) l2Ids.push(id) }
+    for (const id of (Array.isArray(l2Assembled.entryIds) ? l2Assembled.entryIds : [])) addL2(id)
+    for (const id of recallContextIds) addL2(id)
+    for (const id of (Array.isArray(l2Source.entryIds) ? l2Source.entryIds : [])) addL2(id)
+    const l1Out = { text: l1Text, chars: Array.from(l1Text).length, entryIds: l1Ids }
     const l2Out = {
       text: l2Assembled.text,
       chars: Array.from(l2Assembled.text).length,
@@ -684,6 +710,7 @@ export function createAssembler (deps = {}) {
         : Array.from(l2Assembled.text).length,
       sections: l2Assembled.sections,
       dropped: l2Assembled.dropped,
+      entryIds: l2Ids,
     }
     let text = ''
     if (l1Out.text && l2Out.text) text = l1Out.text + '\n\n' + l2Out.text
@@ -693,10 +720,14 @@ export function createAssembler (deps = {}) {
       const delta = readClock() - startedAt
       elapsedMs = Number.isFinite(delta) && delta > 0 ? delta : 0
     } catch { elapsedMs = 0 }
+    const combinedIds = []
+    for (const id of l1Out.entryIds) if (!combinedIds.includes(id)) combinedIds.push(id)
+    for (const id of l2Out.entryIds) if (!combinedIds.includes(id)) combinedIds.push(id)
     return {
       text,
       l1: l1Out,
       l2: l2Out,
+      entryIds: combinedIds,
       recallSource,
       recallFailed,
       elapsedMs,

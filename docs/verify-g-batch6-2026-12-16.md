@@ -1,4 +1,5 @@
 # Batch 6 独立复验报告（2026-12-16 09:22–10:50 批次）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复验者：verify-batch6（独立蓝军，只取证不定级）
 - 复验时刻：2026-12-16 09:45–10:20（Asia/Shanghai）

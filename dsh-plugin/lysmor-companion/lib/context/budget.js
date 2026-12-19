@@ -11,39 +11,12 @@
  *  字符一律按 Unicode 码点计数，不拆代理对；cutText 的省略号计入上限。
  */
 
-export const BUDGETS = Object.freeze({
-  l1: 1400,
-  life: 120,
-  relation: 60,
-  moment: 360,
-  memory: 600,
-  memoryBase: 240,
-  callState: 120,
-  note: 120,
-  interjection: 120,
-  talk: Object.freeze({ total: 1400, persona: 400, contract: 200, digest: 200, window: 600 }),
-})
+import { contextText } from '../exposure/context.js'
+import { BUDGETS, L2_TITLE_IDS, TALK_TITLE_IDS, l2Titles, talkTitles, renderBudgetSections, formatTalkWindowItem } from '../exposure/renderers/budget.js'
+export { BUDGETS } from '../exposure/renderers/budget.js'
 
 const L2_ORDER = ['life', 'relation', 'moment', 'memory', 'memoryBase', 'callState', 'note', 'interjection']
-const L2_TITLES = {
-  life: '状态',
-  relation: '关系',
-  moment: '此刻',
-  memory: '记忆',
-  memoryBase: '记忆摘要',
-  callState: '通话',
-  note: '备注',
-  interjection: '刚才说过',
-}
-
 const TALK_ORDER = ['persona', 'contract', 'digest', 'window']
-const TALK_TITLES = {
-  persona: '人格',
-  contract: '通话契约',
-  digest: '工作摘要',
-  window: '对话窗',
-}
-
 function safeText (value) {
   if (typeof value === 'string') return value
   if (value == null) return ''
@@ -153,16 +126,6 @@ function normalizeMemories (input) {
   return []
 }
 
-function renderSections (bodies, order, titles) {
-  const parts = []
-  for (const name of order) {
-    const body = bodies[name]
-    if (body === '') continue
-    parts.push('【' + titles[name] + '】\n' + body)
-  }
-  return parts.join('\n')
-}
-
 /** 仅统计各段正文码点数；标题、段间换行是固定开销，不占正文预算。 */
 function contentTotal (bodies, order) {
   let total = 0
@@ -216,6 +179,7 @@ export function assembleL2 (input, outerOptions) {
   const extra = outerOptions && typeof outerOptions === 'object' ? outerOptions : {}
   const dropped = []
   const record = makeRecorder(dropped)
+  const usedContextIds = []
   let truncated = false
   const baseRaw = Array.isArray(opts.memoryBase)
     ? normalizeMemories(opts.memoryBase).map(memoryText).filter((x) => x.trim()).join('\n')
@@ -242,7 +206,8 @@ export function assembleL2 (input, outerOptions) {
   for (const name of Object.keys(scalarLimits)) {
     if (charLength(bodies[name]) > scalarLimits[name]) {
       if (name === 'memoryBase') {
-        const notice = '（基础摘要已截断）'
+        const notice = contextText('ctx.assembler.base-summary-truncated', {}, { noAudit: true })
+        usedContextIds.push('ctx.assembler.base-summary-truncated')
         const limitBase = scalarLimits[name]
         const noticeLen = charLength(notice)
         bodies[name] = limitBase > noticeLen
@@ -364,9 +329,11 @@ export function assembleL2 (input, outerOptions) {
     truncated = true
   }
 
-  const text = renderSections(bodies, L2_ORDER, L2_TITLES)
+  const rendered = renderBudgetSections(bodies, L2_ORDER, l2Titles(), L2_TITLE_IDS)
+  const text = rendered.text
   return {
     text,
+    entryIds: rendered.entryIds.concat(usedContextIds),
     sections: {
       life: bodies.life,
       relation: bodies.relation,
@@ -382,23 +349,6 @@ export function assembleL2 (input, outerOptions) {
     dropped,
     truncated,
   }
-}
-
-function talkWindowItem (item) {
-  if (typeof item === 'string') return item
-  if (typeof item === 'number' || typeof item === 'boolean' || typeof item === 'bigint') {
-    try { return String(item) } catch { return '' }
-  }
-  if (item && typeof item === 'object') {
-    const text = item.text !== undefined ? item.text
-      : item.content !== undefined ? item.content
-        : item.line !== undefined ? item.line
-          : item.message !== undefined ? item.message : ''
-    const body = safeText(text)
-    const role = safeText(item.role || item.speaker || '')
-    return role && body ? role + '：' + body : body
-  }
-  return ''
 }
 
 export function assembleTalkContext (input, outerOptions) {
@@ -422,7 +372,7 @@ export function assembleTalkContext (input, outerOptions) {
     const recent = opts.window.length > 6 ? opts.window.slice(-6) : opts.window.slice()
     let used = 0
     for (const item of recent) {
-      const raw = talkWindowItem(item)
+      const raw = formatTalkWindowItem(item)
       if (!raw.trim()) continue
       const room = limits.window - used - (windowLines.length > 0 ? 1 : 0)
       if (room <= 0) { truncated = true; break }
@@ -439,7 +389,7 @@ export function assembleTalkContext (input, outerOptions) {
     if (charLength(raw) > limits.window) truncated = true
     bodies.window = cutText(raw, limits.window)
   } else if (opts.window != null) {
-    const raw = safeText(talkWindowItem(opts.window)).trim()
+    const raw = safeText(formatTalkWindowItem(opts.window)).trim()
     if (charLength(raw) > limits.window) truncated = true
     bodies.window = cutText(raw, limits.window)
   }
@@ -477,9 +427,11 @@ export function assembleTalkContext (input, outerOptions) {
     truncated = true
   }
 
-  const text = renderSections(bodies, TALK_ORDER, TALK_TITLES)
+  const rendered = renderBudgetSections(bodies, TALK_ORDER, talkTitles(), TALK_TITLE_IDS)
+  const text = rendered.text
   return {
     text,
+    entryIds: rendered.entryIds,
     sections: {
       persona: bodies.persona,
       contract: bodies.contract,

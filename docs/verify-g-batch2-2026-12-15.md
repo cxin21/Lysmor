@@ -1,4 +1,5 @@
 # 第二批（plan-g §6）独立复验报告 · 蓝军第三位
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 日期：2026-12-16（Asia/Shanghai）
 - 范围：`docs/plan-g-2026-12-15.md` §6 第二批 9 项

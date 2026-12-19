@@ -1,4 +1,5 @@
 # verify-g-batch10 — 独立复验 2026-12-16 13:45–14:20 批次
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复验人：verify-batch10（蓝军，只读取证；仅写本报告）
 - 时间：2026-12-16 11:17–11:25（Asia/Shanghai）

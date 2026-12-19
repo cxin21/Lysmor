@@ -1,4 +1,5 @@
 # M0-2 统一事件信封 + SSE 出口 + 只读投影 审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象
   - `dsh-plugin/lysmor-companion/src/shared/events.js`（新增，121 行，`??` 未跟踪）

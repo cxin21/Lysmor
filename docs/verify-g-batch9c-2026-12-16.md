@@ -1,4 +1,5 @@
 # 复验：batch9b 的 4 条残留（batch9c，蓝军，2026-12-16）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 边界：只读取证；未 git reset/checkout/clean；未 kill 8791/51049；未改 llm_config.json（md5 仍 `08e7a751fa667b668af56ad14c76d82d`）；唯一落盘是本报告，探针临时文件已清理。8791 现役 PID 29584 启动 11:07:21，`standalone_webchat.py` mtime 11:05:35 → 加载的是当前磁盘版本。
 

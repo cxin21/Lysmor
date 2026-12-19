@@ -7,11 +7,13 @@
  *   每步重建契约段并在 compaction 后按需重注入。所有 adapter 调用都允许同步或 Promise。
  */
 import { assembleTalkContext, charLength } from '../context/budget.js'
+import { EXPOSURE_MANIFEST } from '../exposure/index.js'
+import { compileRule } from '../exposure/compile.js'
 
 export const CARRIERS = Object.freeze(['O1', 'O2', 'O3', 'O4'])
 
 /** 通话线固定契约（≤200 字）。 */
-export const TALK_CONTRACT = '这是通话旁路线：回答简短、口语化。不调用工具；不读写记忆或文件；不引用工具参数或结果；不声称已完成任何动作；不知道就说不知道。'
+export const TALK_CONTRACT = compileRule(EXPOSURE_MANIFEST, 'rule.talk.contract')
 
 const CHECK_IDS = Object.freeze(['capability', 'isolation', 'restrict', 'lifecycle', 'writebackExempt'])
 const SELECTABLE = Object.freeze(['O1', 'O2', 'O3'])

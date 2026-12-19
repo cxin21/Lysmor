@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import { EventEmitter } from 'node:events'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
@@ -757,7 +758,7 @@ async function loadPlugin(opts) {
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bridge: { port: 18792, fishRuntimeDir: fishRuntime } }), 'utf8')
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -1632,3 +1633,10 @@ test('M-4：tool 期 label Ns = 当前工具已运行时长（now - tool.started
   assert.equal(labelFor({ phase: 'tool', step: 46, elapsedMs: 379887, toolElapsedMs: 41000, tool: { category: 'shell' } }), '跑命令… · 第 46 步 · 41s')
   assert.equal(labelFor({ phase: 'tool', step: 2, elapsedMs: 8000, tool: { category: 'fs-read' } }), '看文件… · 第 2 步 · 8s', '旧帧无 toolElapsedMs 回落 elapsedMs')
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

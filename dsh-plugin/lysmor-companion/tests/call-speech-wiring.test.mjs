@@ -40,7 +40,7 @@ async function loadPlugin(opts = {}) {
   const prevHooks = process.env.LYSMOR_TEST_HOOKS
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ [sid]: { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ __primary: sid, [sid]: { bound: true, rational: false } }), 'utf8')
   const cfgMod = await import(pathToFileURL(path.join(SRC, 'config.js')).href)
   const cfgPath = cfgMod.CONFIG_PATH
   let oldCfg = null

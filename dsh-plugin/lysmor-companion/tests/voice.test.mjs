@@ -75,21 +75,33 @@ test('stripForSpeech：清掉代码块、链接、标题、列表符并限长', 
 })
 
 test('配置：voice 段有默认值与值域归一，configMeta 暴露语音条目', () => {
-  assert.ok(DEFAULTS.voice && DEFAULTS.voice.tts && DEFAULTS.voice.asr)
-  const dirty = JSON.parse(JSON.stringify(DEFAULTS))
-  dirty.voice.enabled = 'yes'
-  dirty.voice.timeoutMs = 10
-  dirty.voice.tts.maxChars = 1
-  const { config, fixes } = normalizeConfig(dirty)
-  assert.equal(config.voice.enabled, true, '字符串 yes 归一为 true')
-  assert.equal(config.voice.timeoutMs, 3000)
-  assert.equal(config.voice.tts.maxChars, 20)
-  assert.ok(fixes.some((f) => f.key === 'voice.timeoutMs'))
-  const meta = configMeta(config)
-  const sec = meta.sections.find((x) => x.id === 'voice')
-  assert.ok(sec, 'configMeta 必须有 voice 段')
-  assert.ok(sec.items.some((it) => it.key === 'voice.apiKey'))
-  assert.ok(sec.voice && sec.voice.blockers.length >= 1, '缺 Key 时 voice 状态必须如实给阻塞')
+  // configMeta 会经 voiceStatus 读取宿主环境；隔离两个 Key，避免外部环境让“缺 Key”断言失真，并在 finally 原样恢复。
+  const savedEnv = {}
+  for (const key of ['MIMO_API_KEY', 'LYSMOR_VOICE_API_KEY']) savedEnv[key] = process.env[key]
+  try {
+    delete process.env.MIMO_API_KEY
+    delete process.env.LYSMOR_VOICE_API_KEY
+    assert.ok(DEFAULTS.voice && DEFAULTS.voice.tts && DEFAULTS.voice.asr)
+    const dirty = JSON.parse(JSON.stringify(DEFAULTS))
+    dirty.voice.enabled = 'yes'
+    dirty.voice.timeoutMs = 10
+    dirty.voice.tts.maxChars = 1
+    const { config, fixes } = normalizeConfig(dirty)
+    assert.equal(config.voice.enabled, true, '字符串 yes 归一为 true')
+    assert.equal(config.voice.timeoutMs, 3000)
+    assert.equal(config.voice.tts.maxChars, 20)
+    assert.ok(fixes.some((f) => f.key === 'voice.timeoutMs'))
+    const meta = configMeta(config)
+    const sec = meta.sections.find((x) => x.id === 'voice')
+    assert.ok(sec, 'configMeta 必须有 voice 段')
+    assert.ok(sec.items.some((it) => it.key === 'voice.apiKey'))
+    assert.ok(sec.voice && sec.voice.blockers.length >= 1, '缺 Key 时 voice 状态必须如实给阻塞')
+  } finally {
+    for (const key of Object.keys(savedEnv)) {
+      if (savedEnv[key] === undefined) delete process.env[key]
+      else process.env[key] = savedEnv[key]
+    }
+  }
 })
 
 test('流式 TTS：默认遵循自定义音色 design（voicedesign + pcm16 + stream:true），不再硬编码预置音色', () => {

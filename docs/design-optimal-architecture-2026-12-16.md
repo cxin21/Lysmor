@@ -1,3 +1,4 @@
+> **文档状态：superseded（被取代，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；取代链：design-final-architecture-2026-12-16.md → design-v3-research-driven-2026-12-17.md
 > **已被取代（2026-12-16）**：定稿版见 [design-final-architecture-2026-12-16.md](design-final-architecture-2026-12-16.md)。本文保留为 v2 过程稿，未决项的关闭记录在定稿版 §2 与 §6。
 
 # Lysmor 最优设计（虚拟 AI 角色 · DSH 插件基座）

@@ -1,4 +1,5 @@
 # Lysmor code/lab、desktop、tools 与全仓端口盘点（lab-desktop-survey，2026-12-15）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 来源：调研子代理实读源码。与 code-survey/runtime-survey 报告（同目录）互补，本报告聚焦 lab 细节、desktop 门禁细节、tools 全清单与全仓端口表。
 

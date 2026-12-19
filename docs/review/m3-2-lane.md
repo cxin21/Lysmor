@@ -1,4 +1,5 @@
 # M3-2 审查报告：T 线载体探针与运行时 `src/turn/lane.js`
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：[lane.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/turn/lane.js>)（1481 行，新）、[talk-lane.test.mjs](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/talk-lane.test.mjs>)（600 行，26 例，新）、[tests/index.js:75](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/index.js#L75>) 登记行。
 - 审查基线 SHA-256：

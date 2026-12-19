@@ -1,4 +1,5 @@
 # Lysmor 定稿设计（虚拟 AI 角色 · DSH 插件基座）
+> **文档状态：superseded（被取代，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；由 design-v3-research-driven-2026-12-17.md 增补/取代，v4 通话/重构以最新设计与 review/v4-progress.md 为准
 
 > **文档位置与命名依据**：仓库 docs/ 的既有命名是「类型-主题-日期」（见 design-optimal-architecture-2026-12-16.md、dsh-native-conversation-redesign.md、impl-python-finish-2026-12-16.md、audit-a-plugin-gaps-2026-12-15.md）。本文件是 v2 设计的定稿版，类型取 design、主题取 final-architecture、日期沿用 2026-12-16，因此命名为 docs/design-final-architecture-2026-12-16.md，并在 v2 文首加一行「已被本文取代」，避免两份文档各自漂移。
 >

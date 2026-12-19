@@ -1,4 +1,5 @@
 # 登入清单（所有账号/API 都是使用者自己的）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 本项目**不含任何账号或密钥**。部署时由**你**逐项准备，全部填进本地 `config.json`
 （该文件被 `.gitignore` 屏蔽，永远不要提交）。

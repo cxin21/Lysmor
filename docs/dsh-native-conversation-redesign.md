@@ -1,4 +1,5 @@
 # Lysmor × DSH：原生会话深度融合设计与迁移（R4）
+> **文档状态：superseded（被取代，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；当前 canonical 见 design-v3-research-driven-2026-12-17.md 与 v4 文档
 
 > 目的：回答「原项目的对话到底怎么实现的（不只是调 API）」，并参照 `@michengai/dsh-pua` 的挂载范式，把她的对话迁到 **DSH 原生会话**，插件不再提供第二个聊天入口。
 > 证据口径：所有行号均为本轮实读源码（2026-12-15，工作区分支 `fix/minimal-verify-repairs`）。

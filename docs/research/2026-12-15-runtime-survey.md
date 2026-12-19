@@ -1,4 +1,5 @@
 # Lysmor runtime/ + desktop/ 能力盘点（runtime-survey，2026-12-15）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 来源：调研子代理逐文件读源码 + py -3 实测 SQLite + 全仓 grep。所有结论均有 file:line。备份目录 `runtime/fish_runtime.bak-20261214-162918/` 已排除。
 

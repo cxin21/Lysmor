@@ -1,4 +1,5 @@
 # M2-6b 集成复审：H-1（M2 回滚开关未落地）修复复核
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 复审对象：上轮报告 [docs/review/m2-6-integration.md](m2-6-integration.md) 唯一 high **H-1** 的修复（impl-m2-4c + impl-m2-5b），以及无回归抽查。
 - 审查范围：只验证 H-1 配置/服务端/客户端三面、回滚路径、默认配置回归、既有测试未放松、src↔lib 同步与两组变异负控；上轮已通过的 S-03/04/05/21/22/23 与 M1 回归不重复全量探针。

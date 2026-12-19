@@ -1,4 +1,5 @@
 # M7 设计基线：三项提高项落地（2026-12-18）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)；位于 research/ 的 canonical 例外（仅 M7 三项）
 
 > 假设：基线 commit `8449ebc`（M6 + addressee WP-A/B/C 已验收）；本机没有 WeSpeaker 模型文件、onnxruntime、librosa（code/lab/voice/models 为空，Python 只有 numpy/soundfile/sounddevice），因此 Stage 3 的本地声纹桥只能做可测试的服务/桥接契约，真实 EER/ROC 与模型许可不在本轮验收内，不伪造结果。每阶段独立实现 → 独立审查（代码+设计对照+负控）→ lead 复核 → 提交；未通过不进入下一阶段。
 

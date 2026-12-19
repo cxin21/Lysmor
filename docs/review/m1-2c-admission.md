@@ -1,4 +1,5 @@
 # M1-2c 插话 admission 复审（第三轮：定点验证 B-3）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 复审范围：只验证上轮 blocker **B-3**（`makeUserMessage` 缺宿主必填 `source`，`agent-loop/src/agent.ts:447` 无条件读 `message.source.kind`）；不做全量复审。
 - 复审对象（本轮最终定格快照）：

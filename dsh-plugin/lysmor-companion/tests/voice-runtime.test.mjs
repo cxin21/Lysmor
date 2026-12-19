@@ -82,7 +82,7 @@ test('语音路由与自动朗读：真 apply 后按契约打到 MiMo（stub）�
   saveConfig({ voice: { enabled: true, apiKey: 'k-test', autoSpeak: true, tts: { mode: 'design' } } })
   // 绑定会话：自动朗读只处理绑定会话（状态文件由 index.js 的 STATE_DIR 读取）
   fs.mkdirSync(STATE_DIR, { recursive: true })
-  fs.writeFileSync(path.join(STATE_DIR, 'session-state.json'), JSON.stringify({ 's-voice': { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(STATE_DIR, 'session-state.json'), JSON.stringify({ __primary: 's-voice', 's-voice': { bound: true, rational: false } }), 'utf8')
 
   const seen = []
   const realFetch = globalThis.fetch

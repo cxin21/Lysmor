@@ -211,10 +211,10 @@ test('审计高-2：让位只看用户发言时间，不看最后活动时间', 
   } finally { cleanup() }
 })
 
-test('审计中-2：未认领 primary 时拒绝投递（不再按 lastActive 猜一个会话）', async () => {
+test('审计中-2：显式无主（__primary=""）时拒绝投递（不再按 lastActive 猜一个会话）', async () => {
   const { seam, cleanup } = await boot()
   try {
-    fs.writeFileSync(path.join(process.env.LYSMOR_COMPANION_DIR, 'session-state.json'), JSON.stringify({ s1: { bound: true, rational: false } }), 'utf8')
+    fs.writeFileSync(path.join(process.env.LYSMOR_COMPANION_DIR, 'session-state.json'), JSON.stringify({ __primary: '', s1: { bound: true, rational: false } }), 'utf8')
     const at = new Date().toISOString()
     const r = seam.applyCueItem({ id: 'np-1', kind: 'time', cooldown_key: 'np', facts: ['没有 primary'], ttl: 300, at })
     assert.equal(r.delivered, 0)

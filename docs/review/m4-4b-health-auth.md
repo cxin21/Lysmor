@@ -1,4 +1,5 @@
 # M4-4b 审查报告：健康四态、统一路由守卫/鉴权、限流、/sys/* 别名与 config 脱敏
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 日期：2026-12-17；审查者：rev-m4-4b；仓库：`D:/DSH-PLUGIN/Lysmor`；基线 HEAD：`28c73ec9b4b45ac64d6378936df9654d1e9a0743`。
 

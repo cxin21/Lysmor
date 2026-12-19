@@ -1,4 +1,5 @@
 # addressee / voiceprint 独立复审报告（2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 审查对象：Lysmor 插件 `dsh-plugin/lysmor-companion` 2026-12-18 未提交工作树（基线 HEAD `3ee5fd0`）。
 > 审查角色：独立复审 `rev-wp`（非作者）。只读源码/测试；探针与备份在 `.out/rev-wp/`（git 忽略）；**本文件是唯一写入仓库的文件**，未提交 git。

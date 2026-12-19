@@ -1,4 +1,5 @@
 # verify-g-batch19 — 独立复验 2026-12-16 12:56–13:02 批次（batch18 FAILED 修复 + 反刍接线）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复验人：verify-batch19（独立蓝军，只读取证；仅写本报告）
 - 实机时间：2026-12-16 **13:00–13:06 +0800**

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
@@ -594,7 +595,7 @@ async function loadPlugin(opts) {
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bridge: { port: 18792, fishRuntimeDir: fishRuntime } }), 'utf8')
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -1333,3 +1334,10 @@ test('N-5 retiredEpochs 提高上限并保留 LRU：40 次 epoch 切换后旧 e1
   assert.equal(late.admission.why, 'stale-seq')
   assert.equal(agent.calls.length, before)
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

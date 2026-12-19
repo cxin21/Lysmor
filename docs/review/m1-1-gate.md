@@ -1,4 +1,5 @@
 # M1-1 闸门规则层（`turn/gate.js`）审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象
   - `dsh-plugin/lysmor-companion/src/turn/gate.js`（新增，171 行，`??` 未跟踪）

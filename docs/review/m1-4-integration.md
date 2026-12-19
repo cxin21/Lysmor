@@ -1,4 +1,5 @@
 # M1 阶段集成审查（M1-4：gate 规则层 + admission + 接线，对照 §7.1 M1 / §8 S-10..S-16）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m1-4（独立审查，非作者）
 - 审查时间：2026-12-17 15:11–15:23（Asia/Shanghai）

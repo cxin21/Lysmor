@@ -1,4 +1,5 @@
 # M4-2 返工复审报告（M4-2b）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：M4-2 返工（`runtime/fish_runtime/lifekernel/memory_writer.py`、`memory_consolidate.py`、`memory_recall.py`、`standalone_webchat.py`，`code/memoryrhythm/rhythm.py`，`code/tools/make_backup.py` 注释，`tests_py/*`）
 - 上轮结论：`docs/review/m4-2-memory.md` 判 needs_revision（H1、H2、M1、M2、M3、M5 及 low）。

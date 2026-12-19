@@ -1,4 +1,5 @@
 # Live2D 小窗取景器与 LLM 导演控制设计（第一性原理）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；已实现基线 79c7201；验收见 §6 与插件 README 2026-12-19 追加/审计修正节
 
 > 日期：2026-12-19  
 > 范围：DSH 插件 `dsh-plugin/lysmor-companion` 的 Live2D 形象（会话弹窗 / 全局弹窗 / 视频窗共用单例舞台）。

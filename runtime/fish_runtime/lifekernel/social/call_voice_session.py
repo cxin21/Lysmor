@@ -1974,6 +1974,8 @@ class CallVoiceSession:
             'pending': False,
             'person_id': person_id,
             'template_id': template_id,
+            # 明确给出主人归属，控制面声纹门无需依赖插件与侧车 data_root 的路径一致性。
+            'is_owner': bool(person.get('is_owner')),
             'reason': 'confirmed_match',
             'address': copy.deepcopy(dict(address)),
             'resolved': copy.deepcopy(dict(address)),

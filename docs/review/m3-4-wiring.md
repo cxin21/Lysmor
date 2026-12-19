@@ -1,4 +1,5 @@
 # M3-4 接线审查报告（分类器 / T 线 / speechGate / 写回豁免 / 挂断 / 热重载 / nudge）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：[config.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/config.js>)、[say.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/turn/say.js>)、[index.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/src/index.js>)、[m3-wiring.test.mjs](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/m3-wiring.test.mjs>)（16 例）、[tests/index.js](</D:/DSH-PLUGIN/Lysmor/dsh-plugin/lysmor-companion/tests/index.js>) 登记。
 - 设计依据：[2026-12-17-system-refactor.md](</D:/DSH-PLUGIN/Lysmor/docs/research/2026-12-17-system-refactor.md>) §3.9、§5.3、§5.4、§5.5、§7.1、§8 S-10/S-17..S-20 与负控要求。

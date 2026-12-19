@@ -1,4 +1,5 @@
 # 社交档案与关系网：本轮接线设计符合性独立评审（2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)（首段为首轮不通过历史结论，最终以 R2/R3 复审与验收 PASS 为准）
 
 - 评审角色：`wiring-reviewer`（独立评审，非本轮作者；只读生产代码，不改实现、不修改生产测试/合同）。
 - 评审对象：2026-12-18 晚「社交未接线项全部接入」工作树，重点为 `voice_settings.py`、`http_api.py` 声纹路由、`standalone_webchat.py` 社交守卫/限流、`social.html/js/css`、`speaker_service.py` / `diarize_lib.py` / `call_voice_runtime.py`、插件 `src/index.js` / `src/client.js` / `src/turn/addressee.js` / `lib/`、`social/ingest.py`、`social/maintenance.py`、`social_daily.py`、`nightly_brain.py`、`persona_daily.py` 及新增测试。

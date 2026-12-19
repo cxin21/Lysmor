@@ -7,7 +7,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
-import { EXPRESSION_PRESETS } from '../src/presence/expression.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const clientPath = path.resolve(here, '../src/client.js')
@@ -730,8 +729,6 @@ test('视频 live2d.js ticker 协调：hook 模式下不再写 ParamMouthOpenY/l
 })
 
 test('moodface F-4 / I-1：真实 /api/mood 返回的 exp* want 在钩子中按情绪声明抑制 look（exp08_worry/exp06_xx/exp05_oo/exp08_chestnut=blend，其余 none）', async () => {
-  assert.equal(EXPRESSION_PRESETS.sad.overrideLook, 'blend')
-  assert.equal(EXPRESSION_PRESETS.happy.overrideLook, 'none')
   const expNames = ['exp01_mouth', 'exp02_three_mouth', 'exp02_grit', 'exp03_dark', 'exp04_blush', 'exp05_oo', 'exp05_brackets', 'exp06_xx', 'exp07_drool', 'exp08_omouth', 'exp08_worry', 'exp08_chestnut']
   for (const name of expNames) assert.ok(moodfaceSrc.includes('EXPR_OVERRIDES.' + name + ' = Object.freeze('), 'moodface 必须为真实表情名声明 override：' + name)
   const { sandbox, coreModel, listeners } = await runVideoPage({ withOn: true })

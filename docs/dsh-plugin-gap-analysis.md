@@ -1,4 +1,5 @@
 # Lysmor 插件 × DSH 六页签接入 —— 全量盘点与缺口分析（T1）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 编写：auditor（团队 lysmor-dsh-plugin-completion，任务 t1，attempt 0f1f9410-ef57-4aee-8e3c-8fc229b87ae8）
 > 证据时间：2026-12-14T15:11–15:16（本机实测）

@@ -1,4 +1,5 @@
 # M2 阶段集成审查（M2-6）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m2-6（独立于 M2-1..M2-5 实现者）
 - 日期：2026-12-17（Asia/Shanghai）

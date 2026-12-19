@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SRC = path.resolve(here, '..', 'src')
 const load = (name) => import(pathToFileURL(path.join(SRC, name)).href)
-const { buildSectionText, buildSectionParts, RATIONAL_PROMPT, RATIONAL_CONTRACT, USAGE_RULES, renderPromptFragment, renderRecall, buildVolatileText } = await load('section.js')
+const { buildSectionText, buildSectionParts, RATIONAL_CONTRACT, USAGE_RULES, renderPromptFragment, renderRecall, buildVolatileText } = await load('section.js')
 const { readPersonaCard, renderPersonaCard } = await load('persona.js')
 const { fetchLifeState, renderLifeDigest } = await load('life.js')
 const { readMemoryContext, renderMemoryContext } = await load('memory.js')
@@ -86,7 +86,7 @@ test('记忆库不可读 / 空库都给如实说明', () => {
   assert.match(empty, /记忆库存在但还没有条目/)
 })
 
-test('section 分流：无会话=空串、未绑定=空串、理智模式=只给 RATIONAL_PROMPT', () => {
+test('section 分流：无会话=空串、未绑定=空串、理智模式=只给 RATIONAL_CONTRACT', () => {
   assert.equal(buildSectionText('', {}, {}), '')
   assert.equal(buildSectionText('s1', {}, {}), '', '无状态记录=未绑定=零注入')
   assert.equal(buildSectionText('s1', { s1: { bound: false, rational: true } }, {}), '', '未绑定优先于理智模式，仍是零注入')

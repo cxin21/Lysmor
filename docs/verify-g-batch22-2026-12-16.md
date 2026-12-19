@@ -1,4 +1,5 @@
 # 独立复核：DSH Web 全功能验证矩阵（batch22 · 蓝军）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复核对象：`docs/verify-web-all-2026-12-16.md`（宣称 13:31–13:50 实测）
 - 复核人：独立验证者（蓝军，verify-batch22），只读取证，2026-12-16 13:52–14:10

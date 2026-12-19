@@ -1,4 +1,5 @@
 # 复核报告 · batch11（A#9 接线 / check_scripts / 6 个脚本 / 回归）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复核人：verify-batch11（独立蓝军，只读取证）
 - 实机时间：2026-12-16 11:30–11:37（+0800）

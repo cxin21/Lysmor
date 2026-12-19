@@ -1,4 +1,5 @@
 # 复验：batch9 的 1 FAILED + 1 PARTIAL（蓝军，2026-12-16）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 边界：只读取证；未 `git reset/checkout/clean`；未 kill 8791/51049；未改 `llm_config.json`（md5 仍 `08e7a751fa667b668af56ad14c76d82d`）；唯一写入是本报告。`curl /api/field-audit` 按其设计会刷新 `data/lifekernel/state/field_baseline.json`（接口自身行为）。
 - 现役：8791 监听 PID 83976，启动 `11:00:20`；`standalone_webchat.py` mtime `10:59:55` → 进程加载的是当前磁盘版本（含本次修复）。

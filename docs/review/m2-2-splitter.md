@@ -1,4 +1,5 @@
 # M2-2 切句与思考剥离纯函数审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象
   - `dsh-plugin/lysmor-companion/src/speech/splitter.js`（新增，214 行）

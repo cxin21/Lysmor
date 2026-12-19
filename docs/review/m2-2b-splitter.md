@@ -1,4 +1,5 @@
 # M2-2 返工复审报告（M2-2b）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象
   - `dsh-plugin/lysmor-companion/src/speech/splitter.js`（536 行）

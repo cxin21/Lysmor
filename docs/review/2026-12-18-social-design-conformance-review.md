@@ -1,4 +1,5 @@
 # 社交档案与关系网设计符合性独立评审（2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 评审角色：`design-reviewer`（非作者；未参与实现）
 - 评审对象：工作树中的社交档案/关系网实现（含评审过程中落盘的 `call_voice_session.py` 与新增 `tests/test_social_*.py`、`dsh-plugin/lysmor-companion/tests/social-*.test.mjs`）

@@ -97,6 +97,21 @@ export const DEFAULTS = {
   obs: { timings: true, events: true, sampleRate: 1.0 },
   // M2-6 §7.1 回滚开关：客户端播放并发（1 = 串行 TTS，2 = 默认并发）；/voice/queue 下发。
   playback: { concurrency: 2 },
+  // 唯一源暴露策略（docs/design-single-source-exposure-2026-12-19.md）：
+  // 唯一源暴露策略默认安全档：registry 编译工具/规则 + strict 按作用域隐藏并拒绝；legacy 仅显式配置时回退。
+  exposure: { mode: 'registry', scopeEnforcement: 'strict', audit: { enabled: true } },
+  // Live2D 自由动作与主动表演（docs/design-live2d-free-motion-2026-12-19.md）；
+  // 各能力默认关闭，按阶段验收后再开启（P7 灰度矩阵），关闭即回退旧行为。
+  live2d: {
+    clipMixer: { enabled: false },
+    freeMotion: { enabled: false },
+    director: { enabled: false, mode: 'hybrid', shadow: false, provider: '', model: '', timeoutMs: 800, maxTokens: 256, maxCallsPerTurn: 4 },
+    lifeLayer: { enabled: false },
+    contract: { enabled: false },
+    inlineMarkers: { enabled: false },
+    workshop: { enabled: false },
+    rational: { l0: true },
+  },
   // 出画后端（ComfyUI）。以前这些路径硬编码在 code/art/make_art.py 里的某台机器绝对路径上：
   // 换机/重装就永远画不出，且报的是一行异常栈。现在放这里，Python 侧读同一个文件的 art 段。
   // 语音面（小米 MiMo）：TTS + ASR 全走 API。默认关闭——没有 Key 时不发请求、不假装能说话。

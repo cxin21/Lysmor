@@ -1,4 +1,5 @@
 # 复核报告 · batch14（全仓 `json.load(open())` 收口）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复核人：verify-batch14（独立蓝军，只读取证）
 - 实机时间：2026-12-16 **12:05–12:12 +0800**（`date` 实测 12:05:14；收尾 12:11:22）

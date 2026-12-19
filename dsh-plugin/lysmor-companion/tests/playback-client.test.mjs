@@ -18,7 +18,7 @@ function slice(start, end) {
   return src.slice(i, j)
 }
 const speech = slice('var SPEECH = (function () {', '  })()\n  // ---------------- 呼叫条进度合并')
-const work = slice('var HER_WORK = (function () {', '  // L1 状态机：与 src/barge.js 等价')
+const work = slice('var HER_WORK = (function () {', '  // L1 状态机：唯一实现在此')
 const watcher = slice('function HerSpeakWatcher() {', 'function applyVoice(ctx) {')
 const deliver = slice('function deliverText(text) {', '// ---- 录音')
 

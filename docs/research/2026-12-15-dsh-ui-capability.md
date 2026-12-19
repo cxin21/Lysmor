@@ -1,4 +1,5 @@
 # DSH Web 插件 UI 注入能力调研（dsh-ui-capability，2026-12-15）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 来源：调研子代理实读宿主 checkout（D:\DSH\resources\app\dsh\node_modules\@deepseek-ai\*，只读）与插件源码（dsh-plugin/lysmor-companion）。宿主简写 `@…/pkg/src/file:行`，插件简写 `插件/src/…:行`。
 

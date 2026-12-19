@@ -1,4 +1,5 @@
 # 设计红队审查：通话中插话「两线一闸」方案（review-d1）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../../DESIGN-INDEX.md)
 
 > 审查对象：`docs/research/2026-12-17-interjection.md`（762 行）；子调研 `docs/research/2026-12-17-interjection/0{1..4}-*.md`。
 > 代码基线：仓库 `dsh-plugin/lysmor-companion/src`（index.js 2996 行 / client.js 2950 行）；宿主解出目录 `C:/Users/Administrator/AppData/Local/Temp/dshx`（`agent-loop`、`api-sess`、`ui-conv`、`ui-chat`、`dsh-agent`、`dsh-session`、`dsh-tools`、`dsh-llm`）。

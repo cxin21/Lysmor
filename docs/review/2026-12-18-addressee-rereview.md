@@ -1,4 +1,5 @@
 # addressee / voiceprint WP-C 复核报告（2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 审查对象：`dsh-plugin/lysmor-companion` 当前未提交工作树（WP-A/WP-B + impl-wp-b 的 WP-C 返工；WP-C 相对前次的改动以当前文件与本轮 `.out/rev-wp/wpc-backup/` 备份核对）。
 > 复审角色：独立复审 `rev-wp`（非作者）。只读源码/测试；探针与备份在 `.out/rev-wp/`（git 忽略）。

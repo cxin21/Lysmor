@@ -17,7 +17,7 @@
 import { normalizePriority } from './presence/motion.js'
 import { EMOTIONS, resolveEmotion, describeEmotions } from './emotion.js'
 
-export const OPS = ['list', 'action', 'motion', 'params', 'look', 'expression', 'emotion', 'perform', 'camera', 'stage', 'reset']
+export const OPS = ['list', 'rig', 'animate', 'workshop', 'action', 'motion', 'params', 'look', 'expression', 'emotion', 'perform', 'camera', 'stage', 'reset']
 /** 小窗即相机取景框：默认上半身近景，LLM 可显式换焦段/平移镜头（camera）并让角色在框内移动站位（stage）。 */
 export const CAMERA_PRESETS = ['face', 'bust', 'half', 'full']
 export const DEFAULT_CAMERA = Object.freeze({ preset: 'bust', zoom: 1, x: 0, y: 0 })
@@ -268,6 +268,8 @@ export function normalizeCommand(body, ctx) {
   if (OPS.indexOf(op) < 0) return { ok: false, error: '未知 op：' + op + '。' + describeOps() }
   const note = String(b.note || '').slice(0, 40)
   if (op === 'list') return { ok: false, error: 'list 不是入队命令' }
+  if (op === 'rig') return { ok: false, error: 'rig 是只读模型画像查询，不入队' }
+  if (op === 'animate') return { ok: false, error: 'animate 需经 lysmor_live2d 工具校验编译器下发（不能直接入队）' }
   if (op === 'reset') return { ok: true, item: { op: 'reset', note } }
   if (op === 'action') {
     const n = normalizeAction(b.action, ctx)
@@ -413,7 +415,8 @@ export function createActionQueue(opts = {}) {
   let items = []
   const prune = () => {
     const t = clock()
-    items = items.filter((it) => t - it.at <= ttlMs)
+    // P1：每个条目可带更短的自身 TTL（如 animate 15s）；旧命令仍用队列默认 120s。
+    items = items.filter((it) => t - it.at <= (Number(it.ttlMs) > 0 ? Number(it.ttlMs) : ttlMs))
   }
   return {
     push(item, meta) {

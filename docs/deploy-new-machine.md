@@ -1,4 +1,5 @@
 # 新机部署说明（Lysmor · DSH 插件 · MiMo 语音 · Live2D）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 适用对象：在一台**全新的 Windows 电脑**上部署本仓库的 DSH 插件形态（`dsh-plugin/lysmor-companion`），并可选启动仓库根目录的旧 Web/视频参考栈。
 > 本文以当前仓库真实代码为准；密钥只写本机，不入库、不进日志、不进聊天回复。

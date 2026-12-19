@@ -1,4 +1,5 @@
 # M4-1b W 线上下文装配返工 —— 架构复审报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`src/index.js`、`src/context/budget.js`、`src/context/assembler.js`、`src/resilience.js`、`src/client.js`、`tests/context-wiring.test.mjs`（18 例）、`tests/context-assembler.test.mjs`（45 例）；并核对实际插件入口 `lib/` 与 `package.json`。
 - 审查时间：2026-12-17（Asia/Shanghai）

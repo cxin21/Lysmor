@@ -1,4 +1,5 @@
 # DSH Web 全功能验证矩阵（2026-12-16 14:02 · 已按 verify-batch22 修正）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 通道：`dsh web --port <port> --no-open` 打印 `http://127.0.0.1:<port>/?token=…` → `GET /?token=…` 得 **303 + Set-Cookie `dsh-auth-…`（HttpOnly / SameSite=Strict）** → 带 cookie 请求 200；**无 cookie 401**。
 > 浏览器：DSH 的浏览器信任栅栏按 `Sec-Fetch-Site` 判——**`cross-site` → 403**，`none`/`same-origin`/`same-site` → 200（batch22 用真 bsk 导航抓头复现并承重）。**这是设计内的跨站防御，不是「浏览器不可用」**：地址栏式（`none`）打开不挡，用户自己的浏览器正常。

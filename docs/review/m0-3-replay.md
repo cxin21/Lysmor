@@ -1,4 +1,5 @@
 # M0-3 离线回放基线 审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象（sha256 为本次审查快照，实测于 Node v22.23.4）
   - `dsh-plugin/lysmor-companion/tests/replay/stats.mjs`（8313 B，`b11370f682e485e8c94401df856e3a5e9515bd2700452ab348fb53d4aa000294`）

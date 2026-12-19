@@ -1,4 +1,5 @@
 # M5 采集/ASR 返工复审报告（F1–F4 与 Lows）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查日期：2026-12-17
 - 审查对象：`dsh-plugin/lysmor-companion` 的 `src/speech/asr.js`、`src/audio/capture.js`、`src/client.js`、`src/host/middleware.js`、`src/index.js`、`lib/` 及 `tests/m5-asr.test.mjs`、`tests/m5-wiring.test.mjs`、`tests/auth-guard.test.mjs`。

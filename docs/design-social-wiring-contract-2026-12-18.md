@@ -1,4 +1,5 @@
 # 社交档案与关系网：未接线项接入契约（2026-12-18）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；canonical 配套契约，隶属社交主题 canonical
 
 > 配套：[设计](design-social-profiles-and-network-2026-12-18.md)、[实现契约](design-social-implementation-contract-2026-12-18.md)、[设计对照评审](../docs/review/2026-12-18-social-design-conformance-review.md)。本文件定义 2026-12-18 晚「未接线的全部接入」并行实现接口，设计正文优先。
 
@@ -98,3 +99,18 @@
 - `/call/utterance` 成功响应必须含 `ok:true`，`E_UNKNOWN_TOKEN` 保持 `ok:false`；`/embed`、社交 `/diarize` 仅需模型与 speaker_lib，不依赖旧 `people/` 登记（`/verify` 仍要求 legacy owner 登记）。
 - `ingest.run_social_ingest(dry_run=True)` 真只读：只把 `events.jsonl`/`snapshot.json` 复制到临时根执行预览（不含 voiceprints/*.npy、custody、settings、audio），真实根零写入；候选级非 SocialError 存储异常记入 `retryable_errors` 并令该来源 `ok=false`、游标不推进，重试时去重后补齐；确定性 SocialError 候选拒绝不无限阻塞来源。
 - 校准 UI 与服务端一致：单文件 <=2MB、最多 24 份、原始总大小 <=11MB、估算请求体 <=15.5MB（服务端单次 16MB），超限前端提示并拒绝发送，提交前复检。
+
+## 8. 2026-12-19 审计整改同步（E10 控制会话声纹门服务端化）
+
+> 追加记录，不改写前文契约；最终实现与验收见 [audit-remediation-plan-2026-12-19.md](audit-remediation-plan-2026-12-19.md) §5、[IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36。
+
+- **信任边界**：`/voice/say` 控制会话分支不再读取客户端提交的 `owner`/`ownerScore`/`profileMatched`/`diarized`/`wakeWord`（或客户端 `speakerLabel` 自证）；客户端 `deliverText`/`evidenceFor` 只发送一次性 `voiceToken` 与片段上下文。服务端用活动通话 `callId` + `body.addressee.voiceToken` + 文本（+ 可选 `utteranceId`）调用侧车 `POST /call/utterance`（`speakerSidecarRequest` 2500ms 超时），结合侧车返回与**服务端** social 快照解析出的 owner id 判定。
+- **证据映射（`call-hub.js: sidecarVoiceprintEvidence(result, ownerId)` → `controlVoiceprintDecision`）**：
+  - 显式 `is_owner`/`isOwner`/`owner` 为真或 `label.kind==='owner'` → 主人放行（`voiceprint-owner`）。
+  - `kind==='matched'` / `decision==='confirmed'|'matched'`：仅当 `person_id` 等于服务端 social 快照 owner_id 时放行主人；已确认但非 owner 或无法核对 owner_id → 按旁人拒绝（`other-speaker`）。
+  - `provisional`/`acquaintance`/`other`/`other-speaker` 或显式非主人 → 旁人拒绝（`other-speaker`）。
+  - `unknown`/`ambiguous`/`uncalibrated`/`opted_out`/`disabled` 等有声学拆分但未确认 → `diarized:true, profileMatched:false, ownerScore:null`，控制门拒绝为 `voiceprint-unknown`；不冒充主人，也不按“侧车不可用”放行。
+  - 无 token / 无活动通话 / 侧车 500 或超时（不可用）→ 按无任何声学证据处理：沿用既有降级策略（默认放行并标 `voiceprint-unavailable-open, degraded:true`；`addressee.speaker.failCloseOnUnavailable=true` 时拒绝）。侧车明确拒绝一次性凭据（如 `E_UNKNOWN_TOKEN`，`unavailable:false`）视为未确认（`voiceprint-unknown`），不降级放行。文本称呼/唤醒词由服务端 `vocativeHit(text, wakeWords)` 判定，不取客户端布尔值。
+- **挂断竞态与简报（`call-hub.js handleSay`）**：`sessionController.prompt` 传入 `AbortController.signal`（15s 超时）；`finishActive`/结束通话时 abort 在途 prompt 并标记 ended；投递前、prompt 返回后、catch 中均二次检查通话仍为同一活跃 call（`E_CALL_ENDED`，索引路由映射 409）。`originBriefSent` 仅在 prompt 成功且通话仍有效后置 true；prompt 失败（`E_PROMPT_FAILED`，502）或挂断后可重发来源简报。
+- **残余风险**：真实 speaker_service 的 `/call/utterance` 响应目前无显式 `is_owner` 字段，真实 `matched` 判定依赖服务端可读取与侧车同一份 social snapshot 的 `owner_id`；若生产 `bridge.fishRuntimeDir` 与侧车数据根不一致或快照缺失，matched 会按旁人 fail-closed（拒绝而非误放行），上线前需确认两处数据根一致。既有唤醒词/称呼语义仍按原设计允许旁人称呼放行，不属于本次改动范围。
+- **验证**：`tests/call-hub.test.mjs`（E10 `sidecarVoiceprintEvidence`、handleSay 取消/简报 3 组）、`tests/social-call-voice.test.mjs`（服务端核验、侧车不可用降级、E_UNKNOWN_TOKEN 三组）、`tests/voice-diarize.test.mjs`（客户端只提交证据引用）、`tests/call-tools.test.mjs` 等；全量结果见审计 §36。

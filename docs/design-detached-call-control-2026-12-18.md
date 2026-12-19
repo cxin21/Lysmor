@@ -1,4 +1,5 @@
 # 通话独立会话与 Lysmor-Sessions 内置工作区设计（定稿）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 日期：2026-12-18
 范围：`dsh-plugin/lysmor-companion` 的语音通话 / 视频通话控制面、内置工作区、DSH 工作区/会话管理工具与客户端通话生命周期。
@@ -144,3 +145,35 @@
 3. **控制会话声纹门**：`controlVoiceprintDecision` 对 `diarized && profileMatched && owner===true` 直接放行（信任侧车按档案阈值给出的归属）；`profileMatched && owner!==true` 的旁人仍以 other-speaker 忽略；未知/灰区/不可用仍 fail-closed。此前主人匹配分卡在 0.7 以下会被丢，且被丢时客户端不改相位，导致停在「她在想…」且控制会话无任何消息（最新控制会话日志确实只有 session/title，无 user/message）。
 4. **超时与相位看门狗**：diarize 默认预算 3.5s（代理、/voice/status、客户端）对真实语音嵌入过短，全部改为默认 8s、上限 20s；客户端 failed/ignored/backchannel/none 时恢复 listening 并显示原因；CALL monitor 对 thinking 相位加 25s 看门狗（SPEECH.isAudible 时不打断），避免任何丢回执/无回复场景永久「她在想」。
 5. **测试**：`voice-diarize` 增加数据根/阈值校准/phase 看门狗断言；`call-hub` 增加 diarized owner:true 低分校准放行；`voice-client`/`live2d` 更新 Live2D owner/优先级/host 断言；全量 `node --test tests`：980 tests / 979 pass / 1 skip / 0 fail。
+
+## 11. 2026-12-19 审计整改最终实现同步（E9/E10/E11/E4）
+
+> 追加记录，不改写前文定稿与当日迭代；最终实现与验收见 [audit-remediation-plan-2026-12-19.md](audit-remediation-plan-2026-12-19.md) §5、[IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36。
+
+### 11.1 E9 单一会话状态机（`src/session-state.js`）
+
+- **唯一纯模块**：`effectivePrimary`/`primaryRaw`/`isActiveSession`/`boundCandidateSids`/`electNextPrimary`/`setBound`/`claimPrimary`/`syncPrimary`/`sessionView`；`index.js`、`/lysmor`、`/rational`、`call-tools.js` 的 sessionCreate/sessionUpdate/sessionList 全部改走它，不再各写布尔表达式。
+- **显式 primary 语义**：读取路径只认显式 `store.__primary`（非空字符串），空串/缺失=无主，**读取绝不按 bound 自动选举**；`isActiveSession` 普通会话必须 `bound===true` 且 `sid === __primary`；`control:true` 会话始终 active 且不参与 primary 选举/不抢 primary。
+- **迁移**：`setBound(store, sid, true)` 在无显式 primary 时让该会话成为 primary，已有 primary 不抢占（`takeover:true` 才接管）；解绑 primary 时按 sid 字典序确定性选举下一个 bound 非 control 或写空串 `''`；解绑非 primary 不动 primary；`claimPrimary(store, sid, takeover)` 供 `/lysmor on`；`syncPrimary` 仅供显式迁移写回（历史夹具用）。清空必须写 `''` 而非 delete——`saveStore` 以 `loadStore()+STORE` 合并，delete 会被磁盘旧值复活。
+- **控制会话收尾**：`onCallEnded` 退出 `control` 后回到普通 bound；若当前无显式 primary，则显式认领该控制会话为 primary（否则合理收紧回 unbound 工具面）。未认领 primary 时 `/voice/say` 等仍按 `E_NO_BIND` 拒绝投递（保留 cue no-primary 契约）。
+- **测试**：`tests/session-state.test.mjs`（重写为显式 primary 语义）、`tests/exposure-lifecycle-wiring.test.mjs`（E9 路由/抢占/解绑选举/工具面重算）、`tests/call-tools.test.mjs` 及 20 个既有测试夹具补显式 `__primary`（或经 `syncPrimary` 显式迁移，未放宽业务断言）。
+- **残余**：`lib/session-state.js` 需主代理最终 `node build.mjs` 刷新为显式 primary 语义（旧 lib 仍自动选举导致 `tests/cue.test.mjs:214` 读 lib 时失败；t9 用临时 lib 副本替换后 cue 8/8 通过）。
+
+### 11.2 E10 控制会话声纹门服务端核验与挂断竞态
+
+- **客户端不自证**：`/voice/say` 控制分支忽略客户端 `addressee` 里的 `owner/ownerScore/profileMatched/diarized/wakeWord/speakerLabel`，只取 `voiceToken`（+ 可选 `utteranceId`）与文本；`client.js` 的 `deliverText`/`evidenceFor` 只发送 `voiceToken` + 片段上下文。
+- **服务端核验**：用活动通话 `callId` + `voiceToken` + `text`（+ `utterance_id?`）调用侧车 `POST /call/utterance`（2500ms 超时）；`sidecarVoiceprintEvidence(result, socialOwnerId())` 把侧车响应映射成控制门证据，再由 `controlVoiceprintDecision` 判定（显式 owner 或 `matched/confirmed` 且 `person_id===服务端 owner_id` 才放行；matched 非 owner/provisional/acquaintance → `other-speaker`；unknown/ambiguous/uncalibrated/opted_out/disabled → `voiceprint-unknown`；侧车明确拒绝 `E_UNKNOWN_TOKEN` 也按未确认处理，不当作不可用降级）。无 token/无活动通话/侧车 500 或超时按无任何声学证据走既有 `voiceprint-unavailable-open` 降级，`addressee.speaker.failCloseOnUnavailable=true` 仍拒绝。文本称呼/唤醒词由服务端 `vocativeHit` 判定。
+- **挂断竞态**：`handleSay` 为 `sessionController.prompt` 传 `AbortSignal`（15s 超时）；通话结束 `finishActive` 会 abort 在途 prompt 并标记 ended；投递前、prompt 返回后、catch 三处二次检查同一活跃 call，否则返回 `E_CALL_ENDED`（`/voice/say` 映射 409）。`originBriefSent` 仅在 prompt 成功且通话仍有效后置 true；失败返回 `E_PROMPT_FAILED`（502），简报可重发。
+- **验证**：`tests/call-hub.test.mjs`（`sidecarVoiceprintEvidence`、handleSay 取消/简报、originBriefSent 3 组）、`tests/social-call-voice.test.mjs`（服务端核验/伪造 owner/sidecar 不可用/E_UNKNOWN_TOKEN）、`tests/voice-diarize.test.mjs`（客户端只提交证据引用）。
+- **残余风险**：真实 speaker_service 响应没有显式 `is_owner` 字段，真实 `matched` 依赖服务端读取与侧车同一份 social snapshot 的 `owner_id`；若 `bridge.fishRuntimeDir` 与侧车数据根不一致或快照缺失，matched 按旁人 fail-closed（拒绝，不会误放行），上线前需确认两处数据根一致。既有唤醒词/称呼语义仍允许旁人称呼放行（按原设计）。
+
+### 11.3 E11 delegations 有界并发与总预算
+
+- `call-tools.js` 可配默认值：`concurrency=8`（夹紧 1..32）、`probeTimeoutMs=2500`（10..30000）、`totalTimeoutMs=4000`（50..60000，整轮共享 deadline，含 `sessionController.list`、`listDescendants`、状态探测与列表回退路径）、记录 `ttlMs=6h`（1ms..7d）、`maxOwners=32`（1..1000，按最旧记录淘汰）。
+- `mapLimit` 有界并发探测；每条 timeout 取 `min(probeTimeoutMs, remainingMs(deadline))`；`speaker`/子代理状态语义与结果条目保持。记录存于内存 Map（按 owner 分组，每 owner 最多 50 条，`recordDelegation` 仅记录调用方 sid），通话结束通过 `registerCleanup`（index `onCallEnded` 调用 `cleanupCallDelegations(sid)`）清理该控制会话记录；TTL/上限清理兜底。
+- **验证**：`tests/call-tools.test.mjs` E11 四组（50 个慢任务有界并发+总预算、listDescendants 挂起、sessionController.list 挂起、记录清理+TTL）。
+- **残余**：记录仅进程内内存，不跨宿主重启持久化（重启后按空历史开始）；如后续需要跨重启监控应在有明确需求时再落盘。
+
+### 11.4 E4 语音 env Key 兜底
+
+- `src/voice.js` 的 `resolveVoice(cfg, env = process.env)` 默认读取 `process.env`；`synthesize`/`streamSynthesize`/`transcribe`/`voiceStatus` 均用 `resolveVoice(cfg)`，仅环境变量 `MIMO_API_KEY`/`LYSMOR_VOICE_API_KEY` 可用时 `keySource='env'` 且不再误报缺 Key；显式传入 env 注入的测试隔离仍可用。验证：`tests/voice-env.test.mjs`（3 条，假 fetch 无网络）与 `tests/voice.test.mjs`。

@@ -1,4 +1,5 @@
 # 方案文档独立审计报告：2026-12-18-full-duplex-interjection-solution
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审计对象：`docs/research/2026-12-18-full-duplex-interjection-solution.md`（下称“方案”，行号均指该文件当前版本；当前 363 行）
 - 对照材料：`docs/research/2026-12-18-research-full-duplex.md`（407 行）、`docs/research/2026-12-18-research-speaker-addressee.md`（266 行）、仓库源码与当前工作树、M6 审查报告

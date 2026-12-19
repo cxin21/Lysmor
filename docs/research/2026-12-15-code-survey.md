@@ -1,4 +1,5 @@
 # Lysmor code/ 全量盘点（code-survey，2026-12-15）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 来源：调研子代理实读源码交付，范围为 `code/`、`desktop/`、根目录启动链、顶层 `services/`；`runtime/fish_runtime`（8791）见同目录 `2026-12-15-runtime-survey.md`。所有行号均为实读源码。
 

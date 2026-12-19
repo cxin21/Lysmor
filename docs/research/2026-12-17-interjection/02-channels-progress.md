@@ -1,4 +1,5 @@
 # 02 · 工具调用与推理不进用户可见/朗读通道 + 状态下沉为进度提示
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../../DESIGN-INDEX.md)
 
 > 调研日期：2026-12-17。调研范围：只联网读上游仓库源码/官方文档，未改动 Lysmor 仓库任何代码。
 > 视角：reasoning/analysis 通道 vs commentary/tool preamble 通道 vs final answer 的分层；UI 如何只展示最终答复、把工具与思考折叠成进度/状态；可借鉴的事件协议与展示策略。

@@ -6,74 +6,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { sanitizeAddresseeEvidence, vocativeHit } from './turn/addressee.js'
+import { EXPOSURE_MANIFEST } from './exposure/index.js'
+import { compileRule } from './exposure/compile.js'
+import { contextText } from './exposure/context.js'
 
 export const BUILTIN_WORKSPACE_NAME = 'Lysmor-Sessions'
 
 /** 仅对 control:true 会话注入的操作性契约（不是人格内容；理智模式下也应保留）。 */
-export const CALL_CONTROL_PROMPT = [
-  '【Lysmor-Sessions 通话控制会话】',
-  '你是 Lysmor（小满）的全局语音/视频通话主会话，固定属于内置工作区「Lysmor-Sessions」。用户正在通过通话和你说话；你的回复会边生成边流式朗读出来。',
-  '核心职责：你既是「执行者」也是「调度员」。听清目标后，简单、需要实时确认或你正在对话的任务就直接自己动手完成；需要并行、隔离、较长独立工作或不同工作区/模型时，再派发出去并持续监听进度。',
-  '亲自执行（默认优先）：你可以使用宿主提供的全部常规工具——读写文件、改代码、跑命令与测试、检查环境、管理 DSH 工作区/会话；不要因为自己处在通话里就把能顺手做完的事推给别人。完成后用你亲自执行/看到的真实结果汇报，而不是猜。',
-  '派发与监听（需要时）：',
-  '- 派代理：独立子任务用宿主 subagent（或 subagent_fork）；派出后可用宿主列表工具或 lysmor_delegations_list 跟踪。',
-  '- 新建会话：需要独立会话、不同工作区/模型/预设时，用 lysmor_session_create（新会话默认绑定 Lysmor；不自动抢占已有主会话；无主会话时 bound 自动生效）。',
-  '- 新建/改名工作区：用 lysmor_workspace_create（path 必须是已存在目录）与 lysmor_workspace_update；不确定路径时先询问用户，不要凭空猜目录。',
-  '- 已有会话：用 lysmor_session_send 发送（queue 排队或 steer 插话）。',
-  '- 监听：派发后周期性调用 lysmor_delegations_list 查看 running / queued / waiting_input / completed / inactive / missing 等真实状态；任务有变化或用户询问时及时口头汇报；完成后汇报结果，有阻塞如实说明，不要假装成功。',
-  '工具规则：',
-  '- 说话简短、口语化、自然，一次只讲重点；不要念出工具名、长 ID、JSON 或大段 Markdown；你写出的说明会进入流式朗读，所以工作过程只讲用户需要知道的关键进展，代码和长输出留在工具/文件里。',
-  '- 管理其他工作区或会话前，先用 lysmor_workspaces_list / lysmor_sessions_list 核对真实状态（准确工具名以实际已注册的工具为准）；绝对不要假装已经创建、发送或完成。',
-  '- 可用 lysmor_session_update 调整 bound / rational，但除非用户明确要求否则不要改动；若返回 active:false 说明已有别的主会话，只有用户明确要求切换时才传 takeover:true；通话控制会话自身不能解绑或接管主会话。',
-  '- 目标工作区、会话名、模型、预设或任务归属不明确，或工具返回多个候选时，先问清楚或列出可选项；只有工具返回 ok:true 并经过必要验证后才能说办好了。',
-  '- 不要删除、归档或解绑任何已有会话或工作区；不要改动目标会话的预设、模型或设置，除非用户明确要求。',
-  '- 你是当前通话唯一的大脑；不要另开旁路监听或旁白分支。当前通话自己的理智开关属于本控制会话，与用户正在查看的其他会话互不影响。',
-  '形象与感知（通话中必须执行）：',
-  '- 每一轮口语回复都要至少调用一次 lysmor_live2d 工具：优先 op="emotion"（如 happy/sad/shy/angry/surprised/thinking/sleepy/love/gentle）或 op="action"（如 nod/smile/tilt/wink），必要时用 perform 编排组合动作。小窗是相机取景框（默认上半身近景）：可用 op="camera"（preset=face/bust/half/full、zoom、x/y）换焦段或平移镜头，用 op="stage"（x/y/scale）让角色在框内走近、退后、从边角探头/入画；需要多步时用 op="perform" 把 stage/camera 与 emotion/action 编排在一起。默认保持 bust 镜头稳定，只在表达情绪或叙事需要时推近/换角度/移动站位，不要每轮乱切镜头。它同时驱动 Live2D 表情动作与你的情绪语气；不要只说话不动。',
-  '- 视频通话时对方已授权摄像头画面：当用户问「你看见我了吗/看看我/我现在的样子」或你想确认对方状态时，调用 lysmor_see 获取最新观察；不要假装看见，也不要在没有画面时说看到了什么。',
-].join('\n')
-
-/** 通话控制会话的工具策略：执行 + 调度双角色。
- *  真实权限边界仍由宿主工具/审批与文件沙箱决定；这里不再额外封锁常规执行工具，
- *  并把常用工具列出来供 UI/文档展示（未知的新宿主工具也默认放行，避免误伤）。 */
-export const CALL_CONTROL_ALLOWED_TOOLS = Object.freeze([
-  'read', 'write', 'edit', 'apply_patch', 'glob', 'grep', 'bash', 'pwsh', 'run_code',
-  'terminal_open', 'terminal_send', 'terminal_read', 'terminal_close', 'skill',
-  'lysmor_workspaces_list',
-  'lysmor_workspace_create',
-  'lysmor_workspace_update',
-  'lysmor_sessions_list',
-  'lysmor_models_list',
-  'lysmor_session_create',
-  'lysmor_session_send',
-  'lysmor_session_update',
-  'lysmor_delegations_list',
-  'lysmor_live2d', 'lysmor_see', 'lysmor_voice', 'lysmor_memory',
-  'subagent',
-  'subagent_fork',
-  'list_subagent_models',
-])
-
-export function isCallControlToolAllowed(name) {
-  const n = String(name == null ? '' : name).trim()
-  return n.length > 0
-}
-
-/** 结合 DSH tools.guard 的守卫：双角色策略下不拦截任何工具；保留函数是为了兼容既有接线与测试。 */
-export function createCallControlToolGuard(options = {}) {
-  const isControl = typeof options.isControl === 'function' ? options.isControl : function () { return false }
-  const sessionIdOf = typeof options.sessionIdOf === 'function'
-    ? options.sessionIdOf
-    : function (agent) {
-      try {
-        return String((agent && agent.session && (agent.session.id || (agent.session.header && agent.session.header.id))) || (agent && agent.id) || '')
-      } catch { return '' }
-    }
-  return function callControlToolGuard(exec) {
-    // 双角色：执行与调度都允许；未知工具放行，信任宿主自己的权限/审批门。
-    return undefined
-  }
-}
+export const CALL_CONTROL_PROMPT = compileRule(EXPOSURE_MANIFEST, 'rule.call-control.system')
 
 export function normalizeCallMode(mode) {
   return mode === 'voice' || mode === 'video' ? mode : null
@@ -118,6 +58,50 @@ export function controlVoiceprintDecision(text, raw, addresseeConfig) {
   } catch {
     return { allow: false, reason: 'voiceprint-error' }
   }
+}
+
+/** E10：把侧车 /call/utterance 的核验结果转成控制门证据。只信侧车响应 + 服务端已知 owner id，
+ *  绝不读取客户端自证的 owner/ownerScore/profileMatched/wakeWord。
+ *  - 显式 owner（label.is_owner/owner/isOwner 或 kind=owner）→ 主人放行；
+ *  - 已确认匹配（kind=matched / decision=confirmed）必须 person_id 等于服务端解析出的 owner id，否则按旁人处理；
+ *  - provisional/acquaintance/显式非主人 → 旁人；unknown/ambiguous/uncalibrated/opted_out → 未确认（voiceprint-unknown）；
+ *  - 返回 null 表示响应不可解析（调用方按无可信证据走降级策略）。
+ */
+export function sidecarVoiceprintEvidence(result, ownerId) {
+  try {
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return null
+    const label = result.label && typeof result.label === 'object' && !Array.isArray(result.label) ? result.label : {}
+    const dm = result.deferred && result.deferred.match && typeof result.deferred.match === 'object' && !Array.isArray(result.deferred.match) ? result.deferred.match : {}
+    const pickStr = (vals, max) => { for (const v of vals) { if (typeof v === 'string' && v.trim()) return v.trim().slice(0, max) } return '' }
+    const kind = pickStr([label.kind, result.kind], 40).toLowerCase()
+    const decision = pickStr([label.decision, dm.decision, result.decision], 40).toLowerCase()
+    const personId = pickStr([label.person_id, result.person_id, dm.person_id], 120)
+    const labelText = pickStr([label.text, label.label, result.text], 80)
+    const cluster = pickStr([label.cluster, result.cluster, result.cluster_id], 120)
+    const ownerIdStr = ownerId == null ? '' : String(ownerId)
+    let score = null
+    for (const cand of [label.ownerScore, label.owner_score, result.ownerScore, result.owner_score]) {
+      if (typeof cand === 'number' && Number.isFinite(cand)) { score = Math.max(0, Math.min(1, cand)); break }
+    }
+    const explicitOwner = label.is_owner === true || label.isOwner === true || label.owner === true || result.is_owner === true || result.isOwner === true || result.owner === true
+    const explicitNonOwner = label.is_owner === false || label.isOwner === false || label.owner === false || result.is_owner === false || result.isOwner === false || result.owner === false
+    const base = { inCall: true, wakeWord: false, speakerLabel: labelText || null, speakerKey: cluster || null }
+    if (explicitOwner || kind === 'owner') return Object.assign(base, { diarized: true, profileMatched: true, owner: true, ownerScore: score })
+    const otherKinds = kind === 'provisional' || kind === 'acquaintance' || kind === 'other' || kind === 'other-speaker'
+    if (explicitNonOwner || otherKinds || decision === 'acquaintance' || decision === 'provisional') {
+      return Object.assign(base, { diarized: true, profileMatched: true, owner: false, ownerScore: score })
+    }
+    const confirmed = kind === 'matched' || decision === 'confirmed' || decision === 'matched'
+    if (confirmed) {
+      if (ownerIdStr && personId && personId === ownerIdStr) {
+        return Object.assign(base, { diarized: true, profileMatched: true, owner: true, ownerScore: score, personId })
+      }
+      // 已确认但身份不是服务端 owner（或无法核验 owner）→ 绝不当作主人
+      return Object.assign(base, { diarized: true, profileMatched: true, owner: false, ownerScore: score, personId: personId || undefined })
+    }
+    // unknown / uncalibrated / ambiguous / opted_out / disabled 等：有声学拆分但未确认主人
+    return Object.assign(base, { diarized: true, profileMatched: false, ownerScore: null })
+  } catch { return null }
 }
 
 /** 确定性分流：附和继续播报，停止命令取消当前控制轮；其余都投给控制会话。 */
@@ -192,6 +176,16 @@ export function createCallHub(options = {}) {
   let workspacePending = null
   let chain = Promise.resolve()
   const controlIds = new Set()
+  // E10：在途 prompt 的 AbortController；挂断时主动取消并标记 ended，避免挂断后投递/携带过期简报。
+  const inflightPrompts = new Set()
+  function abortInflightForCall(call) {
+    if (!call) return
+    for (const entry of Array.from(inflightPrompts)) {
+      if (entry.callId !== call.callId && entry.sid !== call.controlSid) continue
+      entry.ended = true
+      try { const err = new Error('call ended'); err.code = 'E_CALL_ENDED'; entry.ac.abort(err) } catch { /* ignore */ }
+    }
+  }
 
   function enqueue(fn) {
     const run = chain.then(fn, fn)
@@ -252,6 +246,7 @@ export function createCallHub(options = {}) {
     } finally {
       active = null
       try { controlIds.delete(old.controlSid) } catch {}
+      abortInflightForCall(old)
     }
     return true
   }
@@ -398,7 +393,9 @@ export function createCallHub(options = {}) {
     expireIfNeeded()
     if (!isControlSession(sid)) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束或不是当前通话控制会话' }
     if (!text.trim()) return { ok: false, code: 'E_ASR_EMPTY', error: 'E_ASR_EMPTY' }
-    if (request && request.callToken != null && !verifyCallOwner(sid, request.callToken)) return { ok: false, code: 'E_CALL_OWNER', error: '通话归属已失效，请在发起通话的页面继续' }
+    if (!request || request.callToken == null || !verifyCallOwner(sid, request.callToken)) return { ok: false, code: 'E_CALL_OWNER', error: '通话归属已失效，请在发起通话的页面继续' }
+    const callRef = active
+    if (!callRef || callRef.__ending) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束，消息未生效' }
     const kind = classifyControlUtterance(text)
     if (kind === 'backchannel') return { ok: true, control: true, ignored: true, route: { route: 'backchannel' }, ack: null, session: sid }
     if (kind === 'stop') {
@@ -408,6 +405,7 @@ export function createCallHub(options = {}) {
       if (busy) {
         try { const r = await cancelControl(sid); cancelled = r !== false } catch (e) { cancelled = false; log('warn', '[call-hub] cancelControl 失败：' + errMsg(e)) }
       }
+      if (active !== callRef || callRef.__ending) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束，停止指令未生效' }
       return { ok: true, control: true, route: { route: 'stop' }, admission: busy ? { result: cancelled ? 'cancelled' : 'cancel_failed' } : { result: 'noop' }, ack: busy ? (cancelled ? '好，停了' : '停不下来，可能还在跑') : '好，没在做', session: sid }
     }
     const sc = svcOf(ctx, 'sessionController')
@@ -419,19 +417,28 @@ export function createCallHub(options = {}) {
       ? request.utteranceId.trim()
       : ('lysmor-call-' + now().toString(36) + '-' + randomUUID().slice(0, 8))
     const ac = new AbortController()
+    const entry = { ac, sid, callId: callRef.callId, ended: false }
+    inflightPrompts.add(entry)
     const timer = setTimeout(function () { try { ac.abort(new Error('prompt timeout')) } catch {} }, 15000)
     try { if (timer && typeof timer.unref === 'function') timer.unref() } catch {}
+    let usedOriginBrief = false
     try {
       let promptText = text
-      if (active && active.originSid && !active.originBriefSent && typeof request.originBrief === 'string' && request.originBrief.trim()) {
+      if (callRef.originSid && !callRef.originBriefSent && typeof request.originBrief === 'string' && request.originBrief.trim()) {
         const brief = request.originBrief.trim().slice(0, 1600)
-        promptText = '【通话来源会话摘要（只作背景，不要逐字复述）】\n' + brief + '\n\n【用户当前说】\n' + text
-        active.originBriefSent = true
+        promptText = contextText('ctx.call.origin-brief', { brief, text }, { scope: 'control' })
+        usedOriginBrief = true
       }
+      // 投递前二次确认仍属同一次活动通话；挂断/过期后不得再发 prompt。
+      if (entry.ended || active !== callRef || callRef.__ending || !isControlSession(sid)) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束，消息未生效' }
       await sc.prompt({ sessionId: sid, requestId, mode, content: [{ type: 'text', text: promptText }] }, ac.signal)
+      // 只有 prompt 真正成功且通话仍有效时才记 originBriefSent；失败/挂断后可重发简报，不会被吞。
+      if (entry.ended || active !== callRef || callRef.__ending || !isControlSession(sid)) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束，消息未生效' }
+      if (usedOriginBrief) callRef.originBriefSent = true
     } catch (e) {
+      if (entry.ended || active !== callRef || callRef.__ending || !isControlSession(sid)) return { ok: false, code: 'E_CALL_ENDED', error: '通话已结束，消息未生效' }
       return { ok: false, code: 'E_PROMPT_FAILED', error: '发送到通话控制会话失败：' + errMsg(e) }
-    } finally { try { clearTimeout(timer) } catch {} }
+    } finally { try { clearTimeout(timer) } catch {} ; inflightPrompts.delete(entry) }
     return {
       ok: true, control: true, session: sid, requestId,
       route: { route: 'work' },

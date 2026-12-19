@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createBargeMachine, BARGE_DEFAULTS } from '../src/barge.js'
+import { loadClientBarge } from './helpers/client-inline.mjs'
+const { createBargeMachine, BARGE_DEFAULTS } = loadClientBarge()
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
 

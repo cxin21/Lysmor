@@ -1,4 +1,5 @@
 # Lysmor 通话全双工插话、内部过程不外显与说话对象判断 —— 技术解法与调研结论（2026-12-18）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)；M7 已落地部分归口 research/2026-12-18-m7-improvements-design.md；早期非目标段与 M7 冲突，见 ADR 0002
 
 > 依据的假设：以本仓库 commit `3ee5fd0`（v4 M0–M6 已完成并推送）为基线，通话发生在 DSH Web 客户端（浏览器 AudioWorklet 采集 + 本地 RMS VAD → `/voice/asr` → `/voice/say`）与本地插件/DSH 会话之间；主要使用者是阿澈，但允许外放、旁人或视频背景音；ASR/TTS 走小米 MiMo 云端、LLM 走 DSH 配置的模型。
 >

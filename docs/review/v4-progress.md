@@ -1,4 +1,5 @@
 # v4 重构 · 实施进度台账
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)（追加式台账，早期快照以文末最新条目为准）
 
 > 对应方案：`docs/research/2026-12-17-system-refactor.md`（M0–M5）。
 > 规则：每个任务「实施 → 独立审查（含变异负控）→ 修 blocker/high/medium → 再验」，审查报告落在 `docs/review/`。

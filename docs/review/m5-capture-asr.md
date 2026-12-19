@@ -1,4 +1,5 @@
 # M5 采集升级（AudioWorklet 采集 + 两级 ASR preview/final + 协议/预算 + 回退）审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查日期：2026-12-17
 - 审查对象：`dsh-plugin/lysmor-companion` 的 `src/speech/asr.js`、`src/audio/capture.js`、`src/index.js`、`src/voice.js`、`src/client.js`、`tests/m5-asr.test.mjs`、`tests/m5-wiring.test.mjs`、`tests/index.js`、`lib/`。

@@ -1,5 +1,5 @@
 /** M7 Stage 1：播放态 barge 说话人门（client.js createWorkletVadEngine + config.js addressee.bargeGate）。
- * 用 node:vm 切出 client.js 的内联纯逻辑与 worklet 引擎，配真实 src/barge.js 状态机驱动 onMessage 时序。
+ * 用 node:vm 切出 client.js 的内联纯逻辑与 worklet 引擎，并直接用 client.js 的真实 createBargeLocal 状态机驱动 onMessage 时序。
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
-import { createBargeMachine } from '../src/barge.js'
+import { loadClientBarge } from './helpers/client-inline.mjs'
+const { createBargeMachine } = loadClientBarge()
 import { DEFAULTS, normalizeConfig } from '../src/config.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))

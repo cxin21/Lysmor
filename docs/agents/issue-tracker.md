@@ -1,4 +1,5 @@
 # Issue tracker: GitHub
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 

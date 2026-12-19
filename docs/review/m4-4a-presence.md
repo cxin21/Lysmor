@@ -1,4 +1,5 @@
 # M4-4a 审查报告：presence 纯模块 + live2d priority + 视频页 moodface 钩子
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查时间：2026-12-17 22:25–22:30（Asia/Shanghai）
 - 审查者：rev-m4-4a

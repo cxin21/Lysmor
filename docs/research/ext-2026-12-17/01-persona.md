@@ -1,4 +1,5 @@
 # 外部项目对照调研 · 01 · 视角：AI 人格 / 虚拟角色系统
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../../DESIGN-INDEX.md)
 
 - 调研编号：01
 - 视角名：persona

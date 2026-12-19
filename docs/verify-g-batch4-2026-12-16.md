@@ -1,4 +1,5 @@
 # 独立复验报告 · G 批（batch4）· 2026-12-16 09:00–09:20 批次
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 角色：独立验证者（蓝军），只取证不下最终结论
 - 工作目录：D:\DSH-PLUGIN\Lysmor

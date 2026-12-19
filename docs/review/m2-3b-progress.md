@@ -1,4 +1,5 @@
 # M2-3b 复审：进度投影（progress.js / SSE / `/turn/state`）返工
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 复审执行：rev-m2-3b（独立探针与变异）。该审查者在写报告前因 RATE_LIMIT 中断，但已把探针脚本、结果 JSON 与变异记录落在 `.out/rev-m2-3b/`。本报告据这些工件与主控复核整理，结论与工件一致。
 

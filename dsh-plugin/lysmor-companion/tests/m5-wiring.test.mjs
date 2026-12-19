@@ -18,8 +18,6 @@ const libEntry = path.join(here, '..', 'lib', 'index.js')
 const cfgEntry = path.join(here, '..', 'src', 'config.js')
 const voiceEntry = path.join(here, '..', 'src', 'voice.js')
 const { ASR_MODEL } = await import(pathToFileURL(voiceEntry).href)
-const captureEntry = path.join(here, '..', 'src', 'audio', 'capture.js')
-const { WORKLET_SOURCE, WORKLET_PROCESSOR_NAME } = await import(pathToFileURL(captureEntry).href)
 const clientSrc = fs.readFileSync(path.join(here, '..', 'src', 'client.js'), 'utf8').replace(/\r\n/g, '\n')
 
 const WAV_B64 = Buffer.from('RIFFfake-wav-bytes-for-m5-wiring').toString('base64')
@@ -970,10 +968,11 @@ test('M5 客户端 VM：429/504/400 映射为中文可读提示，不显示英�
   }
 })
 
-test('M5 客户端：内联 WORKLET_SOURCE 与 src/audio/capture.js 逐字符一致，且在无 window/document 的全局 VM 中可执行并回传 samples', () => {
+test('M5 客户端：内联 WORKLET_SOURCE 在无 window/document 的全局 VM 中可执行并回传 samples', () => {
   const m5 = loadInlinePure()
-  assert.equal(m5.WORKLET_SOURCE, WORKLET_SOURCE, 'client.js 内联 WORKLET_SOURCE 必须与 src/audio/capture.js 逐字符一致')
-  assert.equal(m5.WORKLET_PROCESSOR_NAME, WORKLET_PROCESSOR_NAME)
+  assert.equal(typeof m5.WORKLET_SOURCE, 'string')
+  assert.equal(m5.WORKLET_PROCESSOR_NAME, 'lysmor-rms-processor')
+  const WORKLET_SOURCE = m5.WORKLET_SOURCE
   const posted = []
   let registered = null
   class FakeAWP {

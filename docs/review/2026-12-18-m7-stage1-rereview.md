@@ -1,4 +1,5 @@
 # M7 Stage 1 返工复核报告（Barge 说话人门，2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 审查对象：仓库 `D:/DSH-PLUGIN/Lysmor` 当前未提交工作树（基线 `8449ebc` 的返工后版本）。审查角色：独立审查者 `m7-rev-barge`（非实现者）。
 > 复核范围：上一轮报告 `docs/review/2026-12-18-m7-stage1-review.md` 的 H1/H2/M1/M2/M3/L1–L4；只读源码/测试，未修改 src/tests/其它 docs，未提交 git。审查产物在 `dsh-plugin/lysmor-companion/.out/rev-m7-1/`（未入 git）。

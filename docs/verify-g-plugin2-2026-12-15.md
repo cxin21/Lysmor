@@ -1,4 +1,5 @@
 # 独立复验报告 · 插件 E-04/E-09 返工（第二位蓝军 · 2026-12-15）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 验证身份：独立验证者（蓝军），不采信实现者自述；全部命令自己跑。
 - 仓库：D:\DSH-PLUGIN\Lysmor；被测：dsh-plugin/lysmor-companion。

@@ -318,7 +318,7 @@ async function withPlugin(fn, opts = {}) {
     fs.writeFileSync(TEST_CONFIG_PATH, cfgText, 'utf8')
   } catch { /* ignore */ }
   const sid = 'sys-health-sid'
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ [sid]: { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ __primary: sid, [sid]: { bound: true, rational: false } }), 'utf8')
   const prev = {
     dir: process.env.LYSMOR_COMPANION_DIR,
     hooks: process.env.LYSMOR_TEST_HOOKS,

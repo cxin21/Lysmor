@@ -1,4 +1,5 @@
 # Lysmor 2026-12-18 收口独立审计（Closure Audit）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审计人：`closure-auditor`（独立审计，不参与实现）
 - 审计对象：`D:/DSH-PLUGIN/Lysmor`，分支 `fix/minimal-verify-repairs`，HEAD `47d6bfd`，外加工作树中 **2026-12-18 09:42 并发出现的未提交改动**（见 §4.6）。

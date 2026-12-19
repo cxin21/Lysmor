@@ -15,6 +15,9 @@ import path from 'node:path'
 import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { resolveEmotion, emotionVoiceStyle } from './emotion.js'
+import { EXPOSURE_MANIFEST } from './exposure/index.js'
+import { compileRule, compileVoicePrompt } from './exposure/compile.js'
+import { voiceEmotionSuffix, voiceDirectionText, voiceStylePrefix, voiceStyleFallback } from './exposure/renderers/voice.js'
 
 export const MIMO_BASE = 'https://api.xiaomimimo.com/v1'
 
@@ -73,23 +76,13 @@ const MIME_BY_FORMAT = { wav: 'audio/wav', mp3: 'audio/mpeg', pcm: 'audio/pcm', 
  * 取自她的身份与性格：住在电脑小屋里的女孩、温柔但不过分热烈、敏感、说话轻、语速慢。
  * 不带「客服腔/播音腔/夹子音」这类反例，避免模型走大众化音色。
  */
-export const HER_VOICE_PROMPT = [
-  '二十岁出头的年轻女声，普通话，音色清亮但不尖，带一点很轻的沙哑暖意，气息偏轻。',
-  '语速偏慢，句子之间有自然的停顿，尾音软下来、不刻意拖长。',
-  '说话方式安静克制、不太用力，像在自己房间里小声讲话：亲近但不甜腻，不夸张、不高亢、不做作。',
-  '不是播音腔，不是客服腔，也不是刻意卖萌的夹子音。',
-].join('')
+export const HER_VOICE_PROMPT = compileRule(EXPOSURE_MANIFEST, 'rule.tts.design')
 
 /** 流式朗读/预置音色用的语气指令（preset 模型的 user 消息）。
  * MiMo V2.5 的三个 TTS 模型（voicedesign / voiceclone / preset）都支持流式输出；
  * 设计音色用 HER_VOICE_PROMPT 保持她的自定义音色，预置/复刻用这段把语气拉回她那边。
  */
-export const HER_STYLE_PROMPT = [
-  '年轻女声，普通话，音色清亮但不尖，带一点很轻的沙哑暖意，气息偏轻。',
-  '语速偏慢，句子里有自然的停顿，尾音软下来但不刻意拖长。',
-  '像在自己房间里小声说话：安静、克制、亲近，不甜腻，不高亢。',
-  '不要播音腔，不要客服腔，不要刻意卖萌。',
-].join('')
+export const HER_STYLE_PROMPT = compileRule(EXPOSURE_MANIFEST, 'rule.tts.style')
 
 /** 流式输出的音频格式：MiMo 文档要求流式调用的输出格式指定 pcm16（24kHz 单声道 PCM16LE）。 */
 export const STREAM_FORMAT = 'pcm16'
@@ -138,7 +131,7 @@ function envKey(env) {
 }
 
 /** 配置 + 环境变量合成一份运行期语音配置。配置里的 key 优先，env 兜底。 */
-export function resolveVoice(cfg, env) {
+export function resolveVoice(cfg, env = process.env) {
   const dep = (cfg && cfg.voice) || {}
   const d = VOICE_DEFAULTS
   const source = String(dep.apiKey || '').trim() ? 'config' : (envKey(env) ? 'env' : 'none')
@@ -237,11 +230,6 @@ export function normalizeTtsMode(raw) {
   return s === 'design' || s === 'preset' || s === 'clone' ? s : null
 }
 
-function stylePrefix(style) {
-  const s = String(style || '').trim().replace(/^[（(]\s*/, '').replace(/\s*[）)]$/, '').trim()
-  return s ? '(' + s + ')' : ''
-}
-
 /** TTS 请求体。mode=design 时 user 消息是音色描述；assistant 消息是要读出来的正文。 */
 export function buildTtsRequest(v, opts) {
   const o = opts || {}
@@ -256,7 +244,7 @@ export function buildTtsRequest(v, opts) {
   const text = String(o.text || '').trim()
   if (!text) throw new Error('待合成文本为空')
   let speech = text
-  if (style) speech = stylePrefix(style) + speech
+  if (style) speech = voiceStylePrefix(EXPOSURE_MANIFEST, style) + speech
   const audio = { format }
   if (mode === 'preset') audio.voice = String(o.voice || v.tts.presetVoice || 'mimo_default')
   if (mode === 'clone') {
@@ -266,10 +254,10 @@ export function buildTtsRequest(v, opts) {
   const direction = [style, emotionStyle].filter(Boolean).join('；')
   let userContent
   if (mode === 'design') {
-    userContent = String(o.prompt || v.design.prompt)
-    if (emotionStyle) userContent += '\n\n此刻的情绪与演绎：' + emotionStyle
+    userContent = compileVoicePrompt(EXPOSURE_MANIFEST, 'design', { design: { prompt: o.prompt || (v.design && v.design.prompt) } }).text
+    if (emotionStyle) userContent += voiceEmotionSuffix(EXPOSURE_MANIFEST, emotionStyle)
   } else {
-    userContent = direction ? '用下面的语气读出来：' + direction : '用自然的语气读出来。'
+    userContent = voiceDirectionText(EXPOSURE_MANIFEST, direction)
   }
   return {
     model,
@@ -339,25 +327,28 @@ export function buildStreamTtsRequest(v, opts) {
   const text = String(o.text || '').trim()
   if (!text) throw new Error('待合成文本为空')
   const explicitStyle = o.style != null ? String(o.style).trim() : ''
-  const defaultStyle = mode === 'preset' ? String(v.tts.streamStyle || HER_STYLE_PROMPT) : String(v.tts.styleTag || '')
+  let defaultStyle = String(v.tts.styleTag || '')
+  if (mode === 'preset' && !explicitStyle) {
+    defaultStyle = String(compileVoicePrompt(EXPOSURE_MANIFEST, 'style', { tts: { streamStyle: v.tts && v.tts.streamStyle } }).text)
+  }
   const style = String(explicitStyle || defaultStyle || '').trim()
   const emotion = o.emotion == null ? (v.tts.emotion || '') : o.emotion
   const emotionStyle = emotionVoiceStyle(emotion, o.intensity)
   const direction = [style, emotionStyle].filter(Boolean).join('；')
   let speech = text
-  if (mode !== 'preset' && style) speech = stylePrefix(style) + speech
+  if (mode !== 'preset' && style) speech = voiceStylePrefix(EXPOSURE_MANIFEST, style) + speech
   const audio = { format: STREAM_FORMAT }
   let userContent
   if (mode === 'design') {
-    userContent = String(o.prompt || v.design.prompt || HER_VOICE_PROMPT)
-    if (emotionStyle) userContent += '\n\n此刻的情绪与演绎：' + emotionStyle
+    userContent = compileVoicePrompt(EXPOSURE_MANIFEST, 'design', { design: { prompt: o.prompt || (v.design && v.design.prompt) } }).text
+    if (emotionStyle) userContent += voiceEmotionSuffix(EXPOSURE_MANIFEST, emotionStyle)
   } else {
     if (mode === 'clone') {
       audio.voice = cloneAudioRef(o.cloneRef || v.tts.cloneRef || '')
       if (!audio.voice) throw new Error('clone 模式需要有效的 mp3/wav 参考音频（data URL 或状态目录内文件）')
     }
     else audio.voice = String(o.voice || v.tts.streamVoice || v.tts.presetVoice || '冰糖')
-    userContent = direction || HER_STYLE_PROMPT || '用自然的语气读出来。'
+    userContent = direction || compileVoicePrompt(EXPOSURE_MANIFEST, 'style', {}).text || voiceStyleFallback(EXPOSURE_MANIFEST)
   }
   return {
     model,
@@ -731,7 +722,7 @@ export async function streamSynthesize(cfg, opts) {
     const looksUnsupported = e && (e.httpStatus === 400 || e.httpStatus === 422) && /stream|voicedesign|voiceclone|model|format|unsupported|not support/i.test(msg + ' ' + String(e.httpBody || ''))
     if (looksUnsupported && requestedMode !== 'preset' && !(o.signal && o.signal.aborted)) {
       try {
-        const presetBody = buildStreamTtsRequest(v, Object.assign({}, o, { text, mode: 'preset', style: o.style != null ? o.style : (v.tts.streamStyle || HER_STYLE_PROMPT), emotion: o.emotion, intensity: o.intensity }))
+        const presetBody = buildStreamTtsRequest(v, Object.assign({}, o, { text, mode: 'preset', emotion: o.emotion, intensity: o.intensity }))
         const r2 = await fetch(v.baseUrl + '/chat/completions', { method: 'POST', headers: authHeaders(v), body: JSON.stringify(presetBody), signal: ac.signal })
         if (r2.ok) {
           const ctype2 = String((r2.headers && r2.headers.get && r2.headers.get('content-type')) || '')

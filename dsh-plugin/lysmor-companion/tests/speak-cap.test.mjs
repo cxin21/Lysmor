@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
 import { capSpeechText, remainingSpeechBudget } from '../src/speech/speakcap.js'
@@ -79,7 +80,7 @@ async function loadPlugin(opts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-speakcap-'))
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -469,7 +470,8 @@ voiceTest('H-4 g1 多 turn：同一 session turn1 用满预算后，turn2 重新
 voiceTest('H-4 g2 多 session 隔离：session A 占用预算不影响 session B 获得完整 800 预算', async () => {
   const sidA = 's-cap-a'
   const sidB = 's-cap-b'
-  const env = await loadPlugin({ store: { [sidA]: { bound: true, rational: false }, [sidB]: { bound: true, rational: false } } })
+  // E9：普通 bound 同时最多一个 active；本用例需 A/B 两个会话都参与朗读预算隔离，用 control 标记保持 active。
+  const env = await loadPlugin({ store: { [sidA]: { bound: true, rational: false, control: true }, [sidB]: { bound: true, rational: false, control: true } } })
   try {
     const eventsA = []
     const eventsB = []
@@ -596,3 +598,10 @@ test('H-4 f T 线 lane=talk：长回答全文入队，不受 800 上限约束', 
     } catch { /* ignore */ }
   }
 }))
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

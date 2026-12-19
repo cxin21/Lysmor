@@ -1,4 +1,5 @@
 # Lysmor 通话分支设计 v4（DSH 子代理会话作为可见通话分支）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)；位于 research/ 的 canonical 例外（v4 通话分支协议）
 
 > 状态：设计稿 v4（2026-12-18）。v4 取代 v3 的「普通 fork 后 detach 成未分组临时会话」载体；v1–v3 中角色、协议、W 唯一执行、W 更新必须新拉、不自动删除旧分支等约束保留。
 > 基线：分支 `fix/minimal-verify-repairs` 提交 `aa86bd8`；DSH `0.3.0-rc.3`；参考 `dsh-subagent` / `dsh-subagent-fork-in-process` / `dsh-client-ui-subagent` 文档与源码，以及 `dsh-btw` 1.4.10。

@@ -1,4 +1,5 @@
 # M7 Stage 2 返工复核报告（H-4 长回复朗读上限）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - **复核对象**：`dsh-plugin/lysmor-companion` 未提交返工工作树（HEAD `96abe92e24060f58bb87bba77fdb6308bcb712c0`）
 - **原审查报告**：`docs/review/2026-12-18-m7-stage2-review.md`（结论 `needs_revision`：M1 + L1/L2/L3/L4）

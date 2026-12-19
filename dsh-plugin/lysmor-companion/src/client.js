@@ -47,7 +47,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     live2d: '/__lysmor-companion/live2d',
     live2dAction: '/__lysmor-companion/live2d/action',
     live2dActions: '/__lysmor-companion/live2d/actions',
+    live2dEvents: '/__lysmor-companion/live2d/events',
+    live2dStatus: '/__lysmor-companion/live2d/status',
     live2dMeta: '/__lysmor-companion/live2d/meta',
+    live2dAck: '/__lysmor-companion/live2d/ack',
     visionFrame: '/__lysmor-companion/vision/frame',
   }
 
@@ -102,9 +105,9 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     return fetchJson(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }, timeoutMs)
   }
   // ==== M5 inline pure logic start ====
-  // 经典 bundle 不能 ESM import：以下与 src/audio/capture.js、src/speech/asr.js 同语义内联（M5 第二阶段接线）。
+  // 经典 bundle 不能 ESM import：以下为浏览器端内联实现（M5 第二阶段接线）；测试直接从本文件切片验证，不再保留第二份源文件。
   const WORKLET_PROCESSOR_NAME = 'lysmor-rms-processor'
-  // 与 src/audio/capture.js 的 WORKLET_SOURCE 逐字符一致（随 {rms, frames} 回传本批 Float32 采样 samples；主线程直接拼 PCM，不调 decodeAudioData）。
+  // 随 {rms, frames} 回传本批 Float32 采样 samples；主线程直接拼 PCM，不调 decodeAudioData。
   const WORKLET_SOURCE = "class LysmorRmsProcessor extends AudioWorkletProcessor {\n  constructor() {\n    super();\n    this._sum = 0;\n    this._count = 0;\n    this._buf = new Float32Array(6144);\n    this._pos = 0;\n  }\n  process(inputs) {\n    const input = inputs && inputs[0];\n    const channel = input && input[0];\n    if (channel && channel.length) {\n      let sum = this._sum;\n      for (let i = 0; i < channel.length; i += 1) {\n        const v = channel[i];\n        if (Number.isFinite(v)) sum += v * v;\n        if (this._pos < this._buf.length) this._buf[this._pos] = Number.isFinite(v) ? v : 0;\n        this._pos += 1;\n      }\n      this._sum = sum;\n      this._count += channel.length;\n    }\n    if (this._count >= 6144) {\n      const frames = this._count;\n      const rms = frames > 0 ? Math.sqrt(this._sum / frames) : 0;\n      const samples = this._buf.slice(0, Math.min(this._buf.length, frames));\n      this._sum = 0;\n      this._count = 0;\n      this._buf = new Float32Array(6144);\n      this._pos = 0;\n      const message = { rms: rms, frames: frames, samples: samples };\n      if (this.port && typeof this.port.postMessage === 'function') this.port.postMessage(message);\n      else if (typeof postMessage === 'function') postMessage(message);\n    }\n    return true;\n  }\n}\nregisterProcessor('lysmor-rms-processor', LysmorRmsProcessor);"
   function bytesToBase64(bytes) {
     var bin = ''
@@ -617,7 +620,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   // ==== M5 worklet engine start ====
   // AudioWorklet 采集引擎（M5 第二阶段接线）：加载 worklet、拼 PCM、跑内联 endpoint machine 与 request tracker，
   // 处理 preview/reopen/final/discard/maxSegment；失败 reject 供上层回退 MediaRecorder。
-  // 与 src/audio/capture.js、src/speech/asr.js 同语义（经典 bundle 不能 ESM import）。
+  // 与 src/speech/asr.js 同语义（经典 bundle 不能 ESM import；采集纯逻辑以本文件内联实现为准）。
   // 429/504/400 统一映射成中文可读提示（不把 too many requests 等英文原文直接显示给用户）。
   function asrErrorText(res) {
     var r = res || {}
@@ -1214,19 +1217,18 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         if (typeof o.onPhase === 'function') o.onPhase('listening')
       }
       function evidenceFor(seg) {
+        // E10：控制通话只提交证据引用（voiceToken + 片段上下文），owner/ownerScore/profileMatched 等安全属性由服务端向侧车核验。
         var base2 = {
           inCall: addresseeBase.inCall,
           duringPlayback: addresseeBase.duringPlayback,
           speechMs: Math.max(0, seg.endMs - seg.startMs),
         }
-        return normalizeAddresseeEvidence({
-          ownerScore: (typeof seg.ownerScore === 'number' && isFinite(seg.ownerScore)) ? seg.ownerScore : 0,
-          wakeWord: false,
-          speakerKey: seg.speakerKey, speakerLabel: seg.speakerLabel, personId: seg.personId,
-          voiceToken: seg.voiceToken,
-          profileMatched: seg.profileMatched === true, owner: seg.owner === true, diarized: true,
-          segmentStartMs: seg.startMs, segmentEndMs: seg.endMs,
-        }, base2)
+        var norm = normalizeAddresseeEvidence({ voiceToken: seg.voiceToken, segmentStartMs: seg.startMs, segmentEndMs: seg.endMs }, base2)
+        var ref = { inCall: norm.inCall, duringPlayback: norm.duringPlayback, speechMs: norm.speechMs }
+        if (typeof norm.voiceToken === 'string' && norm.voiceToken) ref.voiceToken = norm.voiceToken
+        if (typeof norm.segmentStartMs === 'number' && isFinite(norm.segmentStartMs)) ref.segmentStartMs = norm.segmentStartMs
+        if (typeof norm.segmentEndMs === 'number' && isFinite(norm.segmentEndMs)) ref.segmentEndMs = norm.segmentEndMs
+        return ref
       }
       function fallbackSingle() {
         var wav = encodeWav(samples, 16000)
@@ -3125,7 +3127,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   // 保留同名 markMsg，让失败回退统一为 markMsg('我说不出来，你看字')；上下文里的文本气泡仍由既有消息渲染保留。
   function markMsg(m) { try { if (HER_CTL && typeof HER_CTL.notice === 'function') HER_CTL.notice(m) } catch (e) {} }
   // ---------------- 流式朗读播放器（可打断） ----------------
-  // P0-8：打断三层之 L1（客户端）。门限与 src/barge.js 的 BARGE_DEFAULTS 一致（tests/barge.test.mjs 比对）。
+  // P0-8：打断三层之 L1（客户端）。门限为唯一实现，由 tests/barge.test.mjs 验证。
   // MiMo 流式 TTS 回来的是 base64 PCM16 24kHz mono（/voice/stream SSE）。
   // M2-5：最多 TTS_CONCURRENCY=2 个在途 /voice/stream 请求（预取）；按 seq 排队，只有在前一句收完且全部分块
   // 已排进 WebAudio 后才排下一句（后一句音频绝不先于前一句排入）；stop 前 40ms 线性淡出防爆音。
@@ -3857,7 +3859,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     return { open: open, close: close, connect: connect, pollOnce: pollOnce, handleSse: handleSse, applyEvent: handleMessage,
       currentTurn: currentTurn, work: function () { return HER_UI.work }, _state: function () { return st } }
   })()
-  // L1 状态机：与 src/barge.js 等价（浏览器端不能 import ESM；tests/barge.test.mjs 比对门限常量）。
+  // L1 状态机：唯一实现在此；tests/barge.test.mjs 直接验证本实现与门限。
   function createBargeLocal() {
     var state = 'idle', voicedSince = 0, suspendedAt = 0, armAt = 0
     function reset() { state = 'idle'; voicedSince = 0; suspendedAt = 0 }
@@ -3978,6 +3980,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       { id: 'ParamAngleX', keys: [[0, 0], [0.3, -5], [0.75, -5], [1, 0]] },
     ] },
   }
+  // 旧版动作预设采样：参数域为角度/参数原值（可超出 [-1,1]），与 MotionProgram 的归一化采样不同域；保留本地线性插值，不套用归一化 clamp。
   function live2dSample(keys, t) {
     if (!keys || !keys.length) return 0
     if (t <= keys[0][0]) return keys[0][1]
@@ -3993,13 +3996,148 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   }
   // 统一参数引擎：一个 beforeModelUpdate 钩子内按顺序写值（preset → hold → anim → look）。
   // 顺序即优先级：后写的覆盖先写的；look 放在最后，能压住待机动作对手/头的微动。
-  var LIVE2D_CTL = { hold: Object.create(null), anims: [], look: null, follow: false, mouse: null }
+  var LIVE2D_CTL = { hold: Object.create(null), anims: [], look: null, follow: false, mouse: null, clipMixer: null, seenCmds: Object.create(null), cmdSeqOrder: [], ranges: Object.create(null), l0: null }
+  // P7 功能开关由服务端 /live2d/actions 下发（启动期配置）；客户端默认保守关闭，收到 features 后更新。
+  var LIVE2D_CFG = { loaded: false, clipMixer: false, freeMotion: false, director: false, lifeLayer: false, contract: false, workshop: false, rational: false, rationalL0: true, hidden: false, reducedMotion: false }
+  var LIVE2D_SSE = { es: null, sid: '', retryTimer: null, lastEventAt: 0, connected: false, error: 0 }
+  var LIVE2D_PHASE = { phase: 'idle', turn: null, step: null, at: 0 }
+  // P1 clip mixer 应用层：采样/优先级/steal/fade/loop/restore/事件一次性/过期/TTL/seq 状态全部由注入的共享纯运行时负责；
+  // 客户端只读取共享输出写 Cubism 参数、舞台/镜头、执行事件并回执 ack。
+  function live2dPerfNow() { try { return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') ? performance.now() : Date.now() } catch (e) { return Date.now() } }
+  function live2dClipEase(name, t) {
+    var __shared = (typeof window !== 'undefined' && window.__LYSMOR_SHARED_SAMPLING__) || (typeof globalThis !== 'undefined' && globalThis.__LYSMOR_SHARED_SAMPLING__)
+    if (!__shared || typeof __shared.ease !== 'function') throw new Error('shared sampling core missing (ease)')
+    return __shared.ease(name, t)
+  }
+  function live2dClipSampleKeys(keys, t) {
+    var __shared = (typeof window !== 'undefined' && window.__LYSMOR_SHARED_SAMPLING__) || (typeof globalThis !== 'undefined' && globalThis.__LYSMOR_SHARED_SAMPLING__)
+    if (!__shared || typeof __shared.sampleKeys !== 'function') throw new Error('shared sampling core missing (sampleKeys)')
+    return __shared.sampleKeys(keys, t)
+  }
+  function live2dClipMixer() {
+    var C = LIVE2D_CTL
+    if (C.clipMixer) return C.clipMixer
+    var __shared = (typeof window !== 'undefined' && window.__LYSMOR_SHARED_MIXER__) || (typeof globalThis !== 'undefined' && globalThis.__LYSMOR_SHARED_MIXER__)
+    if (!__shared || typeof __shared.createClipMixer !== 'function') throw new Error('shared clip mixer missing')
+    C.clipMixer = __shared.createClipMixer({
+      clock: function () { return live2dPerfNow() },
+      defaultTtlMs: null,
+      stealFadeMs: 120,
+      readBaseline: function () { return { stage: LIVE2D_STAGE.place, camera: LIVE2D_STAGE.cam } },
+    })
+    return C.clipMixer
+  }
+  // P4 L0 程序化生命层（§11.1）：极低幅度 additive，只写未被高优先级 clip/hold 占用的普通参数；
+  // 弹窗隐藏 / prefers-reduced-motion / 理智模式且 rational.l0=false 时完全暂停；绝不访问网络或推理文本。
+  function live2dLifeLayer(cm, perfNow, claimed) {
+    var C = LIVE2D_CTL
+    if (!LIVE2D_CFG.lifeLayer || LIVE2D_CFG.hidden || LIVE2D_CFG.reducedMotion) return
+    if (LIVE2D_CFG.rational && LIVE2D_CFG.rationalL0 !== true) return
+    var ranges = C.ranges || {}
+    C.l0Applied = Object.create(null)
+    if (!C.l0) C.l0 = { nextBlinkAt: perfNow + 1500, blinkStart: 0, blinkMs: 130 }
+    var l0 = C.l0
+    function add(id, delta) {
+      if (claimed[id] || id === 'ParamMouthOpenY') return
+      var r = ranges[id]; if (!r) return
+      try {
+        var b = Number(cm.getParameterValueById(id)); if (!isFinite(b)) return
+        var v = b + delta
+        if (v < r.min) v = r.min
+        if (v > r.max) v = r.max
+        cm.setParameterValueById(id, v)
+        C.l0Applied[id] = v - b
+      } catch (e) {}
+    }
+    // 呼吸：极低幅度胸/身曲线（ParamBreath 存在时；周期约 3.4s）。
+    var br = ranges.ParamBreath
+    if (br && !claimed.ParamBreath) {
+      try {
+        var bv = Number(cm.getParameterValueById('ParamBreath'))
+        if (isFinite(bv)) {
+          var amp = Math.min(0.08, Math.max(0.01, (br.max - br.min) / 12))
+          var pv = bv + Math.sin(perfNow / 540) * amp
+          var _brV = Math.max(br.min, Math.min(br.max, pv))
+          cm.setParameterValueById('ParamBreath', _brV)
+          C.l0Applied.ParamBreath = _brV - bv
+        }
+      } catch (e) {}
+    }
+    // 身体轻摆：±≤1.2°（按范围比例缩放），存在才写。
+    var bz = ranges.ParamBodyAngleZ
+    if (bz && !claimed.ParamBodyAngleZ) {
+      var bd = Math.min(1.2, Math.max(0.2, (bz.max - bz.min) / 60))
+      add('ParamBodyAngleZ', bd * Math.sin(perfNow / 1100))
+    }
+    // 眼球微扫视：显式 look/follow 激活时让位；被 clip/hold 占用时跳过。
+    if (!C.look && !C.follow) {
+      add('ParamEyeBallX', 0.06 * Math.sin(perfNow / 1700) + 0.02 * Math.sin(perfNow / 460))
+      add('ParamEyeBallY', 0.04 * Math.sin(perfNow / 2300))
+    }
+    // 自然眨眼：2.5–6s 随机间隔（确定性由 nextBlinkAt 状态与单调时钟驱动）；高优先级占用眼睛时跳过。
+    if (!claimed.ParamEyeLOpen && !claimed.ParamEyeROpen) {
+      if (!l0.blinkStart && perfNow >= l0.nextBlinkAt) {
+        l0.blinkStart = perfNow
+        l0.nextBlinkAt = perfNow + 2600 + Math.random() * 3000
+      }
+      var closeW = 0
+      if (l0.blinkStart) {
+        var bt = (perfNow - l0.blinkStart) / l0.blinkMs
+        if (bt >= 1) l0.blinkStart = 0
+        else {
+          closeW = bt < 0.35 ? bt / 0.35 : (bt < 0.65 ? 1 : (1 - bt) / 0.35)
+          if (closeW < 0) closeW = 0
+        }
+      }
+      if (closeW > 0) {
+        ['ParamEyeLOpen', 'ParamEyeROpen'].forEach(function (id) {
+          var r = ranges[id]; if (!r) return
+          try {
+            var b = Number(cm.getParameterValueById(id)); if (!isFinite(b)) return
+            var closed = r.min + (b - r.min) * 0.08
+            var val = b + (closed - b) * closeW
+            var _eyeV = Math.max(r.min, Math.min(r.max, val))
+            cm.setParameterValueById(id, _eyeV)
+            C.l0Applied[id] = _eyeV - b
+          } catch (e) {}
+        })
+      }
+    }
+  }
+  function live2dTrimSeqs(map, order, max) {
+    while (order.length > max) { var k = order.shift(); try { delete map[k] } catch (e) {} }
+  }
+  function live2dPushClip(model, item) {
+    if (!model || !item || !item.clip || !Array.isArray(item.clip.tracks)) return 'unknown'
+    if (!LIVE2D_CFG.clipMixer) {
+      try { if (item.seq != null) postJson(API.live2dAck, { seq: item.seq, status: 'failed', errorCode: 'FEATURE_DISABLED', source: item.source || 'tool', turn: item.turn == null ? null : item.turn }).catch(function () {}) } catch (e) {}
+      return 'disabled'
+    }
+    var source = String(item.source || 'tool')
+    var isAuto = source === 'director' || source === 'runtime'
+    if (LIVE2D_CFG.hidden && isAuto) return 'hidden'
+    live2dAttachHook(model)
+    var mixer = live2dClipMixer()
+    var ttl = Number(item.ttlMs)
+    var res = mixer.push(item.clip, {
+      seq: item.seq == null ? undefined : item.seq,
+      source: source,
+      turn: item.turn == null ? null : item.turn,
+      step: item.step == null ? null : item.step,
+      priority: item.priority == null ? undefined : (Number.isFinite(Number(item.priority)) ? Number(item.priority) : undefined),
+      delayMs: Math.max(0, Number(item.delayMs) || 0),
+      ttlMs: Number.isFinite(ttl) && ttl > 0 ? ttl : undefined,
+    })
+    if (!res || !res.ok) return 'unknown'
+    if (res.duplicate) return 'duplicate'
+    if (res.blocked) return 'blocked'
+    try { if (item.seq != null) postJson(API.live2dAck, { seq: item.seq, status: 'running', turn: item.turn == null ? null : item.turn, step: item.step == null ? null : item.step, source: source }).catch(function () {}) } catch (eAck) {}
+    return 'animate'
+  }
   function live2dEase(name, t) {
-    if (name === 'linear') return t
-    if (name === 'easeIn') return t * t
-    if (name === 'easeInOut') return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
-    if (name === 'step') return t >= 1 ? 1 : 0
-    return 1 - Math.pow(1 - t, 2)
+    var __shared = (typeof window !== 'undefined' && window.__LYSMOR_SHARED_SAMPLING__) || (typeof globalThis !== 'undefined' && globalThis.__LYSMOR_SHARED_SAMPLING__)
+    if (!__shared || typeof __shared.ease !== 'function') throw new Error('shared sampling core missing (ease)')
+    return __shared.ease(name, t)
   }
   function live2dCoreModel(model) {
     try {
@@ -4009,29 +4147,57 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   }
   function live2dAttachHook(model) {
     var im = model && model.internalModel
-    if (!im || typeof im.on !== 'function' || model.__lxHook) return
-    im.on('beforeModelUpdate', function () {
+    if (!model || !im || model.__lxHook) return
+    var live2dFrame = function () {
       var cm = live2dCoreModel(model)
       if (!cm) return
       var now = Date.now()
-      // 视线/跟随作为基线先写；之后的预设、hold 与参数动画可以显式覆盖头眼参数。
-      var lk = LIVE2D_CTL.follow ? LIVE2D_CTL.mouse : LIVE2D_CTL.look
-      if (lk) {
-        try {
-          cm.setParameterValueById('ParamAngleX', (Number(lk.x) || 0) * 30)
-          cm.setParameterValueById('ParamAngleY', -(Number(lk.y) || 0) * 30)
-          cm.setParameterValueById('ParamEyeBallX', Number(lk.x) || 0)
-          cm.setParameterValueById('ParamEyeBallY', -(Number(lk.y) || 0))
-        } catch (e) {}
+      var perfNow = live2dPerfNow()
+      var _lxIds = Object.create(null)
+      var _lxTrack = function (id) { if (id) _lxIds[id] = true }
+      for (var _hk0 in LIVE2D_CTL.hold) _lxTrack(_hk0)
+      if (model.__lxPreset && model.__lxPreset.preset && model.__lxPreset.preset.tracks) {
+        for (var _pt0 = 0; _pt0 < model.__lxPreset.preset.tracks.length; _pt0++) _lxTrack(model.__lxPreset.preset.tracks[_pt0] && model.__lxPreset.preset.tracks[_pt0].id)
       }
+      for (var _an0 = 0; _an0 < LIVE2D_CTL.anims.length; _an0++) {
+        var _ap0 = LIVE2D_CTL.anims[_an0] && LIVE2D_CTL.anims[_an0].params
+        if (_ap0) for (var _pk0 in _ap0) _lxTrack(_pk0)
+      }
+      var _mixNow = perfNow
+      var _mixTouched = null
+      try { if (LIVE2D_CTL.clipMixer) _mixTouched = LIVE2D_CTL.clipMixer.activeControls(_mixNow) } catch (eMixTouched) { _mixTouched = null }
+      if (_mixTouched) for (var _cl0 in _mixTouched) _lxTrack(_cl0)
+      ;['ParamBreath', 'ParamBodyAngleZ', 'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeLOpen', 'ParamEyeROpen', 'ParamAngleX', 'ParamAngleY', 'ParamMouthOpenY'].forEach(_lxTrack)
+      var _lxBase = Object.create(null)
+      for (var _bid in _lxIds) {
+        try { var _bv0 = Number(cm.getParameterValueById(_bid)); if (isFinite(_bv0)) _lxBase[_bid] = _bv0 } catch (eBase) {}
+      }
+      try { LIVE2D_CFG.hidden = !!(typeof document !== 'undefined' && document.hidden) } catch (eH) { LIVE2D_CFG.hidden = false }
+      try { LIVE2D_CFG.reducedMotion = !!(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) } catch (eRM) { LIVE2D_CFG.reducedMotion = false }
+      // 隐藏时自动来源（director/runtime）的 clip 直接静默丢弃（不回执、不占参数）；手动/LLM clip 仍运行。
+      if (LIVE2D_CFG.hidden && LIVE2D_CTL.clipMixer) {
+        try { LIVE2D_CTL.clipMixer.cancel({ source: 'director' }); LIVE2D_CTL.clipMixer.cancel({ source: 'runtime' }) } catch (eMixHide) {}
+      }
+      var claimed = Object.create(null)
+      for (var hk in LIVE2D_CTL.hold) claimed[hk] = true
+      var _mixClaimed = null
+      try { if (LIVE2D_CTL.clipMixer) _mixClaimed = LIVE2D_CTL.clipMixer.activeControls(_mixNow) } catch (eMixClaim) { _mixClaimed = null }
+      if (_mixClaimed) for (var ack in _mixClaimed) claimed[ack] = true
+      // P4 §10.1：L0 生命层最先生效（极低幅度 additive；被更高层占用的参数跳过）。
+      try { live2dLifeLayer(cm, perfNow, claimed) } catch (eL0) {}
       var cur = model.__lxPreset
       if (cur) {
         var pt = (now - cur.start) / cur.ms
         if (pt >= 1) model.__lxPreset = null
         else {
+          var __amp = cur.amp == null ? 1 : Math.max(0, Math.min(1, Number(cur.amp)))
           for (var i = 0; i < cur.preset.tracks.length; i++) {
             var tr = cur.preset.tracks[i]
-            try { cm.setParameterValueById(tr.id, live2dSample(tr.keys, pt)) } catch (e) {}
+            try {
+              var __v = live2dSample(tr.keys, pt)
+              var __rest = (tr.keys && tr.keys.length) ? (Number(tr.keys[0][1]) || 0) : 0
+              cm.setParameterValueById(tr.id, __rest + (__v - __rest) * __amp)
+            } catch (e) {}
           }
         }
       }
@@ -4050,6 +4216,63 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           LIVE2D_CTL.anims.splice(a, 1)
         } else a++
       }
+      // P1 clip mixer：共享纯运行时在旧 preset/hold/anims 之后、口型之前采样；本层只负责写 Cubism 参数/舞台/事件/ack。
+      try {
+        var _mx = LIVE2D_CTL.clipMixer
+        if (_mx) {
+          var _clipActive = _mx.activeControls(_mixNow)
+          var _clipBase = Object.create(null)
+          for (var _cbid in _clipActive) {
+            try { var _cbn = Number(cm.getParameterValueById(_cbid)); if (isFinite(_cbn)) _clipBase[_cbid] = _cbn } catch (eClipBase) {}
+          }
+          var _mixOut = _mx.sample(_mixNow, _clipBase, { stage: LIVE2D_STAGE.place, camera: LIVE2D_STAGE.cam })
+          if (_mixOut) {
+            var _mixParams = _mixOut.params || {}
+            for (var _mpid in _mixParams) {
+              var _mpv = _mixParams[_mpid]
+              if (!isFinite(_mpv)) continue
+              try { cm.setParameterValueById(_mpid, _mpv) } catch (eMixParam) {}
+            }
+            var _stageDirty = false
+            if (_mixOut.stageTouched && _mixOut.stage) {
+              LIVE2D_STAGE.place.x = _mixOut.stage.x; LIVE2D_STAGE.place.y = _mixOut.stage.y; LIVE2D_STAGE.place.scale = _mixOut.stage.scale
+              _stageDirty = true
+            }
+            if (_mixOut.cameraTouched && _mixOut.camera) {
+              LIVE2D_STAGE.cam.zoom = _mixOut.camera.zoom; LIVE2D_STAGE.cam.x = _mixOut.camera.x; LIVE2D_STAGE.cam.y = _mixOut.camera.y
+              _stageDirty = true
+            }
+            var _mixEvents = _mixOut.events || []
+            for (var _mei = 0; _mei < _mixEvents.length; _mei++) {
+              var _mev = _mixEvents[_mei]; if (!_mev) continue
+              try {
+                if (_mev.op === 'expression' && _mev.name) live2dApplyExpression(model, String(_mev.name))
+                else if (_mev.op === 'preset' && _mev.name && LIVE2D_VIEW_PRESETS[_mev.name]) { LIVE2D_STAGE.cam.preset = _mev.name; _stageDirty = true }
+              } catch (eMixEv) {}
+            }
+            if (_stageDirty) { try { live2dStageFit() } catch (eMixFit) {} }
+            var _mixLife = _mixOut.lifecycle || []
+            for (var _mli = 0; _mli < _mixLife.length; _mli++) {
+              var _ml = _mixLife[_mli]; if (!_ml || _ml.seq == null) continue
+              try {
+                if (_ml.type === 'completed') postJson(API.live2dAck, { seq: _ml.seq, status: 'completed', latencyMs: _ml.latencyMs, turn: _ml.turn == null ? null : _ml.turn, step: _ml.step == null ? null : _ml.step, source: _ml.source || 'tool' }).catch(function () {})
+                else if (_ml.type === 'cancelled') postJson(API.live2dAck, { seq: _ml.seq, status: 'cancelled', turn: _ml.turn == null ? null : _ml.turn, step: _ml.step == null ? null : _ml.step, source: _ml.source || 'tool', reason: _ml.reason || 'superseded' }).catch(function () {})
+                else if (_ml.type === 'expired') postJson(API.live2dAck, { seq: _ml.seq, status: 'expired', source: _ml.source || 'tool', turn: _ml.turn == null ? null : _ml.turn, step: _ml.step == null ? null : _ml.step }).catch(function () {})
+              } catch (eMixAck) {}
+            }
+          }
+        }
+      } catch (eMix) {}
+      // §10.1 第 5 层：视线/头部覆盖放在 L0/L1/L2 之后，保持旧 look/follow 语义（可显式覆盖头眼）。
+      var lk = LIVE2D_CTL.follow ? LIVE2D_CTL.mouse : LIVE2D_CTL.look
+      if (lk) {
+        try {
+          cm.setParameterValueById('ParamAngleX', (Number(lk.x) || 0) * 30)
+          cm.setParameterValueById('ParamAngleY', -(Number(lk.y) || 0) * 30)
+          cm.setParameterValueById('ParamEyeBallX', Number(lk.x) || 0)
+          cm.setParameterValueById('ParamEyeBallY', -(Number(lk.y) || 0))
+        } catch (e) {}
+      }
       // 口型同步：只在正在发声（或刚停下的那一帧归零）时覆盖 ParamMouthOpenY；静音时不压掉表情/参数预设的嘴型。
       try {
         var lv = (typeof SPEECH !== 'undefined' && SPEECH && typeof SPEECH.level === 'function') ? Number(SPEECH.level()) || 0 : 0
@@ -4062,8 +4285,43 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           model.__lxMouthActive = lv > 0.001
         }
       } catch (e) {}
-    })
-    model.__lxHook = true
+      // 逐帧记录本客户端覆写的净增量；下一帧在内部模型 saveParam 前先撤销，避免 L0/收尾 clip 残值累积成新基线。
+      try {
+        var _lxDiffs = null
+        for (var _did in _lxBase) {
+          var _curV = Number(cm.getParameterValueById(_did))
+          if (!isFinite(_curV)) continue
+          var _dv0 = _curV - _lxBase[_did]
+          if (Math.abs(_dv0) > 1e-9) { if (!_lxDiffs) _lxDiffs = Object.create(null); _lxDiffs[_did] = _dv0 }
+        }
+        LIVE2D_CTL.frameApplied = _lxDiffs
+      } catch (eDiff) {}
+    }
+    if (typeof im.update === 'function') {
+      var _lxOrigUpdate = im.update
+      im.update = function () {
+        var _lxCm = live2dCoreModel(model)
+        try {
+          var _lxApplied = LIVE2D_CTL.frameApplied
+          if (_lxCm && _lxApplied) {
+            for (var _lxId in _lxApplied) {
+              var _lxD = Number(_lxApplied[_lxId]) || 0
+              if (!_lxD) continue
+              var _lxCur = Number(_lxCm.getParameterValueById(_lxId))
+              if (isFinite(_lxCur)) { try { _lxCm.setParameterValueById(_lxId, _lxCur - _lxD) } catch (eLxSub) {} }
+            }
+          }
+        } catch (eLxSubAll) {}
+        LIVE2D_CTL.frameApplied = null
+        var _lxRet = _lxOrigUpdate.apply(this, arguments)
+        try { live2dFrame() } catch (eLxFrame) {}
+        return _lxRet
+      }
+      model.__lxHook = 'update-wrap'
+    } else if (typeof im.on === 'function') {
+      im.on('beforeModelUpdate', live2dFrame)
+      model.__lxHook = 'beforeModelUpdate'
+    }
   }
   function live2dApplyExpression(model, name) {
     if (!model || !name) return false
@@ -4094,12 +4352,17 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     } catch (e) {}
     return false
   }
-  function live2dApplyPreset(model, name) {
+  function live2dApplyPreset(model, name, opts) {
     var p = LIVE2D_PRESETS[name]
     if (!p) return false
     if (!live2dCoreModel(model)) return false
     live2dAttachHook(model)
-    model.__lxPreset = { start: Date.now(), ms: p.ms, preset: p }
+    var o = (opts && typeof opts === 'object') ? opts : {}
+    var amp = Number(o.amp)
+    if (!(amp >= 0 && amp <= 1)) amp = Number.isFinite(amp) ? Math.max(0, Math.min(1, amp)) : 1
+    var dur = Number(o.durationMs)
+    var ms = Number.isFinite(dur) && dur > 0 ? Math.max(50, Math.min(8000, dur)) : p.ms
+    model.__lxPreset = { start: Date.now(), ms: ms, amp: amp, preset: p }
     return true
   }
   function live2dPushParams(model, item) {
@@ -4165,8 +4428,33 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   }
   function live2dCommand(model, item) {
     if (!model || !item) return 'unknown'
+    if (item.seq != null) {
+      var _sk = String(item.seq)
+      if (LIVE2D_CTL.seenCmds[_sk]) return 'duplicate'
+      LIVE2D_CTL.seenCmds[_sk] = true
+      LIVE2D_CTL.cmdSeqOrder.push(_sk)
+      live2dTrimSeqs(LIVE2D_CTL.seenCmds, LIVE2D_CTL.cmdSeqOrder, 512)
+    }
     var op = String(item.op || '')
-    if (op === 'reset') { live2dCancelPerform(); LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false; model.__lxPreset = null; model.__lxMouthActive = false; live2dClearExpression(model); LIVE2D_STAGE.cam = { preset: 'bust', zoom: 1, x: 0, y: 0 }; LIVE2D_STAGE.place = { x: 0, y: 0, scale: 1 }; live2dStageFit(); return 'reset' }
+    if (op === 'reset') {
+      var _oldMix = LIVE2D_CTL.clipMixer
+      if (_oldMix) {
+        var _clr = _oldMix.clear()
+        var _oldClips = (_clr && _clr.entries) || []
+        for (var _oc = 0; _oc < _oldClips.length; _oc++) {
+          try { if (_oldClips[_oc] && _oldClips[_oc].seq != null) postJson(API.live2dAck, { seq: _oldClips[_oc].seq, status: 'cancelled', source: _oldClips[_oc].source || 'tool', turn: _oldClips[_oc].turn == null ? null : _oldClips[_oc].turn, step: _oldClips[_oc].step == null ? null : _oldClips[_oc].step }).catch(function () {}) } catch (eRA) {}
+        }
+      }
+      LIVE2D_CTL.l0 = null
+      live2dCancelPerform()
+      LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false
+      model.__lxPreset = null; model.__lxMouthActive = false
+      live2dClearExpression(model)
+      LIVE2D_STAGE.cam = { preset: 'bust', zoom: 1, x: 0, y: 0 }; LIVE2D_STAGE.place = { x: 0, y: 0, scale: 1 }
+      live2dStageFit()
+      return 'reset'
+    }
+    if (op === 'animate') return live2dPushClip(model, item)
     if (op === 'camera') {
       var c = LIVE2D_STAGE.cam || (LIVE2D_STAGE.cam = { preset: 'bust', zoom: 1, x: 0, y: 0 })
       if (item.preset && LIVE2D_VIEW_PRESETS[item.preset]) c.preset = item.preset
@@ -4194,7 +4482,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     if (op === 'expression') return live2dApplyExpression(model, String(item.name || '')) ? 'expression' : 'unknown'
     if (op === 'emotion') {
       var okE = false
-      if (item.preset && live2dApplyPreset(model, String(item.preset))) okE = true
+      if (item.preset && live2dApplyPreset(model, String(item.preset), item)) okE = true
       var exprOk = false
       if (item.expression) { try { exprOk = live2dApplyExpression(model, String(item.expression)) } catch (e) {} if (exprOk) okE = true }
       // 情绪没有表情或表情不可用时，清掉上一个情绪残留的 expression（如 heart 的眼睛）。
@@ -4226,10 +4514,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var priority = Number.isFinite(Number(item.priority)) ? Number(item.priority) : 2
       return live2dInvokeMotion(model, group, index, priority)
     }
-    if (op === 'action') return live2dDispatch(model, String(item.action || ''), item.priority)
+    if (op === 'action') return live2dDispatch(model, String(item.action || ''), item.priority, item)
     return 'unknown'
   }
-  function live2dDispatch(model, action, priority) {
+  function live2dDispatch(model, action, priority, opts) {
     if (!model || !action) return 'unknown'
     var defs = (model.internalModel && model.internalModel.motionManager && model.internalModel.motionManager.definitions) || null
     var groupKey = ''
@@ -4241,7 +4529,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var pr = Number.isFinite(Number(priority)) ? Number(priority) : 2
       return live2dInvokeMotion(model, groupKey, 0, pr)
     }
-    if (LIVE2D_PRESETS[action] && live2dApplyPreset(model, action)) return 'preset'
+    if (LIVE2D_PRESETS[action] && live2dApplyPreset(model, action, opts)) return 'preset'
     return 'unknown'
   }  function loadScriptOnce(src) {
     return new Promise(function (resolve, reject) {
@@ -4271,7 +4559,10 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       API.live2d + '/model/c_0120.model3.json',
     ]
     function tryAt(i) {
-      return l2d.Live2DModel.from(urls[i]).catch(function (err) {
+      return l2d.Live2DModel.from(urls[i]).then(function (m) {
+        try { LIVE2D_CTL.modelId = (i === 0 ? 'deepseek-niang' : 'c_0120') } catch (e) {}
+        return m
+      }).catch(function (err) {
         if (i + 1 < urls.length) return tryAt(i + 1)
         throw err
       })
@@ -4440,6 +4731,119 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     try { host.removeAttribute('data-live2d-owner') } catch (e) {}
     if (wasOwner) { live2dStageDetachHost(); live2dStageApplyOwner() } else live2dStageNotify()
   }
+  function live2dUpdateFeatures(f) {
+    if (!f || typeof f !== 'object') return
+    LIVE2D_CFG.loaded = true
+    LIVE2D_CFG.clipMixer = f.clipMixer === true
+    LIVE2D_CFG.freeMotion = f.freeMotion === true
+    LIVE2D_CFG.director = f.director === true
+    LIVE2D_CFG.lifeLayer = f.lifeLayer === true
+    LIVE2D_CFG.contract = f.contract === true
+    LIVE2D_CFG.workshop = f.workshop === true
+    LIVE2D_CFG.rationalL0 = f.rationalL0 !== false
+    if (typeof f.rational === 'boolean') LIVE2D_CFG.rational = f.rational
+  }
+  function live2dCurrentSid() {
+    try {
+      if (typeof HER_UI !== 'undefined' && HER_UI && HER_UI.sid) return String(HER_UI.sid)
+      if (typeof dshCurrentId === 'function') return String(dshCurrentId() || '')
+    } catch (e) {}
+    return ''
+  }
+  function live2dSseBackoffMs(attempt) {
+    var n = Math.max(0, Math.min(8, Number(attempt) || 0))
+    var base = Math.min(30000, 500 * Math.pow(2, n))
+    var jitter = 0.8 + Math.random() * 0.4
+    return Math.max(200, Math.min(30000, Math.round(base * jitter)))
+  }
+  function live2dCloseEvents() {
+    try { if (LIVE2D_SSE.retryTimer) clearTimeout(LIVE2D_SSE.retryTimer) } catch (eT) {}
+    LIVE2D_SSE.retryTimer = null; LIVE2D_SSE.nextRetryMs = 0; LIVE2D_SSE.retryAttempt = 0
+    try { if (LIVE2D_SSE.es) LIVE2D_SSE.es.close() } catch (e) {}
+    LIVE2D_SSE.es = null; LIVE2D_SSE.sid = ''; LIVE2D_SSE.connected = false
+  }
+  function live2dAckAutoCancelled(seq, turn, step, source, reason) {
+    try { if (seq != null) postJson(API.live2dAck, { seq: seq, status: 'cancelled', turn: turn == null ? null : turn, step: step == null ? null : step, source: source || 'director', reason: reason || 'cancelled' }).catch(function () {}) } catch (e) {}
+  }
+  function live2dCancelAutoClips(p) {
+    var seqs = Array.isArray(p && p.seqs) ? p.seqs : []
+    var reason = String((p && p.reason) || 'cancelled')
+    var mixer = LIVE2D_CTL.clipMixer
+    if (!mixer || typeof mixer.list !== 'function') return
+    var list = mixer.list()
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i]; if (!c || (c.source !== 'director' && c.source !== 'runtime')) continue
+      if (seqs.length && seqs.indexOf(c.seq) < 0 && seqs.map(String).indexOf(String(c.seq)) < 0) continue
+      var res = mixer.cancel(c.seq)
+      if (res && res.cancelled && c.seq != null) live2dAckAutoCancelled(c.seq, c.turn, c.step, c.source, reason)
+    }
+  }
+  function live2dHandleAvatarEvent(type, ev) {
+    var msg = null
+    try { msg = JSON.parse(ev && ev.data) } catch (e) { return }
+    if (!msg || typeof msg !== 'object') return
+    var p = msg.payload && typeof msg.payload === 'object' ? msg.payload : {}
+    var sid = live2dCurrentSid()
+    if (sid) {
+      if (msg.session && String(msg.session) !== sid) return
+      if (p.sessionId && String(p.sessionId) !== sid) return
+    }
+    if (type === 'avatar/phase') {
+      LIVE2D_PHASE = { phase: String(p.phase || 'idle'), turn: isNum(p.turn) ? p.turn : (isNum(msg.turn) ? msg.turn : null), step: isNum(p.step) ? p.step : (isNum(msg.step) ? msg.step : null), at: Date.now() }
+      try { if (LIVE2D_STAGE.wrap) LIVE2D_STAGE.wrap.setAttribute('data-lysmor-live2d-phase', LIVE2D_PHASE.phase) } catch (eP) {}
+      LIVE2D_SSE.lastEventAt = Date.now()
+      return
+    }
+    if (type === 'avatar/cue') {
+      var model = LIVE2D_STAGE.model
+      if (!model) return
+      var now = Date.now()
+      if (p.at && p.ttlMs && (now - Number(p.at)) > Number(p.ttlMs)) {
+        try { if (p.seq != null) postJson(API.live2dAck, { seq: p.seq, status: 'expired', source: p.source || 'director', turn: p.turn == null ? null : p.turn, step: p.step == null ? null : p.step }).catch(function () {}) } catch (eEx) {}
+        return
+      }
+      if (LIVE2D_CFG.hidden && (p.source === 'director' || p.source === 'runtime')) return
+      // SSE 与轮询共用 seq：live2dCommand/live2dPushClip 幂等去重。
+      live2dCommand(model, p)
+      LIVE2D_SSE.lastEventAt = now
+      return
+    }
+    if (type === 'avatar/cancel') live2dCancelAutoClips(p)
+  }
+  function live2dConnectEvents() {
+    var sid = live2dCurrentSid()
+    if (!sid) return
+    if (LIVE2D_SSE.es && LIVE2D_SSE.sid === sid) return
+    if (LIVE2D_SSE.retryTimer && LIVE2D_SSE.sid === sid) return
+    var ES = (typeof window !== 'undefined' && typeof window.EventSource === 'function') ? window.EventSource : (typeof EventSource === 'function' ? EventSource : null)
+    if (!ES) return
+    live2dCloseEvents()
+    LIVE2D_SSE.sid = sid
+    var es = null
+    try { es = new ES(API.live2dEvents + '?session=' + encodeURIComponent(sid)) } catch (e) { LIVE2D_SSE.sid = ''; return }
+    LIVE2D_SSE.es = es
+    es.onopen = function () { if (LIVE2D_SSE.es !== es) return; LIVE2D_SSE.connected = true; LIVE2D_SSE.error = 0; LIVE2D_SSE.retryAttempt = 0; LIVE2D_SSE.nextRetryMs = 0; LIVE2D_SSE.lastEventAt = Date.now() }
+    es.onerror = function () {
+      if (LIVE2D_SSE.es !== es) return
+      LIVE2D_SSE.connected = false; LIVE2D_SSE.error += 1; LIVE2D_SSE.lastErrorAt = Date.now()
+      var attempt = Number(LIVE2D_SSE.retryAttempt) || 0
+      var delay = live2dSseBackoffMs(attempt)
+      LIVE2D_SSE.retryAttempt = attempt + 1; LIVE2D_SSE.nextRetryMs = delay
+      try { es.close() } catch (eC) {}
+      if (LIVE2D_SSE.es === es) LIVE2D_SSE.es = null
+      try { if (LIVE2D_SSE.retryTimer) clearTimeout(LIVE2D_SSE.retryTimer) } catch (eT) {}
+      LIVE2D_SSE.retryTimer = setTimeout(function () {
+        LIVE2D_SSE.retryTimer = null
+        if (LIVE2D_SSE.sid === sid && !LIVE2D_SSE.es) {
+          var cur = live2dCurrentSid()
+          if (cur === sid) { LIVE2D_SSE.sid = ''; live2dConnectEvents() }
+        }
+      }, delay)
+    }
+    ;['avatar/phase', 'avatar/cue', 'avatar/cancel'].forEach(function (t) {
+      try { if (typeof es.addEventListener === 'function') es.addEventListener(t, function (ev) { live2dHandleAvatarEvent(t, ev) }) } catch (e) {}
+    })
+  }
   function live2dStageEnsure() {
     var S = LIVE2D_STAGE
     if (S.started || S.ready) return
@@ -4467,22 +4871,41 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
           var p = raw && raw.parameters
           if (p && p.ids && p.minimumValues && p.maximumValues) {
             var out = []
-            for (var i = 0; i < p.ids.length; i++) out.push({ id: String(p.ids[i]), min: p.minimumValues[i], max: p.maximumValues[i], def: (p.defaultValues || [])[i] })
-            postJson(API.live2dMeta, { params: out }).catch(function () {})
+            for (var i = 0; i < p.ids.length; i++) {
+              var _rid = String(p.ids[i]); var _rmin = Number(p.minimumValues[i]); var _rmax = Number(p.maximumValues[i]); var _rdef = Number((p.defaultValues || [])[i])
+              out.push({ id: _rid, min: p.minimumValues[i], max: p.maximumValues[i], def: (p.defaultValues || [])[i] })
+              if (isFinite(_rmin) && isFinite(_rmax)) LIVE2D_CTL.ranges[_rid] = { min: Math.min(_rmin, _rmax), max: Math.max(_rmin, _rmax), def: isFinite(_rdef) ? _rdef : 0 }
+            }
+            postJson(API.live2dMeta, { params: out, protocolVersion: 2, supports: ['animate', 'clipMixer', 'cameraTracks', 'stageTracks'], modelId: LIVE2D_CTL.modelId || '', modelHash: LIVE2D_CTL.modelHash || '' }).catch(function () {})
           }
         } catch (e) {}
         var seen = null
         function pollActions() {
           var model = S.model
           if (!model) return
-          fetchJson(API.live2dActions + (seen == null ? '' : '?since=' + seen)).then(function (r) {
+          live2dConnectEvents()
+          var sidNow = live2dCurrentSid()
+          var url = API.live2dActions + (seen == null ? '' : '?since=' + seen) + (sidNow ? (seen == null ? '?' : '&') + 'session=' + encodeURIComponent(sidNow) : '')
+          fetchJson(url).then(function (r) {
             if (!S.model || !r || !r.ok) return
+            if (r.features) live2dUpdateFeatures(r.features)
+            if (typeof r.rational === 'boolean') LIVE2D_CFG.rational = r.rational
             if (seen == null) { seen = Number(r.latest) || 0; return }
             var items = Array.isArray(r.items) ? r.items.slice() : []
             items.sort(function (a, b) { return Number(a.seq) - Number(b.seq) })
             var applied = 0
             for (var i = 0; i < items.length; i++) {
-              if (Number(items[i].seq) > seen) { seen = Number(items[i].seq); live2dCommand(model, items[i]); applied++ }
+              var it = items[i]
+              if (Number(it.seq) > seen) {
+                seen = Number(it.seq)
+                if (it.at && it.ttlMs && (Date.now() - Number(it.at)) > Number(it.ttlMs)) {
+                  try { postJson(API.live2dAck, { seq: it.seq, status: 'expired', source: it.source || 'tool', turn: it.turn == null ? null : it.turn, step: it.step == null ? null : it.step }).catch(function () {}) } catch (eT) {}
+                  continue
+                }
+                if (LIVE2D_CFG.hidden && (it.source === 'director' || it.source === 'runtime')) continue
+                var res = live2dCommand(model, it)
+                if (res !== 'duplicate' && res !== 'blocked' && res !== 'hidden') applied++
+              }
             }
             if (!items.length && Number(r.latest) > seen) seen = Number(r.latest)
             if (applied && !HER_UI.hidden && !HER_UI.open && !herCallOn()) {
@@ -4759,21 +5182,13 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       if (typeof meta.epoch === 'string' && meta.epoch.trim() !== '') sayBody.epoch = meta.epoch.trim()
       if (meta.addressee && typeof meta.addressee === 'object' && !Array.isArray(meta.addressee)) {
         var ma = meta.addressee
+        // E10：控制会话只提交证据引用（voiceToken + 片段上下文）；owner/ownerScore/wakeWord/profileMatched 等由服务端向侧车核验，客户端不自证。
         var ev = {
           inCall: ma.inCall === true,
-          ownerScore: isNum(ma.ownerScore) && ma.ownerScore >= 0 && ma.ownerScore <= 1 ? ma.ownerScore : null,
-          wakeWord: ma.wakeWord === true,
           duringPlayback: ma.duringPlayback === true,
           speechMs: isNum(ma.speechMs) && ma.speechMs >= 0 ? ma.speechMs : 0,
         }
-        if (isNum(ma.echoRisk) && ma.echoRisk >= 0 && ma.echoRisk <= 1) ev.echoRisk = ma.echoRisk
-        if (typeof ma.speakerKey === 'string' && ma.speakerKey) ev.speakerKey = ma.speakerKey.slice(0, 120)
-        if (typeof ma.speakerLabel === 'string' && ma.speakerLabel) ev.speakerLabel = ma.speakerLabel.slice(0, 80)
-        if (typeof ma.personId === 'string' && ma.personId) ev.personId = ma.personId.slice(0, 120)
         if (typeof ma.voiceToken === 'string' && ma.voiceToken) ev.voiceToken = ma.voiceToken.slice(0, 120)
-        if (ma.profileMatched === true) ev.profileMatched = true
-        if (typeof ma.owner === 'boolean') ev.owner = ma.owner
-        if (ma.diarized === true) ev.diarized = true
         if (isNum(ma.segmentStartMs) && ma.segmentStartMs >= 0) ev.segmentStartMs = Math.round(ma.segmentStartMs)
         if (isNum(ma.segmentEndMs) && ma.segmentEndMs >= 0) ev.segmentEndMs = Math.round(ma.segmentEndMs)
         sayBody.addressee = ev
@@ -5956,6 +6371,15 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     try { applyTabs(ctx) } catch (e) { console.warn('[dsh-lysmor-companion] tabs failed', e) }
     try { applyVoice(ctx) } catch (e) { console.warn('[dsh-lysmor-companion] voice failed', e) }
     try { applyOverlay(ctx) } catch (e) { console.warn('[dsh-lysmor-companion] overlay failed', e) }
+  }
+  exports.__lysmorLive2dTest = { sseBackoffMs: live2dSseBackoffMs,
+    state: LIVE2D_CTL, cfg: LIVE2D_CFG, stage: LIVE2D_STAGE, sse: LIVE2D_SSE, phase: function () { return LIVE2D_PHASE },
+    attachHook: live2dAttachHook, pushClip: live2dPushClip, command: live2dCommand, handleEvent: live2dHandleAvatarEvent,
+    updateFeatures: live2dUpdateFeatures, perfNow: live2dPerfNow, lifeLayer: live2dLifeLayer,
+    clipSampleKeys: live2dClipSampleKeys, clipEase: live2dClipEase, clipMixer: live2dClipMixer,
+    connectEvents: live2dConnectEvents, closeEvents: live2dCloseEvents,
+    setSession: function (sid) { HER_UI.sid = sid ? String(sid) : '' },
+    stageFit: live2dStageFit,
   }
   exports.apply = apply
   return module.exports

@@ -232,6 +232,7 @@ class CallVoiceSessionTest(unittest.TestCase):
         self.assertTrue(res['accepted'])
         self.assertEqual(res['reason'], 'ok')
         self.assertEqual(res['label']['kind'], 'matched')
+        self.assertEqual(res['label']['is_owner'], True)
         self.assertEqual(res['label']['text'], '阿澈')
         self.assertEqual(res['label']['certainty'], 'confirmed')
         self.assertEqual(res['label']['person_id'], 'p_owner')
@@ -1401,6 +1402,7 @@ class CallVoiceSessionTest(unittest.TestCase):
         self.assertTrue(out['ok'])
         self.assertTrue(out['merged_old_person'])
         self.assertEqual(out['label']['kind'], 'matched')
+        self.assertEqual(out['label']['is_owner'], False)
         self.assertEqual(out['label']['text'], '小澈')
         pc = [c for c in _consents(custody) if c.get('person_id') == 'p_target'][0]
         self.assertEqual(pc['scope'], ['enroll'])

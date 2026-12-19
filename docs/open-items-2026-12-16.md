@@ -1,4 +1,5 @@
 # 未完成 / 缺素材 / 需接入 三类清单（2026-12-16 14:04 · 已并入 verify-batch22）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 口径：只写有证据的。已修的（04:00 链 nightly=ok、mood_recall 死分支、E-01/E-03/E-15）不列。
 

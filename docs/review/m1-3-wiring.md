@@ -1,4 +1,5 @@
 # M1-3 接线审查（`/voice/say` + 中止写回 + 滞留补唤醒 + 客户端切换 + barge 不 cancel）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m1-3（独立审查，非作者）
 - 审查时间：2026-12-17 14:51–15:02（Asia/Shanghai）

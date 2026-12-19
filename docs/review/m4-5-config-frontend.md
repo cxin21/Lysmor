@@ -1,4 +1,5 @@
 # M4-5 审查报告：配置 schema v4 迁移 + 前端接线/健康面板 + 视频页 live2d 适配器与 moodface
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查时间：2026-12-17 22:38–22:55（Asia/Shanghai）
 - 审查者：rev-m4-5

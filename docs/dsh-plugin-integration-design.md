@@ -1,4 +1,5 @@
 # Lysmor 插件接入 DSH · 阶段2 接入设计
+> **文档状态：superseded（被取代，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；当前 canonical 见 design-v3-research-driven-2026-12-17.md 与最新插件设计
 
 | 字段 | 内容 |
 | --- | --- |

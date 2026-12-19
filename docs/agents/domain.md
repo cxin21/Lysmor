@@ -1,4 +1,5 @@
 # Domain Docs
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.
 

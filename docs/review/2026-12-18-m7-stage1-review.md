@@ -1,4 +1,5 @@
 # M7 Stage 1（Barge 说话人门）独立审查报告（2026-12-18）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 审查对象：仓库 `D:/DSH-PLUGIN/Lysmor` 当前未提交工作树（基线 commit `8449ebc`）。修改文件：`dsh-plugin/lysmor-companion/src/client.js`、`src/config.js`、`tests/config.test.mjs`、`tests/index.js`；新增 `tests/barge-gate.test.mjs`。
 > 审查角色：独立审查者 `m7-rev-barge`（非作者）。只读源码/测试；独立探针、备份与负控产物在 `dsh-plugin/lysmor-companion/.out/rev-m7-1/`（未改仓库已跟踪文件）；仅新增本报告，未提交 git。

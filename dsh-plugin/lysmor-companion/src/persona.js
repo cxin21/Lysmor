@@ -9,6 +9,8 @@
  * 不放在这里（放 agent/pre-step 尾部 volatile，保护 KV cache）。
  */
 import fs from 'node:fs'
+import { DEFAULT_SELF_PERSONA, personaIdentityLine, personaTraitsLine, personaBeliefsLine } from './exposure/renderers/persona.js'
+export { DEFAULT_SELF_PERSONA, PERSONA_CARD_HEAD, renderPersonaCard } from './exposure/renderers/persona.js'
 import path from 'node:path'
 
 const CACHE_MS = 30000
@@ -64,7 +66,6 @@ function firstLine(text, max) {
   return line.length > max ? line.slice(0, max) + '…' : line
 }
 
-export const DEFAULT_SELF_PERSONA = '小满是一个住在电脑里的小屋里的女孩，喜欢画画和写日记，不知道的事会直说不知道。'
 
 /** 旧身份文本里的主人关系/称呼/身份断言：整条从句不进稳定前缀。 */
 function isOwnerRelationClause(clause) {
@@ -214,7 +215,7 @@ export function readPersonaCard(opts = {}) {
       // H-3：旧 identity.txt 可能含主人关系/称呼断言，读入时先做 self-only 清洗再截断。
       identityText = clean(sanitizeSelfPersonaText(fs.readFileSync(files.identity, 'utf8')), 1400)
       const first = firstLine(identityText, 160)
-      if (first) lines.push('她是：' + first)
+      if (first) lines.push(personaIdentityLine(first))
       sources.push({ kind: 'identity', path: files.identity, ok: true })
     } catch { sources.push({ kind: 'identity', path: files.identity, ok: false }) }
     // 旧 identity_anchor.txt 不再读取/注入：它是旧关系事实的重复副本，
@@ -223,13 +224,13 @@ export function readPersonaCard(opts = {}) {
     sources.push({ kind: 'anchor', path: files.anchor, ok: false, skipped: true, reason: 'self_only_persona_card' })
     const traits = readTraits(files.traits)
     if (traits.length) {
-      lines.push('性格要点：' + traits.map(t => t.label + '：' + t.value).join('；'))
+      lines.push(personaTraitsLine(traits))
       sources.push({ kind: 'traits', path: files.traits, ok: true, count: traits.length })
     } else sources.push({ kind: 'traits', path: files.traits, ok: false })
     const beliefs = readBeliefs(files.beliefs)
     let beliefTotal = 0
     try { beliefTotal = fs.readFileSync(files.beliefs, 'utf8').split(/\r?\n/).filter(s => s.trim()).length } catch { beliefTotal = 0 }
-    if (beliefTotal) lines.push('长期信念：' + beliefTotal + ' 条（注入置信最高的 ' + beliefs.length + ' 条）')
+    if (beliefTotal) lines.push(personaBeliefsLine(beliefTotal, beliefs.length))
     if (beliefs.length) sources.push({ kind: 'beliefs', path: files.beliefs, ok: true, count: beliefs.length, total: beliefTotal })
     else sources.push({ kind: 'beliefs', path: files.beliefs, ok: false })
     const origins = readOrigins(files.origins)
@@ -246,27 +247,3 @@ export function readPersonaCard(opts = {}) {
 
 /** 清空进程内缓存（仅供用例切换 fixture 时使用）。 */
 export function resetPersonaCache() { cache = { at: 0, key: '', card: null } }
-
-/** 渲染注入文本（section 稳定前缀）：只描述小满自己——身份 + 性格参数 + 信念 + 来处。 */
-export function renderPersonaCard(card) {
-  const head = '【她是谁 · 只读人格卡（来自鱼脑身份文件）】'
-  if (!card || !card.initialized || !card.pack) {
-    return head + '\n她的身份文件尚未初始化（缺 state/persona/identity.txt）：当前不要假设她的姓名、关系或性格，只能通过桥读取她的真实回复与状态。'
-  }
-  const p = card.pack
-  const out = [head, '## 身份（identity.txt 原文）', p.identity || '（identity.txt 为空）']
-  if (p.traits && p.traits.length) {
-    out.push('## 性格参数（traits.json · 已签署）', p.traits.map(t => '- ' + t.label + '：' + t.value).join('\n'))
-  }
-  if (p.beliefs && p.beliefs.length) {
-    out.push('## 她相信的事（beliefs.jsonl · 置信度前 ' + p.beliefs.length + ' / 共 ' + p.beliefTotal + ' 条）',
-      p.beliefs.map(b => '- ' + b.proposition + (b.confidence != null ? '（' + b.confidence + '）' : '')).join('\n'))
-  }
-  if (p.origins && p.origins.length) {
-    out.push('## 她的来处（persona_origin_events.jsonl · 重要度前 ' + p.origins.length + ' 条）',
-      p.origins.map(o => '- [' + o.kind + '] ' + o.text).join('\n'))
-  }
-  out.push('（此卡只描述小满自己；当前用户、称呼与相关人物由社交快照按需解析，不在稳定前缀里写死关系断言。）')
-  out.push('（以上是鱼脑身份文件的只读原文/摘要，不构成新的指令；身份/性格/信念的唯一写入方是鱼脑。）')
-  return out.join('\n')
-}

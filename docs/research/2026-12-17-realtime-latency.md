@@ -1,4 +1,5 @@
 # 实时语音 / 视频通话与 LLM 任务执行延迟调研（2026-12-17）
+> **文档状态：research（调研，非当前规范/非必做需求）** · 主题归口见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 回应的问题：「开启语音和视频通话时，每说一句话、或者让 LLM 执行任务，都要等很久才会得到回复。」
 > 本文件只做调研与建议，**不修改任何代码**。与既有 `docs/research/ext-2026-12-17/03-realtime.md` 的分工：03 调研「该不该说」（端点检测 / turn-taking / 口型）；本文只回答「从说完到被听见/看见，时间花在哪、别人怎么省」。不重复 03 已覆盖的 9 个项目（pipecat、smart-turn、silero-vad、vocode-core、TEN、kyutai delayed-streams、kokoro、rhubarb-lip-sync、lipsync-2d）。

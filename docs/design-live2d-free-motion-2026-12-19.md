@@ -1,4 +1,9 @@
 # Live2D 自由动作与主动表演系统 · 全阶段设计（2026-12-19）
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；实施状态：设计稿 v1；实施中，最终状态以 docs/IMPLEMENTATION-AUDIT.md 为准
+>
+> **实施状态回填（2026-12-19）**：原“仅设计，未实现”为定稿时状态，保留不改。本轮为**部分实现（🔶）**：P0/P2 纯模块、rig 真实画像、P3 服务端 op=rig/animate + dryRun/错误码/能力握手/入队/ack/2 次上限，以及客户端基础 clip mixer（Node 测试通过）；P1 仍为 800ms 轮询（无 SSE/共享采样）；P4–P7 未实现，相关 flags 默认关闭；真实 Chrome/DSH 逐帧与像素验收未执行。逐项证据/冲突/风险见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) 与 [ADR 0003](adr/0003-exposure-and-live2d-implementation-status-2026-12-19.md)。
+> **审计整改最终状态（2026-12-19，E3/E7/E8/E14/E16）**：clip mixer 已收敛为 Node 与浏览器注入共用的纯实现 `src/live2d-mixer-core.js`（loop/steal/fade/restore/TTL/有界 seen/cancel 语义）；animate 非 dryRun 入口计数与 turn 清理完成；inlineMarkers 仅在正式 `llm/stream` 钩子安装后生效；`/live2d/status` 导演状态数修正。默认矩阵不变（各新能力默认关闭，clipMixer=false）。最终实现同步见本文附录 E；验证/残余见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36。
+
 
 > 状态：**设计稿 v1（仅设计，未实现）**。本稿把“LLM 自由生成动作”与“LLM 每轮回复/思考/工具期都主动做动作”合并成一条完整链路，并附红队自审。当前可运行基线仍是提交 `79c7201` 的相机取景 + 固定动作/表情/参数引擎（见 [Live2D 小窗取景器设计](design-live2d-camera-2026-12-19.md)）。
 > 核查方式：对照当前仓库真实代码与前序 GitHub 源码调研（2026-12-19），不把尚未实现的能力写成已交付。
@@ -926,3 +931,36 @@ P4 只依赖 P1 的事件/运行时底座，可与 P2/P3 并行开发；P5 依�
 ---
 
 *本稿为设计文档与自审记录，不代表功能已实现；实现与验证必须按第 13–15 节的阶段门槛推进并另行记录真实证据。*
+
+## 附录 E：2026-12-19 审计整改最终实现同步（E3/E7/E8/E14/E16）
+
+> 追加记录，不改写前文定稿时判断；完整验收、测试计数与残余风险见 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36 与 [audit-remediation-plan-2026-12-19.md](audit-remediation-plan-2026-12-19.md) §5。
+
+### E.1 E8 单一共享 clip mixer
+
+- 新增纯 ESM `src/live2d-mixer-core.js`（约 600 行，无 DOM/Node/第三方依赖），只 import `./live2d-sampling-core.js` 的 `ease`/`sampleKeys`；导出 `DEFAULT_STAGE/DEFAULT_CAMERA`、`STAGE_RANGES/CAMERA_RANGES`、`sampleMotionClip/sampleClip/createClipMixer`，常量 `MIXER_DEFAULT_TTL_MS=15000`、`MIXER_STEAL_FADE_MS=120`、`MIXER_MAX_SEEN=512`、`MIXER_SEQ_RETENTION_MS=30000`。
+- **Node 与浏览器同一实现**：`src/live2d-motion.js` 顶部 import 并底部 re-export（旧 API 不变），校验/干跑/测试均调用共享 mixer；`build.mjs` 把 `src/live2d-sampling-core.js` 与 `src/live2d-mixer-core.js` 一起注入 `lib/client.js` 前导（`window.__LYSMOR_SHARED_SAMPLING__` / `window.__LYSMOR_SHARED_MIXER__`），`src/client.js` 的 `C.clipMixer = __shared.createClipMixer(...)` 只做应用层（写 Cubism 参数、舞台/镜头应用、事件、ack）。客户端不再保留独立 clip 采样/完成判定；仅旧动作预设 `live2dSample` 的参数域（可超 [-1,1]）线性插值按原注释保留，不属于 clip mixer。
+- **语义**：优先级低→高叠加（同优先级按 push 顺序）；新 clip 与活跃旧 clip 冲突且 `priority >= 旧` 时旧 clip 进入 120ms steal 淡出（结束后 lifecycle `cancelled/superseded`）；`loop` 按周期回绕，事件每周期至多触发一次；非 loop 事件整个生命周期只触发一次；`fadeInMs/fadeOutMs/restore`/TTL 过期/幂等 seq/cancel 均生效。
+- 验证：`tests/live2d-mixer-shared.test.mjs`、`tests/live2d-mixer-parity.test.mjs`（Node createClipMixer 与真实 `lib/client.js` 注入运行时逐帧一致；要求 `lib/client.js` 为最终 build 注入后的产物，主代理 build 后复跑）、`tests/live2d-shared-sampling.test.mjs`、`tests/live2d-motion.test.mjs` 等。
+
+### E.2 E16 mixer 杂项
+
+- `seen` 在条目完成/过期/取消后转为有界 tombstone（保留窗口 `seqRetentionMs=30000`、容量上限 `maxSeen=512`，超限优先淘汰最旧 done/过期项），长跑不增长且保留窗口内仍防晚到重复。
+- `cancel(undefined)`/`cancel(null)`/`cancel({})`/仅 `{reason}` 统一取消全部；`cancel(seq)` 或 `{seq,turn,step,source,priority}` 过滤取消；非法参数（非数字/字符串/普通对象）返回 `{ ok:false, error }`。
+- `ParamMouthOpenY` 报错文案改为明确说明「由 TTS 播放电平独占驱动，顶层 overrideMouth:true 也不适用；请改用 ParamMouthForm 等表情参数」，别名解析路径同样提示，不再误导为加开关即可。
+- 验证：`tests/live2d-mixer-shared.test.mjs` 中 E16 用例。
+
+### E.3 E7 animate 尝试次数入口计数与清理
+
+- 非 dryRun 的 animate 提交在校验入口即计数（校验失败/非法 program 也消耗配额），同一会话实例同一 turn 最多 2 次尝试，检查前移，超限返回 `E_ANIMATE_LIMIT`；`dryRun:true` 只读不计数；attempts Map（`LIVE2D_ANIMATE_ATTEMPTS`，key 为 `[sid, turn]`）按 sid 清理旧 turn，并在轮末/生命周期清理；reset 清除当前 turn 计数；工具契约/提示文案与实际一致。
+- 验证：`tests/live2d-animate-attempts.test.mjs`、`tests/live2d-free-motion.test.mjs`、`tests/live2d-contract.test.mjs`。
+
+### E.4 E3 / E14 与默认矩阵
+
+- E3 inlineMarkers 改走宿主正式 `llm/stream` waterfall 出站变换（多 text block 独立 parser、flush、未安装成功时 features 恒 false），详见 [单源设计附录 C.3](design-single-source-exposure-2026-12-19.md)。
+- E14：`/live2d/status` 的 `director.stateCount` 用 `Object.keys(getAllStates()).length` 返回真实状态数。
+- 默认矩阵未变：`clipMixer.enabled=false`，`freeMotion/director/lifeLayer/contract/inlineMarkers/workshop=false`，`rational.l0=true`（`src/config.js` 实测）。本轮未重新做真实 Chrome 逐帧/像素验收，也未改变 flags 默认；最终 `lib/client.js` 需主代理 `node build.mjs` 重建后复跑全量（parity 测试依赖注入产物）。
+
+### E.5 残余风险
+
+- 真实 DSH 宿主工具可见性/相位/多标签、真实 Chrome 全页验收与 T1–T20 多浏览器像素回归仍未完成；`lib/client.js` 与 `src` 同步以主代理最终 build 为准；sidecar 真实 provider/模型路由、P6 工坊真宿主 `op=workshop` 仍未验收。前文 §28–§34 的真实 Chrome harness 证据是阶段性真实采样，不替代全页验收。

@@ -1,4 +1,5 @@
 # 架构总览
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；范围：通用 AI 伴侣框架/旧参考栈总览（DSH 插件当前架构见 design-v3/v4 与 DESIGN-INDEX）
 
 > 本文描述的是一个**通用 AI 伴侣框架**的模块关系与数据流。
 > 所有路径、端口均为示例，可在 `config/config.example.json` 中修改。

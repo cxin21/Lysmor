@@ -1,4 +1,5 @@
 # M6-2 真实 DSH 会话日志回放验证报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 > 验证对象：`src/turn/vis.js`、`src/turn/progress.js`、`src/speech/splitter.js`（以及它们在真实日志上的整体表现）。本报告只写本文件；未修改 `src/`、`tests/` 或其他 `docs/`；临时脚本与中间数据在 `.out/m6-2/`（已被忽略，未提交）；原始会话日志只读未改。
 

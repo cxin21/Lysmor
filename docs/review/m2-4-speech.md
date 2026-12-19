@@ -1,4 +1,5 @@
 # M2-4 审查：服务端朗读接线（vis + splitter + 已播边界 + 配置默认）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m2-4（独立于实现者）
 - 日期：2026-12-17（Asia/Shanghai）

@@ -31,9 +31,13 @@ import { createHealthService, createBackoffRetrier } from './sys/health.js'
 import { createRouteGuard } from './host/middleware.js'
 import { createEventBus, createSseHandler } from './shared/events.js'
 import { readPersonaCard, renderPersonaCard } from './persona.js'
-import { readSocialSnapshot, resolveOwner, certaintyLabel } from './social.js'
-import { RATIONAL_PROMPT, USAGE_RULES, buildSectionText, buildVolatileText, buildSectionParts, buildVolatileParts, renderPromptFragment, renderPeoplePart, textFingerprint } from './section.js'
-import { fetchLifeState, readLifeFile, renderLifeDigest } from './life.js'
+import { readSocialSnapshot, resolveOwner } from './social.js'
+import { buildSectionText, buildVolatileText, buildVolatileInjection, buildSectionParts, buildVolatileParts, renderPeoplePart, textFingerprint } from './section.js'
+import { renderMomentSummary, DEGRADED_STATE_NOTICE, TRUNCATED_SUMMARY_SUFFIX, staleStateNotice } from './exposure/renderers/section.js'
+import { RENDER_IDS } from './exposure/renderers/ids.js'
+import { renderTalkPersona } from './exposure/renderers/persona.js'
+import { wrapTalkUserMessage, formatOriginBriefWindow } from './exposure/renderers/talk.js'
+import { fetchLifeState, readLifeFile, renderLifeDigest, compactLifeSummary } from './life.js'
 import { contentToBlocks } from './media.js'
 import { readMemoryContext, searchMemoryDocuments, memoryDbCandidates } from './memory.js'
 import { resolveVoice, synthesize, transcribe, voiceStatus, stripForSpeech, createSpeechSplitter } from './voice.js'
@@ -52,22 +56,45 @@ import { renderCallSpeech, CALL_SPEECH_FALLBACK } from './turn/call-speech.js'
 import { fastCallDecision, buildCallControlPrompt } from './turn/call-control.js'
 import { createTalkLane, decideLane, TALK_CONTRACT } from './turn/lane.js'
 import { classifyByRules as classifyGateRules } from './turn/gate.js'
-import { assembleTalkContext, BUDGETS, cutText, charLength } from './context/budget.js'
+import { assembleTalkContext, BUDGETS } from './context/budget.js'
 import { createAssembler, isCompactionEvent } from './context/assembler.js'
 import { createActionQueue, normalizeCommand, modelMetaFromModel3, allowedActions, MOTIONS, PRESETS, describeOps, EASINGS, OPS, CAMERA_PRESETS, DEFAULT_CAMERA, CAMERA_RANGES, DEFAULT_STAGE, STAGE_RANGES } from './live2d.js'
+import { compileMotionProgram, compileRealtimeCues } from './live2d-motion.js'
+import { loadRigCatalog, summarizeRig } from './live2d-rig.js'
+import { createLive2dDirector } from './live2d-director.js'
+import { buildMotionContract, contractEntryIds, buildPhaseText, phaseEntryIds, buildContractCompensation, compensationEntryIds } from './live2d-contract.js'
+import { transformInlineOutboundStream } from './live2d-inline-outbound.js'
+import { createWorkshop } from './live2d-workshop.js'
+import { createSidecarDirector, SIDECAR_DEFAULTS } from './live2d-sidecar.js'
 import { resolveEmotion, inferEmotionFromText, emotionVoiceStyle, EMOTIONS } from './emotion.js'
 import { createVisionService } from './vision.js'
 import {
   loadConfig, saveConfig, configMeta, restoreFishLlmConfig,
   readFishLlmConfig, CONFIG_PATH, ensureFishLlmApplied, probeFishLlmProxy,
   applyFishLlmConfig, describeFishLlm, configFault, isValidSpeakerServiceUrl } from './config.js'
-import { createCallHub, CALL_CONTROL_PROMPT, createCallControlToolGuard, controlVoiceprintDecision } from './call-hub.js'
-import { registerCallTools } from './call-tools.js'
+import { createCallHub, CALL_CONTROL_PROMPT, controlVoiceprintDecision, sidecarVoiceprintEvidence } from './call-hub.js'
+import { createCallToolHandlers } from './call-tools.js'
+import { PRIMARY_KEY, effectivePrimary as statePrimarySid, isActiveSession as stateIsActiveSession, claimPrimary as stateClaimPrimary, setBound as stateSetBound, sessionView as stateSessionView, migrateLegacyPrimary as stateMigrateLegacyPrimary } from './session-state.js'
+import { mountExposureTools } from './exposure/adapters/dsh-tools.js'
+import { registerExposureSection } from './exposure/adapters/dsh-prompt.js'
+import { exposureScopeFor } from './exposure/scopes.js'
+import { manifestSummary } from './exposure/registry.js'
+import { normalizeExposureConfig } from './exposure/policy.js'
+import { EXPOSURE_MANIFEST } from './exposure/index.js'
+import { recordExposure, setAuditSink, getAuditSink } from './exposure/audit.js'
+import { contextText } from './exposure/context.js'
+import { buildLive2dObservability } from './live2d-observability.js'
+import { injectAgentMessage, upsertDecisionMessage, hasDecisionMessage } from './exposure/adapters/dsh-runtime.js'
+import { composeMotionText } from './live2d-motion-compose.js'
 
 // M0-2：统一事件信封单例（设计 §3.1/§3.7）。容量 50；只读投影，不产生业务副作用。
 const eventBus = createEventBus({ capacity: 50 })
 // SSE 处理抽在 shared/events.js（可测 + 有连接上限/背压）；路由只做挂载。
 const voiceEventsHandler = createSseHandler({ bus: eventBus })
+// Live2D avatar 事件专用 SSE 总线（§11.4）：允许有界的纯动作 JSON（clip/command），仍禁止正文/键名黑名单。
+// 与 /voice/events 分离，避免改变既有语音事件清洗语义；旧轮询 /live2d/actions 保留为兜底。
+const live2dEventBus = createEventBus({ capacity: 100, allowStructuredPayloads: true, maxPayloadBytes: 8192 })
+const live2dEventsHandler = createSseHandler({ bus: live2dEventBus })
 
 export const name = 'lysmor-companion'
 
@@ -92,9 +119,6 @@ const PUSH_CURSOR_FILE = path.join(STATE_DIR, 'push-cursor.json')
 const TALK_MAPPINGS_FILE = path.join(STATE_DIR, 'talk-lane.json')
 // T 线人格（≤400 字；context/budget.js 的 talk.persona 预算 400）：稳定部分只描述小满自己，
 // 当前用户的称呼与关系在运行时从只读社交快照解析；无快照/中性时不写名字与关系、不猜称呼。
-const TALK_PERSONA_BASE = '你是小满，住在电脑里小屋的女孩。说话简短、温柔、口语化，自然一点。不知道的事就直说不知道。'
-const TALK_PERSONA_NEUTRAL = '当前用户的称呼与关系尚无确定记录；用中性称呼，不要猜测或编造。'
-const TALK_RELATION_LABELS = Object.freeze({ family: '家人', friend: '朋友', colleague: '同事', neighbor: '邻居', classmate: '同学', acquaintance: '认识的人', partner: '伴侣', other: '其他' })
 function ownerFromInput(input) {
   const o = input && typeof input === 'object' ? input : {}
   let read = null
@@ -117,26 +141,9 @@ function ownerFromInput(input) {
   try { return resolveOwner(read.snapshot) } catch { return null }
 }
 export function talkPersona(opts = {}) {
-  let clause = TALK_PERSONA_NEUTRAL
-  try {
-    const owner = ownerFromInput(opts)
-    if (owner) {
-      const bits = []
-      const dc = owner.direct_certainty
-      const name = owner.text ? String(owner.text).trim() : ''
-      if ((dc === 'confirmed' || dc === 'learned') && name && name !== '你' && name !== '对方') {
-        bits.push('对方称呼「' + name + '」（' + certaintyLabel(dc) + (dc === 'learned' ? '，语气谨慎' : '') + '）')
-      }
-      const rc = owner.relation_certainty
-      let rel = owner.relation ? String(owner.relation).trim() : ''
-      if (!rel && owner.relation_kind) rel = TALK_RELATION_LABELS[String(owner.relation_kind)] || ''
-      if ((rc === 'confirmed' || rc === 'learned') && rel) {
-        bits.push('与对方的关系：' + rel + '（' + certaintyLabel(rc) + '）')
-      }
-      if (bits.length) clause = '当前用户（只读社交快照）：' + bits.join('；') + '。'
-    }
-  } catch { clause = TALK_PERSONA_NEUTRAL }
-  return TALK_PERSONA_BASE + '\n' + clause
+  let owner = null
+  try { owner = ownerFromInput(opts) } catch { owner = null }
+  return renderTalkPersona(owner)
 }
 // O4 单线/无 T 载体时的固定预录回执（§5.4 失败回退）。
 const O4_ACK = '稍等，我手头还在忙，做完再答你'
@@ -196,8 +203,29 @@ export function savePushCursor(n) {
 }
 let safeLogRef = null
 function fileMtime() { try { return fs.statSync(STATE_FILE).mtimeMs } catch { return 0 } }
+function writeStoreAtomic(store) {
+  fs.mkdirSync(STATE_DIR, { recursive: true })
+  const tmp = STATE_FILE + '.tmp-' + process.pid + '-' + Date.now()
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2))
+    fs.renameSync(tmp, STATE_FILE) // 原子替换：绝不留半截 JSON
+  } catch (e) {
+    try { fs.unlinkSync(tmp) } catch {}
+    throw e
+  }
+}
 function loadStore() {
-  try { const v = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} }
+  try {
+    const v = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    // E9 迁移：旧版本只有 bound、没有 __primary 字段时，按确定性选举补写一次。
+    // 显式空串 __primary:'' 表示已明确无主，不再迁移；纯读取路径仍不自动选举。
+    const mig = stateMigrateLegacyPrimary(v)
+    if (mig.changed) {
+      try { writeStoreAtomic(v) } catch (e) { try { safeLogRef && safeLogRef('warn', '[lysmor] 旧会话主会话迁移落盘失败：' + String((e && e.message) || e)) } catch {} }
+    }
+    return v
+  } catch { return {} }
 }
 let STORE = loadStore()
 let STORE_MTIME = fileMtime()
@@ -206,16 +234,13 @@ let STORE_MTIME = fileMtime()
 // 避免整体覆盖掉另一个进程刚写的其它会话；读侧按 mtime 刷新，跨进程切换即时可见。
 function getStore() {
   const m = fileMtime()
-  if (m && m !== STORE_MTIME) { STORE = loadStore(); STORE_MTIME = m }
+  if (m && m !== STORE_MTIME) { STORE = loadStore(); STORE_MTIME = fileMtime() }
   return STORE
 }
 function saveStore() {
   try {
-    fs.mkdirSync(STATE_DIR, { recursive: true })
     const merged = Object.assign({}, loadStore(), STORE)
-    const tmp = STATE_FILE + '.tmp-' + process.pid
-    fs.writeFileSync(tmp, JSON.stringify(merged, null, 2))
-    fs.renameSync(tmp, STATE_FILE) // 原子替换：绝不留半截 JSON
+    writeStoreAtomic(merged)
     STORE = merged
     STORE_MTIME = fileMtime()
     return true
@@ -225,36 +250,25 @@ function saveStore() {
     return false
   }
 }
-const PRIMARY_KEY = '__primary'
+// E9：active/primary 判定与确定性选举的唯一实现在 src/session-state.js；这里只保留落盘适配。
 function primarySid(store) {
-  const s = store || getStore()
-  const v = s[PRIMARY_KEY]
-  return typeof v === 'string' ? v : ''
+  return statePrimarySid(store || getStore())
 }
 function isActiveSession(sid, store) {
-  const s = store || getStore()
-  const st = s[sid]
-  if (!st || !st.bound) return false
-  // 通话控制会话（Lysmor-Sessions 内置工作区）由插件托管：它不抢用户的 __primary，但始终有她的人格/理智注入资格。
-  if (st.control === true) return true
-  const pri = primarySid(s)
-  return !pri || pri === sid
+  return stateIsActiveSession(sid, store || getStore())
 }
 function claimPrimary(sid, takeover) {
   const all = getStore()
-  const pri = primarySid(all)
-  if (pri && pri !== sid && !takeover) return { ok: false, existing: pri }
-  all[PRIMARY_KEY] = sid
-  if (!all[sid]) all[sid] = {}
-  all[sid].bound = true
+  const r = stateClaimPrimary(all, sid, takeover)
+  if (!r.ok) return r
   saveStore()
-  return { ok: true, previous: pri || null, sid }
+  return r
 }
 function sessionKey(agent) {
   return String(agent?.session?.id ?? agent?.session?.header?.id ?? '')
 }
 
-// RATIONAL_PROMPT / USAGE_RULES 的唯一事实源在 section.js（本轮迁出，逐字一致）；此处 import 复用。
+// RATIONAL_CONTRACT / USAGE_RULES 的唯一事实源在 src/exposure/rules/static.js，经 compiler 编译；此处 import 仅为兼容导出与预览。
 
 // ---- 她的 Live2D 形象静态资源（插件自带，同源提供，不依赖视频服务）----
 // 模型：assets/live2d/model/**（临时 DeepSeek 娘 Live2D v4z7 + 回退 c_0120，来源与许可见 assets/live2d/NOTICE.md）；
@@ -264,6 +278,84 @@ const LIVE2D_ASSET_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const LIVE2D_ACTIONS = createActionQueue({})
 // 前端形象最后一次轮询的时间：工具据此如实回报「形象是否在线」，不假装已执行。
 const LIVE2D_CLIENT = { at: 0 }
+// P1 能力握手：客户端打开模型后 POST /live2d/meta 上报协议版本与能力；animate 只下发给支持 clipMixer 的客户端。
+const LIVE2D_CLIENT_CAPABILITIES = { at: 0, protocolVersion: 0, supports: [], modelId: '', modelHash: '' }
+// P3/E7：同一会话同一 turn 最多 2 次 animate 工具尝试（含校验失败），防止在重试循环里烧 token。
+// 非 dryRun 提交在校验入口即计数（失败也消耗）；Map 仅保留 sid 当前 turn 的计数，旧 turn/轮末即清理。
+const LIVE2D_ANIMATE_MAX_ATTEMPTS = 2
+const LIVE2D_ANIMATE_ATTEMPTS = new Map()
+function exposureAnimateAttemptKey(sid, turn) { return JSON.stringify([String(sid || ''), turn == null ? null : String(turn)]) }
+function pruneExposureAnimateAttemptsForSid(sid, keepKey) {
+  const sidKey = String(sid || '')
+  for (const key of LIVE2D_ANIMATE_ATTEMPTS.keys()) {
+    if (key === keepKey) continue
+    let parsed = null
+    try { parsed = JSON.parse(key) } catch { continue }
+    if (Array.isArray(parsed) && parsed[0] === sidKey) LIVE2D_ANIMATE_ATTEMPTS.delete(key)
+  }
+}
+function clearExposureAnimateAttemptsForSid(sid) { pruneExposureAnimateAttemptsForSid(sid, null) }
+function exposureAnimateRetryHint(remaining) {
+  if (remaining > 0) return '请按 retry_reason 修正后再试（本轮 animate 最多尝试 ' + LIVE2D_ANIMATE_MAX_ATTEMPTS + ' 次，含校验失败；已用 ' + (LIVE2D_ANIMATE_MAX_ATTEMPTS - remaining) + ' 次，剩余 ' + remaining + ' 次）；也可改用 op=action/perform/emotion'
+  return '本轮 animate 尝试次数已用尽（最多 ' + LIVE2D_ANIMATE_MAX_ATTEMPTS + ' 次，含校验失败）；请改用 op=action/perform/emotion，或交给运行时/导演兜底'
+}
+// P1：客户端 ack 账本（只存元数据：seq/status/耗时/来源，不存曲线或正文）。
+const LIVE2D_ACKS = new Map()
+// P7 本地观测：只存元数据/计数，不存正文、reasoning 或完整曲线参数（§11.5）。
+const LIVE2D_METRICS = {
+  startedAt: Date.now(),
+  phaseTransitions: 0,
+  phases: {},
+  actionsBySource: { llm: 0, inline: 0, director: 0, runtime: 0, auto: 0 },
+  validationReject: {},
+  ackLatency: { count: 0, sumMs: 0, maxMs: 0 },
+  ssePublished: 0,
+  sseDropped: 0,
+  queueDropped: { noClient: 0, stale: 0 },
+  sidecar: { calls: 0, timeouts: 0, invalid: 0, breaker: 0, fallback: 0 },
+  inline: { accepted: 0, rejected: 0 },
+  ackStatus: {},
+}
+function live2dMetricBump(bucket, key) {
+  try {
+    if (!bucket || !key) return
+    const obj = LIVE2D_METRICS[bucket]
+    if (obj && typeof obj === 'object') obj[key] = (Number(obj[key]) || 0) + 1
+  } catch { /* 指标失败绝不影响主流程 */ }
+}
+function publishAvatarEvent(type, data) {
+  try {
+    const d = data && typeof data === 'object' ? data : {}
+    const payload = Object.assign({}, d.payload || {}, { sessionId: String(d.sessionId == null ? '' : d.sessionId).slice(0, 64) })
+    const ev = live2dEventBus.publish({ session: String(d.sessionId == null ? '' : d.sessionId), lane: 'avatar', type, payload, turn: d.turn, step: d.step })
+    if (ev) LIVE2D_METRICS.ssePublished += 1
+    else LIVE2D_METRICS.sseDropped += 1
+    return ev
+  } catch { LIVE2D_METRICS.sseDropped += 1; return null }
+}
+let inlineOutboundHookReady = false
+function live2dFeatureFlags() {
+  let c = {}
+  try { c = loadConfig().live2d || {} } catch { c = {} }
+  const clipMixer = !!(c.clipMixer && c.clipMixer.enabled === true)
+  const inlineRequested = !!(c.inlineMarkers && c.inlineMarkers.enabled === true)
+  // E3：只有正式 llm/stream 出站钩子安装成功才如实声明 inlineMarkers 可用（不再有"假过滤"开关）。
+  const inlineConfirmed = inlineRequested && inlineOutboundHookReady === true
+  return {
+    clipMixer,
+    freeMotion: !!(c.freeMotion && c.freeMotion.enabled === true),
+    director: !!(c.director && c.director.enabled === true),
+    directorMode: String((c.director && c.director.mode) || 'hybrid'),
+    directorShadow: !!(c.director && c.director.shadow === true),
+    lifeLayer: !!(c.lifeLayer && c.lifeLayer.enabled === true),
+    contract: !!(c.contract && c.contract.enabled === true),
+    inlineMarkers: inlineConfirmed,
+    inlineMarkersRequested: inlineRequested,
+    inlineHostFilterConfirmed: inlineConfirmed,
+    workshop: !!(c.workshop && c.workshop.enabled === true),
+    rationalL0: !(c.rational && c.rational.l0 === false),
+  }
+}
 // 每轮是否已经动作（control 会话）：用于兜底强制动作，不把「工具被调用」当成「已执行」。
 const LIVE2D_TURN = new Map()
 // 参数目录（cdi3 静态）：给 LLM「可写哪些参数」的唯一事实源；范围由形象加载后上报，不猜。
@@ -337,7 +429,16 @@ function live2dListPayload() {
   const unavailableMotions = MOTIONS.filter((m) => !lower.has(m.id.toLowerCase())).map((m) => m.id)
   return {
     ok: true,
+    protocolVersion: 2,
     clientConnected: (Date.now() - LIVE2D_CLIENT.at) < 5000,
+    clientCapabilities: {
+      connected: (Date.now() - LIVE2D_CLIENT_CAPABILITIES.at) < 5000,
+      protocolVersion: Number(LIVE2D_CLIENT_CAPABILITIES.protocolVersion) || 0,
+      supports: (LIVE2D_CLIENT_CAPABILITIES.supports || []).slice(),
+      modelId: LIVE2D_CLIENT_CAPABILITIES.modelId || '',
+      modelHash: LIVE2D_CLIENT_CAPABILITIES.modelHash || '',
+    },
+    freeMotion: (() => { const f = live2dFeatureFlags(); return { enabled: f.freeMotion, clipMixerEnabled: f.clipMixer, directorEnabled: f.director, contractEnabled: f.contract, workshopEnabled: f.workshop, inlineMarkersEnabled: f.inlineMarkers, lifeLayerEnabled: f.lifeLayer, rationalL0: f.rationalL0 } })(),
     ops: OPS,
     easings: EASINGS,
     motions: availMotions.concat(extraMotions),
@@ -352,7 +453,7 @@ function live2dListPayload() {
     stage: { defaults: DEFAULT_STAGE, ranges: STAGE_RANGES },
     params,
     paramsHaveRange: params.every((p) => Number.isFinite(p.min) && Number.isFinite(p.max)),
-    hint: '小窗是相机取景框：默认 camera=bust 上半身近景；用 op=camera（preset=face/bust/half/full、zoom、x/y）换焦段或平移镜头，用 op=stage（x/y/scale）让角色在框内走近、退后、探出角落；两者可放进 perform 与动作/表情编排。每次通话回复至少一次表演调用：优先 op=emotion（同时驱动表情动作与声音语气），或 action/motion（action 也接受 motionGroups 里的真实组名如 Upper Wave、招手）/expression（可传 canonical 名或中文 label）/perform。params 可直写任意参数；hold=true 常驻覆盖，reset 清掉表演覆盖并把镜头/站位复位到默认 bust。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
+    hint: '小窗是相机取景框：默认 camera=bust 上半身近景；用 op=camera（preset=face/bust/half/full、zoom、x/y）换焦段或平移镜头，用 op=stage（x/y/scale）让角色在框内走近、退后、探出角落；两者可放进 perform 与动作/表情编排。表演多通道：内联标记（仅宿主已确认过滤时）、工具 action/expression/emotion/perform、复杂自由动作 op=animate（需开启）、或系统导演兜底；控制会话不再要求每轮必须调用工具。op=rig 查当前模型真实能力；op=animate 校验失败按 retry_reason 修正（每步最多 2 次）。params 可直写任意参数；hold=true 常驻覆盖，reset 清掉表演覆盖并把镜头/站位复位默认 bust。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
   }
 }
 const LIVE2D_MIME = {
@@ -553,6 +654,9 @@ export function apply(ctx) {
   let branchManager = null
   // 全局通话控制面（createCallHub 在 apply 内赋值；函数声明/工具/路由按运行时取用）。
   let callHub = null
+  let cleanupCallDelegations = null
+  // 唯一源暴露策略适配器（mountExposureTools 在 apply 内赋值；状态写入后经 syncExposure* 立即重算）。
+  let exposurePolicy = null
   // ---- M3-4 通话旁路线 T 接线状态（进程内；映射落盘 STATE_DIR/talk-lane.json）----
   const talkParentOf = new Map()   // talkSessionId -> bound parent sid
   let talkLane = null
@@ -589,17 +693,44 @@ export function apply(ctx) {
     lastInterrupt.delete(sid)
     if (Date.now() - it.at > 10 * 60 * 1000) return ''
     const sec = (Math.max(0, Number(it.ms) || 0) / 1000).toFixed(1)
-    return '【上一轮只念到 ' + sec + ' 秒】你上次开口只播出去 ' + sec + ' 秒就被打断，后面的话没有说出口；不要假设对方听见了全部，也不要复述没播出去的部分。' + String.fromCharCode(10)
+    return contextText('ctx.volatile.interrupt-note', { sec }, { scope: 'bound' })
   }
   const isCallActive = (sid) => { try { return leaseLive() && callLease.sid === sid } catch { return false } }
   // 注入审计：记录最近 40 次实际渲染（section 稳定前缀 / pre-step volatile），供「人格」页签与测试取证。
   const recordInjection = (kind, sid, text, extra) => {
     const chars = String(text || '').length
-    // preview：注入原文前 600 字（诊断用，能看到「到底喂给了她什么」；不落盘、不进模型）
-    const row = Object.assign({ at: Date.now(), kind, session: sid || '', chars, hash: textFingerprint(text), preview: String(text || '').slice(0, 600) }, extra || {})
+    const ex = extra && typeof extra === 'object' ? extra : {}
+    const entryIds = Array.isArray(ex.entryIds) ? Array.from(new Set(ex.entryIds.filter((x) => typeof x === 'string' && x))) : []
+    // §5.7 审计只记元数据（entryIds/chars/hash/turn/session/source），不保存注入正文；正文只存在于当次请求。
+    const row = { at: Date.now(), kind, session: sid || '', chars, hash: textFingerprint(text), manifestVersion: EXPOSURE_MANIFEST.manifestVersion, manifestHash: EXPOSURE_MANIFEST.manifestHash, entryIds }
+    if (ex.turn !== undefined) row.turn = ex.turn
+    if (ex.scope) row.scope = ex.scope
+    if (ex.source) row.source = ex.source
     cache.injections.push(row)
     if (cache.injections.length > 40) cache.injections.splice(0, cache.injections.length - 40)
+    try {
+      const meta = { manifestVersion: row.manifestVersion, entryIds: entryIds.slice(), channel: 'injected:' + kind, scope: String(row.scope || 'bound'), chars, hash: row.hash, at: row.at, turn: row.turn, session: row.session }
+      if (row.source) meta.source = row.source
+      recordExposure(meta)
+    } catch {}
   }
+  // M2 全表面审计：aux/TTS/context 的 recordExposure 统一汇入主注入账本（仅元数据，无正文）；主注入仍由 recordInjection 直接记录，避免重复。
+  const auditSink = (meta) => {
+    try {
+      if (!meta || typeof meta !== 'object') return meta
+      const channel = String(meta.channel || '')
+      if (channel.startsWith('injected:')) return meta
+      const row = Object.assign({}, meta)
+      if (!Array.isArray(row.entryIds)) row.entryIds = []
+      if (!row.kind) row.kind = channel.startsWith('tts:') ? 'tts' : (channel === 'agent-context' ? 'context' : 'aux')
+      if (!row.session) row.session = ''
+      cache.injections.push(row)
+      if (cache.injections.length > 40) cache.injections.splice(0, cache.injections.length - 40)
+      return row
+    } catch { return meta }
+  }
+  try { setAuditSink(auditSink) } catch {}
+  try { if (typeof ctx.effect === 'function') ctx.effect(() => () => { try { if (getAuditSink() === auditSink) setAuditSink(null) } catch {} }, 'lysmor-companion: exposure audit sink') } catch {}
   // 诊断日志绝不允许反向影响主流程：宿主 ctx.console.warn 非可调用值时会抛 TypeError，
   // setInterval 回调内未捕获异常会直接打死宿主进程（本轮 dsh web 实测踩到），故逐级兜底。
   const safeLog = (level, msg) => {
@@ -632,11 +763,12 @@ export function apply(ctx) {
       return { base, token: typeof sp.serviceToken === 'string' ? sp.serviceToken : '' }
     } catch { return null }
   }
-  async function speakerSidecarPost(pathname, payload, timeoutMs) {
+  async function speakerSidecarRequest(pathname, payload, timeoutMs) {
     const sc = speakerSidecarConfig()
-    if (!sc) return null
+    if (!sc) return { ok: false, unavailable: true, code: 'not_configured' }
     const ac = new AbortController()
     let timer = null
+    let logged = false
     try {
       const budget = Number.isFinite(timeoutMs) ? Math.min(10000, Math.max(50, Math.round(timeoutMs))) : 1200
       timer = setTimeout(() => { try { ac.abort() } catch {} }, budget)
@@ -649,18 +781,25 @@ export function apply(ctx) {
       if (!ab || ab.byteLength > 262144) throw new Error('response_too_large')
       let data = null
       try { data = JSON.parse(Buffer.from(ab).toString('utf8')) } catch { throw new Error('bad_json') }
-      if (!data || typeof data !== 'object' || Array.isArray(data) || data.ok !== true) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('bad_payload')
+      if (data.ok !== true) {
         const code = data && typeof data.code === 'string' ? data.code.slice(0, 64) : 'not_ok'
-        throw new Error(code)
+        try { safeLog('warn', '[lysmor-social] 侧车 ' + pathname + ' 调用失败：' + code) } catch {}
+        logged = true
+        return { ok: false, unavailable: false, code, data }
       }
-      return data
+      return { ok: true, data }
     } catch (e) {
-      try { safeLog('warn', '[lysmor-social] 侧车 ' + pathname + ' 调用失败：' + String((e && e.message) || e || 'error').slice(0, 120)) } catch {}
-      return null
+      if (!logged) { try { safeLog('warn', '[lysmor-social] 侧车 ' + pathname + ' 调用失败：' + String((e && e.message) || e || 'error').slice(0, 120)) } catch {} }
+      return { ok: false, unavailable: true, code: String((e && e.message) || 'error').slice(0, 64) }
     } finally {
       if (timer) { try { clearTimeout(timer) } catch {} }
       try { ac.abort() } catch {}
     }
+  }
+  async function speakerSidecarPost(pathname, payload, timeoutMs) {
+    const r = await speakerSidecarRequest(pathname, payload, timeoutMs)
+    return r.ok ? r.data : null
   }
   const sidecarOpenState = new Map()
   const sidecarEndState = new Map()
@@ -736,6 +875,17 @@ export function apply(ctx) {
       const fishRuntimeDir = String((c.bridge && c.bridge.fishRuntimeDir) || '')
       return { repoRoot: path.resolve(fishRuntimeDir, '..', '..'), fishRuntimeDir }
   } catch { return {} }
+  }
+  // E10：服务端已知的 owner id（只读社交快照）；用于核对侧车确认匹配的人是不是主人。
+  function socialOwnerId() {
+    try {
+      const read = readSocialSnapshot(dataRoots())
+      if (!read || !read.ok || !read.snapshot) return ''
+      const snap = read.snapshot
+      if (typeof snap.owner_id === 'string' && snap.owner_id.trim()) return snap.owner_id.trim()
+      const owner = resolveOwner(snap)
+      return owner && typeof owner.addressee === 'string' ? owner.addressee : ''
+    } catch { return '' }
   }
   // ---- M4-4b：健康自检四态服务（§5.11） + 统一路由守卫（§5.12）----
   // 默认探针在这里注入真实依赖；纯逻辑在 src/sys/health.js（可单测）。
@@ -923,105 +1073,6 @@ export function apply(ctx) {
       healthService.invalidate()
     }, 'lysmor-companion: health self-check retry')
   } catch { /* 老宿主无 effect：unref 定时器随进程退出 */ }
-  // ---- M4-1c（主控预算再细化，对 §5.6-1 的预算表补充）----
-  // life 120：只放生命/情绪摘要值，剥掉 renderLifeDigest 的固定标题/来源尾注/空行，
-  // 保留情绪层级、饥饿、精力、激素、PAD、轴的要点；避免长标题吃掉有限预算（M-6）。
-  const compactLifeSummary = (life) => {
-    const d = life && life.ok && life.data && typeof life.data === 'object' ? life.data : null
-    if (!d) return '生命状态暂不可读'
-    const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : '—')
-    const build = (withLabels) => {
-      const bits = []
-      if (d.emotion_level) {
-        const labels = withLabels && Array.isArray(d.emotion_labels) && d.emotion_labels.length > 1
-          ? '（' + d.emotion_labels.slice(0, 3).join('、') + '）'
-          : ''
-        bits.push('情绪层级 ' + String(d.emotion_level) + labels)
-      }
-      if (d.hunger !== undefined) bits.push('饥饿' + num(d.hunger) + (withLabels && d.hunger_text ? '（' + d.hunger_text + '）' : ''))
-      if (d.energy !== undefined) bits.push('精力' + num(d.energy))
-      if (d.dopamine !== undefined) bits.push('多巴胺' + num(d.dopamine))
-      if (d.oxytocin !== undefined) bits.push('催产素' + num(d.oxytocin))
-      if (d.cortisol !== undefined) bits.push('皮质醇' + num(d.cortisol))
-      if (d.serotonin !== undefined) bits.push('血清素' + num(d.serotonin))
-      if (d.pad && typeof d.pad === 'object') {
-        const pp = ['pleasure', 'arousal', 'dominance'].filter((k) => d.pad[k] !== undefined).map((k) => k + num(d.pad[k]))
-        if (pp.length) bits.push('PAD ' + pp.join('/'))
-      }
-      const ax = d.axes && typeof d.axes === 'object' ? d.axes : null
-      if (ax) {
-        const ap = []
-        if (ax.sympathetic !== undefined) ap.push('交感' + num(ax.sympathetic))
-        if (ax.parasympathetic !== undefined) ap.push('副交感' + num(ax.parasympathetic))
-        if (ax.stress_load !== undefined) ap.push('压力' + num(ax.stress_load))
-        if (ap.length) bits.push('轴 ' + ap.join('/'))
-      }
-      return bits.join('；')
-    }
-    if (!build(true)) return '端点已连通，但响应里没有已知的生理字段'
-    const withLabels = build(true)
-    if (charLength(withLabels) <= BUDGETS.life) return withLabels
-    return build(false)
-  }
-  // moment 360：内部优先级 crisis（永不裁）→ mood（上限 100，保住情绪/语气要点并给快照留少量位置）→ activity（80）
-  // → now（时间锚）→ format（表现约束，120）→ snapshot（仅用剩余预算，按快照要点逐行截断）。
-  // 不再先给 snapshot/tail 分配再回头填 head（H-3）；文本按 Unicode 码点计数与 budget.js 一致。
-  const fitSnapshotPoints = (snapshot, room) => {
-    if (!(room > 0)) return ''
-    const lines = String(snapshot || '').split('\n').map((l) => l.trim()).filter((l) => l &&
-      !l.startsWith('【她此刻的快照') && !l.startsWith('（快照是鱼脑侧事实'))
-    const out = []
-    let used = 0
-    for (const line of lines) {
-      const sep = out.length > 0 ? 1 : 0
-      const remain = room - used - sep
-      if (remain <= 0) break
-      if (charLength(line) <= remain) {
-        out.push(line)
-        used += sep + charLength(line)
-      } else {
-        if (remain > 1) out.push(cutText(line, remain))
-        break
-      }
-    }
-    return out.join('\n')
-  }
-  const buildMomentSummary = (fragment, snapshot) => {
-    const limit = BUDGETS.moment
-    const pick = (v) => (typeof v === 'string' ? v.trim() : '')
-    const anchor = fragment && fragment.now && fragment.now.iso
-      ? renderPromptFragment({ ok: true, now: fragment.now }).trim()
-      : ''
-    const pieces = [
-      { text: pick(fragment && fragment.crisis), cap: Infinity },
-      { text: pick(fragment && fragment.mood), cap: 100 },
-      { text: pick(fragment && fragment.activity), cap: 80 },
-      { text: anchor, cap: Infinity },
-      { text: pick(fragment && fragment.format), cap: 120 },
-    ].map((p) => ({ text: p.text, cap: p.cap }))
-    for (const p of pieces) {
-      if (p.cap !== Infinity && charLength(p.text) > p.cap) p.text = cutText(p.text, p.cap)
-    }
-    const joinedLen = () => {
-      const live = pieces.filter((p) => p.text)
-      return live.reduce((n, p) => n + charLength(p.text), 0) + Math.max(0, live.length - 1) * 2
-    }
-    // 若五个硬字段及各自上限仍超 360：从最低优先级 format 开始收，危机永不裁。
-    for (let i = pieces.length - 1; i >= 1 && joinedLen() > limit; i--) {
-      const p = pieces[i]
-      if (!p.text) continue
-      const excess = joinedLen() - limit
-      const keep = charLength(p.text) - excess
-      p.text = keep <= 0 ? '' : cutText(p.text, keep)
-    }
-    let parts = pieces.map((p) => p.text).filter(Boolean)
-    let head = parts.join('\n\n')
-    if (charLength(head) > limit) head = cutText(head, limit)
-    const remaining = limit - charLength(head) - (head ? 2 : 0)
-    const snap = fitSnapshotPoints(snapshot, remaining)
-    if (snap) head = head ? head + '\n\n' + snap : snap
-    return head
-  }
   // ---- M4-1：W 线上下文装配器（§5.6 / M3-5 H-1）----
   // 整个 apply 生命周期只建一个实例，使用 assembler 默认的真实单调时钟（绝不注入冻结/慢时钟，L-3 新-01）。
   // fetchL1/fetchL2/recall 都是薄适配器：失败一律抛错/返回非对象，让 assembler 记 degraded 并诚实降级；
@@ -1029,6 +1080,7 @@ export function apply(ctx) {
   const compactionPending = new Set()
   // 仅外补 L1 的会话集合（M-1）：前缀未 prime / 未绑定时每个会话只补一次 L1；compaction 后清除。
   const l1Injected = new Set()
+  const l1InjectedVersion = new Map()
   // L-3：统一 camelCase 一套计数键（/voice/timings 的 context 直接暴露这组；不再维护重复别名）。
   const contextStats = { prestepCalls: 0, prestepDegraded: 0, recallFail: 0, prefetches: 0 }
   const assembler = createAssembler({
@@ -1037,7 +1089,10 @@ export function apply(ctx) {
     // H-1：拆开 L1 人格与契约（contract = USAGE_RULES），让 fitL1 的契约保护生效。
     fetchL1: (session) => {
       const p = buildSectionParts({ ...dataRoots(), cache })
-      return { persona: p.persona, contract: p.rules }
+      const entryIds = []
+      if (p.persona) entryIds.push(RENDER_IDS.personaCard)
+      if (p.rules) entryIds.push(RENDER_IDS.usageRules)
+      return { persona: p.persona, contract: p.rules, entryIds }
     },
     fetchL2: async (session, l2ctx) => {
       const ctxInfo = l2ctx && typeof l2ctx === 'object' ? l2ctx : {}
@@ -1054,16 +1109,23 @@ export function apply(ctx) {
       // memory=召回 items（assembler 只放召回）；memoryBase=基础记忆摘要（renderMemoryContext 单独一段）。
       const relation = typeof fragment.address === 'string' ? fragment.address.trim() : ''
       const snapshot = String(parts.snapshot || '').trim()
-      const moment = buildMomentSummary(fragment, snapshot)
+      const momentInfo = renderMomentSummary(fragment, snapshot, BUDGETS.moment)
+      const lifeText = compactLifeSummary(parts.raw && parts.raw.life)
+      const memoryBase = parts.memory || ''
+      const entryIds = []
+      if (lifeText) entryIds.push(RENDER_IDS.lifeCompact)
+      for (const id of momentInfo.entryIds) if (!entryIds.includes(id)) entryIds.push(id)
+      if (memoryBase) entryIds.push(RENDER_IDS.memoryDigest)
       // callState/note/interjection 目前无生产源，留空。
       return {
-        life: compactLifeSummary(parts.raw && parts.raw.life),
+        life: lifeText,
         relation,
-        moment,
-        memoryBase: parts.memory || '',
+        moment: momentInfo.text,
+        memoryBase,
         callState: '',
         note: '',
         interjection: '',
+        entryIds,
       }
     },
     recall: async (session, text) => {
@@ -1454,7 +1516,7 @@ export function apply(ctx) {
       const msg = {
         id: makeMsgId(),
         role: 'user',
-        content: [{ type: 'text', text: system + '\n\n用户：' + userText }],
+        content: [{ type: 'text', text: wrapTalkUserMessage(system, userText) }],
         source: { kind: 'plugin:dsh-lysmor-companion/talk' },
       }
       const baseline = readEventsOf(agent).length
@@ -1493,7 +1555,7 @@ export function apply(ctx) {
           const p = payload && typeof payload === 'object' ? payload : {}
           const text = typeof p.contract === 'string' ? p.contract : (typeof p.text === 'string' ? p.text : '')
           if (!text) return undefined
-          return agent.inject({ id: makeMsgId(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'plugin:dsh-lysmor-companion/talk-context' } })
+          return injectAgentMessage(agent, { id: makeMsgId(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'plugin:dsh-lysmor-companion/talk-context' } })
         }
         return undefined
       } catch { return undefined }
@@ -1714,6 +1776,7 @@ export function apply(ctx) {
       persistError: st.persistError || (typeof r.persistError === 'string' ? r.persistError : null),
     }
     if (talkSessionId) talkParentOf.set(talkSessionId, String(sid || ''))
+    try { if (talkSessionId) syncExposureForSid(talkSessionId) } catch { /* ignore */ }
     try { eventBus.publish({ session: String(sid || ''), lane: 'talk', type: 'talk/probe', payload: { carrier, fallback, ok, enabled } }) } catch { /* ignore */ }
     return cache.talk
   }
@@ -1749,11 +1812,14 @@ export function apply(ctx) {
       if (lane && typeof lane.hangup === 'function') {
         try {
           const ret = lane.hangup(parent)
-          if (ret && typeof ret.then === 'function') ret.then(() => {}, (e) => { try { safeLog('warn', '[lysmor] talk 挂断失败：' + String((e && e.message) || e).slice(0, 160)) } catch { /* ignore */ } })
+          if (ret && typeof ret.then === 'function') {
+            ret.then(() => { try { syncExposureForSid(tid); syncExposureForSid(parent) } catch { /* ignore */ } }, (e) => { try { safeLog('warn', '[lysmor] talk 挂断失败：' + String((e && e.message) || e).slice(0, 160)) } catch { /* ignore */ } })
+          } else { try { syncExposureForSid(tid); syncExposureForSid(parent) } catch { /* ignore */ } }
         } catch (e) { try { safeLog('warn', '[lysmor] talk 挂断失败：' + String((e && e.message) || e).slice(0, 160)) } catch { /* ignore */ } }
         talkLaneStale = true
       } else {
         try { talkMappingStore.clear(parent) } catch { /* ignore */ }
+        try { syncExposureForSid(tid); syncExposureForSid(parent) } catch { /* ignore */ }
       }
       cache.talk = { enabled: false, carrier: 'O4', fallback: true, ok: false, reasons: [], talkSessionId: null }
     } catch (e) {
@@ -1847,10 +1913,17 @@ export function apply(ctx) {
       const msg = { id, role: 'user', source: { kind: 'plugin:dsh-lysmor-companion/talk-context' }, content: [{ type: 'text', text }] }
       const idx = decision.messages.findIndex((m) => m && m.id === id)
       if (!(prev && prev.hash === hash) || idx < 0) {
-        if (idx >= 0) decision.messages[idx] = msg
-        else decision.messages.push(msg)
+        upsertDecisionMessage(decision, msg)
         volatileState.set(sid, { turn: Number.isFinite(turnNum) ? turnNum : 0, hash })
-        try { recordInjection('talk-context', sid, text, { turn: Number.isFinite(turnNum) ? turnNum : null }) } catch { /* ignore */ }
+        try {
+          const talkIds = Array.isArray(assembled && assembled.entryIds) ? assembled.entryIds.slice() : []
+          const sec = (assembled && assembled.sections) || {}
+          if (sec.contract) talkIds.push(RENDER_IDS.talkContract)
+          if (sec.persona) talkIds.push(RENDER_IDS.talkPersona)
+          if (sec.digest) talkIds.push(RENDER_IDS.talkDigest)
+          if (sec.window) talkIds.push(RENDER_IDS.talkWindow)
+          recordInjection('talk-context', sid, text, { turn: Number.isFinite(turnNum) ? turnNum : null, entryIds: talkIds })
+        } catch { /* ignore */ }
       }
     }
     try {
@@ -1863,33 +1936,74 @@ export function apply(ctx) {
 
   // 注入分层（对齐 dsh-pua 的 section 叠加，order 120）：人格卡（只读）→ 状态快照 → 转述契约。
   // 不替换系统提示词：她的话只能来自鱼脑（E4 单脑原则），DSH 侧只承担呈现。
-  ctx.systemPrompt?.section?.({
+  registerExposureSection(ctx, {
     name: 'lysmor:companion',
     order: 120,
     // 装配唯一实现见 src/section.js（v3：稳定前缀=人格卡+契约；易变状态改走 agent/pre-step volatile）。
-    // 这里只做分流：未绑定=空串、理智模式=只给 RATIONAL_PROMPT、已绑定=人格卡+契约。
+    // 这里只做分流：未绑定=空串、理智模式=人格卡+USAGE_RULES+RATIONAL_CONTRACT（唯一规范）、已绑定=人格卡+契约。
     text: ({ agent }) => {
       const sid = sessionKey(agent)
       const store = getStore()
+      const st = (store[sid] || {})
       const text = isActiveSession(sid, store) ? buildSectionText(sid, store, cache, dataRoots()) : ''
-      if (text) recordInjection('section', sid, text)
-      // E-01：记住宿主取走这一版 section 时该会话的模式（宿主会按会话冻结，直到 compaction）。
-      // pre-step 用它判断「当前开关」和「前缀里的口径」是否已经不一致，再决定要不要补偿。
+      const entryIds = []
+      if (text) {
+        if (st.bound) entryIds.push(RENDER_IDS.personaCard)
+        entryIds.push(RENDER_IDS.usageRules)
+        if (st.rational) entryIds.push(RENDER_IDS.rationalContract)
+        recordInjection('section', sid, text, { entryIds, source: 'persona' })
+      }
+      // E-01/E12：记住宿主实际取走的前缀状态（emitted/hash/version）——空串不是已建立前缀。
       if (sid) {
-        const st = store[sid] || {}
-        sectionMode.set(sid, { bound: !!st.bound, rational: !!st.rational, at: Date.now() })
+        sectionMode.set(sid, {
+          bound: !!st.bound,
+          rational: !!st.rational,
+          emitted: Boolean(text),
+          hash: text ? textFingerprint(text) : '',
+          version: EXPOSURE_MANIFEST.manifestVersion,
+          at: Date.now(),
+        })
       }
       return text
     },
   })
   // 全局通话控制会话的操作性契约（仅 control:true 会话）；不受理智模式影响（不是情绪化人格内容）。
   try {
-    ctx.systemPrompt?.section?.({
+    registerExposureSection(ctx, {
       name: 'lysmor:call-control',
       order: 121,
       text: ({ agent }) => {
         const sid = sessionKey(agent)
-        return sid && callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid) ? CALL_CONTROL_PROMPT : ''
+        const text = sid && callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid) ? CALL_CONTROL_PROMPT : ''
+        if (text) recordInjection('section', sid, text, { entryIds: ['rule.call-control.system'] })
+        return text
+      },
+    })
+  } catch {}
+
+  // P5 §7.2：稳定动作契约 section（order 122）。仅已绑定、非理智、contract.enabled 时返回；
+  // 文案唯一源在 exposure/rules/motion.js（已并入 manifest）；按 freeMotion/inlineMarkers 能力裁剪。
+  const motionSectionFlags = new Map()
+  try {
+    registerExposureSection(ctx, {
+      name: 'lysmor:motion-contract',
+      order: 122,
+      text: ({ agent }) => {
+        try {
+          const sid = sessionKey(agent)
+          if (!sid) return ''
+          const store = getStore()
+          const st = store[sid] || {}
+          if (!isActiveSession(sid, store) || st.rational) return ''
+          const f = live2dFeatureFlags()
+          const cur = { enabled: f.contract, bound: true, scope: 'bound', freeMotion: f.freeMotion, inlineMarkers: f.inlineMarkers }
+          motionSectionFlags.set(sid, cur)
+          if (!f.contract) return ''
+          const opts = { enabled: true, bound: true, scope: 'bound', freeMotion: f.freeMotion, inlineMarkers: f.inlineMarkers }
+          const text = buildMotionContract(opts)
+          if (text) recordInjection('section', sid, text, { entryIds: contractEntryIds(opts) })
+          return text
+        } catch { return '' }
       },
     })
   } catch {}
@@ -1916,6 +2030,8 @@ export function apply(ctx) {
   const PENDING_MAX_AGE_MS = 10 * 60 * 1000
   try {
     ctx.on?.('agent/pre-step', async (payload, next) => {
+      // E2：pre-step 是热重载后/既有 agent 的首次可见点：先按当前 scope 同步 restriction。
+      try { if (payload && payload.agent) syncExposureAgent(payload.agent) } catch { /* guard 仍兜底 */ }
       const decision = await next()
       try {
         if (!decision || decision.kind !== 'enter') return decision
@@ -1931,17 +2047,23 @@ export function apply(ctx) {
         const store = getStore()
         const st = store[sid] || {}
         if (!isActiveSession(sid, store)) return decision
+        try {
+          const _lt = Number(payload && payload.turn); const _ls = Number(payload && payload.step)
+          driveLive2dDirector('pre-step-enter', sid, { turn: Number.isFinite(_lt) ? _lt : undefined, step: Number.isFinite(_ls) ? _ls : undefined })
+        } catch { /* 导演失败不影响 pre-step */ }
         turnStarted.set(sid, Date.now())
         const lastUser = lastUserTextOf(decision.messages)
         if (lastUser) lastUserAt.set(sid, Date.now())
         // E-01：把「追加一条 volatile」抽成函数，理智模式与普通模式共用同一套去重/审计。
-        const appendVolatile = (text, limit) => {
+        const appendVolatile = (text, limit, entryIds) => {
           // E-03：旧路径单条上限 1500 字；M4-1 装配器路径单独用 2400（可能含 L1 契约）。
           // 超限截断并注明，不静默丢信息；最终总长（含注明）不超过上限。
           const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 1500
+          const ids = Array.isArray(entryIds) ? entryIds.filter((x) => typeof x === 'string' && x) : []
           if (text.length > cap) {
-            const cut = '\n（状态摘要过长已截断）'
+            const cut = TRUNCATED_SUMMARY_SUFFIX
             text = text.slice(0, Math.max(0, cap - cut.length)) + cut
+            ids.push(RENDER_IDS.volatileTruncated)
           }
           const hash = textFingerprint(text)
           const turn = Number(payload && payload.turn)
@@ -1949,9 +2071,9 @@ export function apply(ctx) {
           // E-03：跨轮同文本也不再重复追加（旧实现只在同一 turn 去重）。
           if (prev && prev.hash === hash) return decision
           const id = 'lysmor-volatile-' + (Number.isFinite(turn) ? turn : Date.now())
-          const exists = Array.isArray(decision.messages) && decision.messages.some(m => m && m.id === id)
+          const exists = hasDecisionMessage(decision, id)
           if (!exists) {
-            decision.messages.push({
+            upsertDecisionMessage(decision, {
               id,
               role: 'user',
               source: { kind: 'plugin:dsh-lysmor-companion/volatile' },
@@ -1959,14 +2081,21 @@ export function apply(ctx) {
             })
           }
           volatileState.set(sid, { turn: Number.isFinite(turn) ? turn : 0, hash })
-          recordInjection('volatile', sid, text, { turn: Number.isFinite(turn) ? turn : null })
+          const _meta = { turn: Number.isFinite(turn) ? turn : null }
+          if (ids.length) _meta.entryIds = Array.from(new Set(ids))
+          recordInjection('volatile', sid, text, _meta)
           return decision
         }
         if (st.rational) {
           // E-01：理智模式也要补偿——宿主把 section 冻结在「绑定时」，中途开理智时前缀里没有
-          // RATIONAL_PROMPT。这里不取 fragment/recall（理智模式不注入状态），只补规范。
-          const rt = interruptNote(sid) + buildVolatileText(sid, store, cache, { prefixMode: sectionMode.get(sid) || null })
-          return rt ? appendVolatile(rt) : decision
+          // 理智模式：时间锚 + 只读人格 + 唯一理智契约 RATIONAL_CONTRACT。这里不取 fragment/recall（理智模式不注入状态），只补规范。
+          const inj = buildVolatileInjection(sid, store, cache, { prefixMode: sectionMode.get(sid) || null })
+          const note = interruptNote(sid)
+          const ids = []
+          if (note) ids.push(RENDER_IDS.volatileInterruptNote)
+          for (const id of inj.entryIds) ids.push(id)
+          const rt = note + inj.text
+          return rt ? appendVolatile(rt, undefined, ids) : decision
         }
         let appCfg = {}
         try { appCfg = loadConfig() } catch { appCfg = {} }
@@ -1983,6 +2112,7 @@ export function apply(ctx) {
           if (compactionNow) {
             compactionPending.delete(sid)
             l1Injected.delete(sid)
+            l1InjectedVersion.delete(sid)
             try { assembler.noteCompaction(sid) } catch { /* ignore */ }
           }
           const stepRaw = Number(payload && payload.step)
@@ -2008,29 +2138,37 @@ export function apply(ctx) {
             }
           } catch { /* 桥不可达时 breaker 无 key 可记，不影响本轮 */ }
           const prefixMode = sectionMode.get(sid) || null
-          // L1 去重规则：L1 已由宿主冻结在 systemPrompt.section；常规步只注入 L2。
-          // M-1：仅在 compaction 轮，或「前缀未建立/未绑定且本会话尚未补过 L1」时注入一次 L1；注入后登记，
-          // 后续普通步只注 L2（热重载/未 prime 不再每步重复整份 L1）；compaction 时清除登记以便再次注入。
-          const prefixOk = !!(prefixMode && prefixMode.bound)
-          const includeL1 = compactionNow || (!prefixOk && !l1Injected.has(sid))
+          // E12：includeL1 以「宿主实际拿到前缀」为准（emitted + 当前 manifest 版本），
+          // 非 primary→primary 时此前空前缀 emitted=false 会补 L1；compaction 后也重注。
+          const prefixOk = !!(prefixMode && prefixMode.bound && prefixMode.emitted === true && prefixMode.version === EXPOSURE_MANIFEST.manifestVersion)
+          const l1VersionOk = l1Injected.has(sid) && l1InjectedVersion.get(sid) === EXPOSURE_MANIFEST.manifestVersion
+          const includeL1 = compactionNow || (!prefixOk && !l1VersionOk)
           const l1Text = (assembled && assembled.l1 && assembled.l1.text) || ''
           const l2Text = (assembled && assembled.l2 && assembled.l2.text) || ''
           let text = includeL1 && l1Text ? [l1Text, l2Text].filter(Boolean).join('\n\n') : l2Text
-          if (includeL1 && l1Text) l1Injected.add(sid)
+          if (includeL1 && l1Text) { l1Injected.add(sid); l1InjectedVersion.set(sid, EXPOSURE_MANIFEST.manifestVersion) }
+          const ids = []
+          const addId = (id) => { if (typeof id === 'string' && id && !ids.includes(id)) ids.push(id) }
+          if (includeL1 && l1Text) for (const id of ((assembled && assembled.l1 && assembled.l1.entryIds) || [])) addId(id)
+          for (const id of ((assembled && assembled.l2 && assembled.l2.entryIds) || [])) addId(id)
+          for (const id of ((assembled && assembled.entryIds) || [])) addId(id)
           // 社交快照：相关人物（当前主人/本句提到/一层关系）按需并入每步易变注入；缺失/损坏返回空串不阻断。
           try {
             const peopleText = renderPeoplePart({ ...dataRoots(), cache, text: lastUser || '' })
-            if (peopleText) text = text ? text + '\n\n' + peopleText : peopleText
+            if (peopleText) { text = text ? text + '\n\n' + peopleText : peopleText; addId(RENDER_IDS.socialPeople) }
           } catch { /* 社交快照只作增强，绝不阻断 pre-step */ }
           // 诚实降级：recallFailed 时装配器记忆段已写「记忆暂时读不到」，不再套旧「没有记忆」文案；
           // 仅非召回类降级（如 prompt-fragment 不可读）补一句不重复的说明。
           if (assembled && assembled.degraded && !assembled.recallFailed) {
-            text += '\n（此刻状态部分读不到：只读状态源未响应；不要虚构缺失的情绪或状态。）'
+            text += DEGRADED_STATE_NOTICE
+            addId(RENDER_IDS.volatileDegradedNotice)
           }
           const note = interruptNote(sid)
-          if (note) text = note + text
-          if (!text) return decision
-          return appendVolatile(text, 2400)
+          if (note) { text = note + text; addId(RENDER_IDS.volatileInterruptNote) }
+          const _motion = live2dComposeMotion(text, sid, payload, st, 2400)
+          if (!_motion.text) return decision
+          for (const id of (_motion.entryIds || [])) addId(id)
+          return appendVolatile(_motion.text, 2400, ids)
         }
         let fragment
         let recall
@@ -2064,12 +2202,17 @@ export function apply(ctx) {
           recall = r && Array.isArray(r.payload) ? r.payload : undefined
           if (f) degraded += '@' + hhmm(f.at)
         }
-        let text = buildVolatileText(sid, store, cache, { ...dataRoots(), fragment, recall, text: lastUser || '', prefixMode: sectionMode.get(sid) || null })
+        const inj = buildVolatileInjection(sid, store, cache, { ...dataRoots(), fragment, recall, text: lastUser || '', prefixMode: sectionMode.get(sid) || null })
+        let text = inj.text
+        const ids = inj.entryIds.slice()
+        const addId = (id) => { if (typeof id === 'string' && id && !ids.includes(id)) ids.push(id) }
         const note = interruptNote(sid)
-        if (note) text = note + text
-        if (text && degraded) text += '\n（此刻状态取自缓存' + (degraded.indexOf('@') > 0 ? '于 ' + degraded.slice(degraded.indexOf('@') + 1) : '') + '；实时取数不可用：' + degraded.split('@')[0] + '）'
-        if (!text) return decision
-        return appendVolatile(text)
+        if (note) { text = note + text; addId(RENDER_IDS.volatileInterruptNote) }
+        if (text && degraded) { text += staleStateNotice(degraded); addId(RENDER_IDS.volatileStaleNotice) }
+        const _motionLegacy = live2dComposeMotion(text, sid, payload, st)
+        if (!_motionLegacy.text) return decision
+        for (const id of (_motionLegacy.entryIds || [])) addId(id)
+        return appendVolatile(_motionLegacy.text, 1500, ids)
       } catch { /* boost 失败绝不影响主流程 */ }
       return decision
     })
@@ -2152,6 +2295,7 @@ export function apply(ctx) {
     speakSeq += 1
     const item = { id: 'cut-' + speakSeq, seq: speakSeq, cut: true, at: Date.now() }
     speakQueue.set(sid, [item])
+    try { driveLive2dDirector('barge', sid, {}) } catch { /* 导演打断失败不影响朗读队列 */ }
     return item
   }
   function setVoiceMode(sid, mode) {
@@ -2541,7 +2685,9 @@ export function apply(ctx) {
   // 通话控制会话每轮必须至少有一次可见动作/表情：LLM 没调用工具时按回复文本情绪自动兜底。
   function resetLive2dTurnFor(sid, turn) {
     if (!sid) return
-    LIVE2D_TURN.set(String(sid), { used: false, explicitEmotion: false, turn: turn == null ? null : turn, at: Date.now() })
+    const nextTurn = turn == null ? null : turn
+    LIVE2D_TURN.set(String(sid), { used: false, explicitEmotion: false, turn: nextTurn, at: Date.now() })
+    try { pruneExposureAnimateAttemptsForSid(sid, exposureAnimateAttemptKey(sid, nextTurn)) } catch {}
   }
   function live2dTurnOf(sid, turn) {
     const cur = LIVE2D_TURN.get(String(sid || ''))
@@ -2567,10 +2713,11 @@ export function apply(ctx) {
       if (!callHub || typeof callHub.isControlSession !== 'function' || !callHub.isControlSession(sid)) return
       const emo = inferEmotionFromText(text)
       const used = live2dTurnOf(sid, turn)
-      if (!used || !used.used) {
+      if (!live2dDirectorOwning(sid) && (!used || !used.used)) {
         const n = normalizeCommand({ op: 'emotion', emotion: emo }, live2dActionContext())
         if (n.ok) {
           LIVE2D_ACTIONS.push(n.item, { source: 'auto', sid })
+          LIVE2D_METRICS.actionsBySource.auto = (Number(LIVE2D_METRICS.actionsBySource.auto) || 0) + 1
           LIVE2D_TURN.set(String(sid), { used: true, explicitEmotion: false, turn: turn == null ? null : turn, at: Date.now(), auto: true })
         }
       }
@@ -2696,14 +2843,16 @@ export function apply(ctx) {
         const _bs = _ba ? sessionKey(_ba) : ''
         if (_bs && isBranchSession(_bs)) return
       } catch { /* ignore */ }
-      try { speakStreamFrame(payload) } catch (e) { safeLog('warn', '[lysmor] 流式朗读失败：' + String((e && e.message) || e).slice(0, 160)) }
+      let _lxStreamPayload = payload
+      try { _lxStreamPayload = live2dOnAssistantFrame(payload) } catch { /* 导演/内联失败不影响朗读 */ }
+      try { speakStreamFrame(_lxStreamPayload) } catch (e) { safeLog('warn', '[lysmor] 流式朗读失败：' + String((e && e.message) || e).slice(0, 160)) }
       // M1-3：流式生成期间记 streaming=true（插话 L2 判据：streaming 且无工具）；独立 try/catch，不影响朗读。
       try {
-          const stAgent = payload && payload.agent
+          const stAgent = _lxStreamPayload && _lxStreamPayload.agent
           const stSid = stAgent ? sessionKey(stAgent) : ''
           if (stSid && isTalkActive(stSid)) return
           if (stSid) {
-          const frame = payload && payload.frame
+          const frame = _lxStreamPayload && _lxStreamPayload.frame
           const frameType = frame && typeof frame.type === 'string' ? frame.type : ''
           const cur = workStates.get(stSid) || { turn: null, toolRunning: false, streaming: false }
           // B-1：工具运行期不接受流式帧改写 streaming；tool-call 类 chunk 不算文本流式（与投影器优先级一致）。
@@ -2746,6 +2895,16 @@ export function apply(ctx) {
           const evSid = String(session?.header?.id ?? session?.id ?? '')
           if (evSid && !isTalkActive(evSid)) {
             projectProgress(evSid, event)
+            try {
+              const _lxData = event.data && typeof event.data === 'object' ? event.data : {}
+              const _lxTurn = Number(_lxData.turn)
+              if (event.type === 'tool/call') driveLive2dDirector('tool-call', evSid, { turn: Number.isFinite(_lxTurn) ? _lxTurn : undefined })
+              else if (event.type === 'tool/result') driveLive2dDirector('tool-result', evSid, { turn: Number.isFinite(_lxTurn) ? _lxTurn : undefined })
+              else if (event.type === 'user/message') {
+                const _sk = String((_lxData.source && _lxData.source.kind) || '')
+                if (!_sk.startsWith('plugin:')) driveLive2dDirector('listening', evSid, {})
+              }
+            } catch { /* 导演事件失败不影响主流程 */ }
             if (event.type === 'turn/end') {
               try {
                 const data = event.data && typeof event.data === 'object' ? event.data : {}
@@ -2788,7 +2947,9 @@ export function apply(ctx) {
           const turn = Number(data.turn)
           if (evSid && !isTalkActive(evSid)) {
             if (event.type === 'turn/start') {
-              workStates.set(evSid, { turn: Number.isFinite(turn) ? turn : null, toolRunning: false, streaming: false })
+              const nextTurn = Number.isFinite(turn) ? turn : null
+              pruneExposureAnimateAttemptsForSid(evSid, exposureAnimateAttemptKey(evSid, nextTurn))
+              workStates.set(evSid, { turn: nextTurn, toolRunning: false, streaming: false })
               idleSessions.delete(evSid)
               if (sayService && Number.isFinite(turn)) sayService.turnStarted(evSid, turn)
             } else if (event.type === 'tool/call') {
@@ -2804,6 +2965,7 @@ export function apply(ctx) {
               workStates.set(evSid, cur)
             } else if (event.type === 'turn/end') {
               workStates.delete(evSid)
+              clearExposureAnimateAttemptsForSid(evSid)
               idleSessions.add(evSid)
               const rawReason = data.reason
               const kind = typeof rawReason === 'string' ? rawReason : (rawReason && typeof rawReason.kind === 'string' ? rawReason.kind : '')
@@ -3023,9 +3185,23 @@ export function apply(ctx) {
         } catch { vis = null }
         let finalText = ''
         let finalTurn = turn
+        const _lxTurnStop = (txt) => {
+          try {
+            const tNum = finalTurn != null ? Number(finalTurn) : NaN
+            driveLive2dDirector('turn-stopping', sid, { turn: Number.isFinite(tNum) ? tNum : undefined, visibleText: String(txt || ''), final: true })
+            let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+            const d = c.director || {}
+            if (d.enabled === true && String(d.mode || 'hybrid') === 'sidecar') {
+              const led = live2dDirector ? live2dDirector.getState(sid) : null
+              const explicit = !!(led && led.used)
+              live2dRequestSidecar(sid, 'settle', String(txt || '').slice(-600), explicit, Number.isFinite(tNum) ? tNum : undefined, undefined).catch(() => {})
+            }
+          } catch {}
+        }
         if (vis) {
           if (!vis.final || !vis.final.text) {
             // 截断/工具无收尾/DSML 残片：final 为空时绝不拿最后一条 assistant 文本补念；控制通话只做形象兜底。
+            _lxTurnStop(lastAssistant)
             if (isControlCall && lastAssistant) autoLive2dForControl(sid, lastAssistant, finalTurn)
             return
           } else {
@@ -3036,14 +3212,16 @@ export function apply(ctx) {
             try { eventBus.publish({ session: sid, lane: 'work', type: 'work/final', payload: out }) } catch { /* 事件失败不影响朗读 */ }
             // M6-4 B-1：超长 completed final 仍算完成（work/final 照发长度观测），但不可朗读、不入队。
             if (vis.final.speakable === false) {
+              _lxTurnStop(finalText)
               if (isControlCall) autoLive2dForControl(sid, finalText, finalTurn)
               return
             }
           }
         } else {
-          if (!lastAssistant) return
+          if (!lastAssistant) { _lxTurnStop(''); return }
           finalText = lastAssistant
         }
+        _lxTurnStop(finalText || lastAssistant)
         if (isControlCall) autoLive2dForControl(sid, finalText, finalTurn)
         if (!v) return
         // v5：通话分支模式关闭 W 原文最终朗读；默认在主路径本地渲染 speakable 并立即入队。
@@ -3314,11 +3492,13 @@ export function apply(ctx) {
         if (!claimed.ok) return { kind: 'error', text: '已有主会话 ' + claimed.existing + '；要抢占请用 /lysmor on --takeover（旧主会话降级为只读附着：不再注入、不写记忆、不收主动消息）。' }
         st.bound = true
       } else if (arg === 'off') {
-        st.bound = false
-        const all2 = getStore()
-        if (primarySid(all2) === sid) { delete all2[PRIMARY_KEY]; saveStore() }
-      } else st.bound = !st.bound
+        // E9：解绑 primary 时确定性选举下一个 bound 或清空为 ''（saveStore 合并语义要求用 '' 覆盖）。
+        stateSetBound(getStore(), sid, false)
+      } else {
+        stateSetBound(getStore(), sid, !st.bound)
+      }
       saveStore()
+      try { syncExposureAgent(invocation && invocation.agent); syncExposureAll() } catch { /* ignore */ }
       return { kind: 'success', text: st.bound
         ? '已绑定：本会话现在是「她的会话」——DSH 是大脑，你直接在本会话内思考与回应；人格卡进系统提示词稳定前缀，生命/记忆/快照每步作为尾部状态追加。鱼脑只做后台状态与记忆辅助（lysmor_send 为可选辅助通道，不是每句必经）。再次 /lysmor 解绑。'
         : '已解绑：本会话恢复普通会话，Lysmor 零注入（不介入）。' }
@@ -3335,6 +3515,7 @@ export function apply(ctx) {
       const all = getStore(); const st = all[sid] || (all[sid] = {})
       st.rational = !st.rational
       saveStore()
+      try { syncExposureAgent(invocation && invocation.agent) } catch { /* ignore */ }
       return { kind: 'success', text: st.rational
         ? '绝对理智模式已开启（仅本会话）：纯理性任务执行，无情感化表达。再次 /rational 关闭。'
         : '绝对理智模式已关闭（本会话）。' }
@@ -3357,22 +3538,32 @@ export function apply(ctx) {
     log: (level, msg) => { try { safeLog(level, '[lysmor-call] ' + msg) } catch {} },
     onControlCreated: (sid) => {
       try { const all = getStore(); const st = all[sid] || (all[sid] = {}); st.bound = true; st.control = true; saveStore() } catch (e) { try { safeLog('warn', '[lysmor-call] 控制会话状态落盘失败：' + String((e && e.message) || e)) } catch {} }
+      try { syncExposureForSid(sid) } catch { /* ignore */ }
     },
     onCallActive: (sid, mode) => {
       try { setVoiceMode(sid, mode) } catch (e) { try { safeLog('warn', '[lysmor-call] setVoiceMode 失败：' + String((e && e.message) || e)) } catch {} }
       // 侧车通话会话登记：fire-and-forget，失败不影响通话；callId 去重（start 路由同一 callId 再触发也不会重复 open）。
       try { const a = callHub && callHub.active; if (a && a.callId) sidecarOpenCall(a.callId, a.controlSid || sid) } catch {}
+      try { syncExposureForSid(sid) } catch { /* ignore */ }
     },
     onCallEnded: (sid) => {
       try { setVoiceMode(sid, 'off') } catch {}
       // call-hub 在此回调时 active 仍指向旧通话：读到 callId 通知侧车收尾（once/in-flight 防重，不 await 阻塞队列）。
       try { const a = callHub && callHub.active; if (a && a.callId) { sidecarEndCall(a.callId); if (visionService) visionService.clear(String(a.callId)) } } catch {}
-      try { clearVoiceEmotion(sid); LIVE2D_TURN.delete(String(sid || '')) } catch {}
+      try { clearVoiceEmotion(sid); LIVE2D_TURN.delete(String(sid || '')); clearExposureAnimateAttemptsForSid(sid) } catch {}
+      try { if (typeof cleanupCallDelegations === 'function') cleanupCallDelegations(sid) } catch { /* ignore */ }
       // 结束通话即退出控制态：旧会话不再被当作当前通话主会话，也不再注入 CALL_CONTROL_PROMPT。
       try {
         const all = getStore(); const st = all[sid] || null
-        if (st && st.control === true) { st.control = false; st.wasControl = true; saveStore() }
+        if (st && st.control === true) {
+          st.control = false; st.wasControl = true
+          // E9：退出控制态后回到普通 bound 会话；若当前无显式 primary，则显式认领该会话，保证收紧回 bound 工具面而非 unbound。
+          if (!statePrimarySid(all)) stateSetBound(all, sid, true)
+          saveStore()
+        }
       } catch (e) { try { safeLog('warn', '[lysmor-call] 清除控制态失败：' + String((e && e.message) || e)) } catch {} }
+      // call-hub 在本回调返回后才把 active 置空；microtask 等 isControlSession(sid) 变 false 后再重算作用域。
+      try { queueMicrotask(() => { try { syncExposureForSid(sid) } catch { /* ignore */ } }) } catch { /* ignore */ }
     },
     isControlBusy: (sid) => { try { return workStates.has(sid) || isTurnActive(sid) } catch { return false } },
     cancelControl: async (sid) => {
@@ -3383,30 +3574,586 @@ export function apply(ctx) {
     isControlState: (sid) => { try { const st = getStore()[sid]; return !!(st && st.control === true) } catch { return false } },
   })
   try { const p = callHub.init(); if (p && typeof p.catch === 'function') p.catch((e) => { try { safeLog('warn', '[lysmor-call] 初始化 Lysmor-Sessions 工作区失败：' + String((e && e.message) || e)) } catch {} }) } catch (e) { try { safeLog('warn', '[lysmor-call] 初始化失败：' + String((e && e.message) || e)) } catch {} }
-    try { registerCallTools(ctx, { toolOutput, sessionState: { getStore, saveStore }, getCallHub: () => callHub }) } catch (e) { try { safeLog('warn', '[lysmor-call] 注册管理工具失败：' + String((e && e.message) || e)) } catch {} }
-  // 双角色政策：控制会话可亲自调用全部常规工具，也可调用会话管理工具派发；会话管理工具由 registerCallTools 校验调用者必须是当前控制会话。
-  try {
-    if (ctx.tools && typeof ctx.tools.guard === 'function') {
-      const callControlGuard = createCallControlToolGuard({
-        isControl: (sid) => { try { return !!(callHub && callHub.isControlSessionRecord && callHub.isControlSessionRecord(sid)) } catch { return false } },
-        sessionIdOf: (agent) => { try { return sessionKey(agent) || String((agent && agent.id) || '') } catch { return '' } },
-      })
-      const installGuard = () => {
-        let dispose = null
-        try { dispose = ctx.tools.guard(callControlGuard) } catch (e) { try { safeLog('warn', '[lysmor-call] 注册控制会话工具守卫失败：' + String((e && e.message) || e)) } catch {} }
-        return () => { try { if (typeof dispose === 'function') dispose() } catch {} }
-      }
-      if (typeof ctx.effect === 'function') ctx.effect(installGuard, 'lysmor-companion: call control tool guard')
-      else installGuard()
+  // ---- P1–P3：自由动作 Rig Catalog / 校验编译器 / 能力门控下发（flag 默认关闭；旧 op 不变） ----
+  // ---- P4–P7：宿主侧导演/契约/内联/工坊/旁路 状态与辅助（全部只存元数据，不写正文） ----
+  let live2dDirector = null
+  let live2dDirectorSig = ''
+  let live2dWorkshop = null
+let live2dWorkshopSig = ''
+  let live2dSidecar = null
+  let live2dSidecarSig = ''
+  const live2dActionOrigin = new Map()
+  const live2dThinkingTimers = new Map()
+  const live2dSettleTimers = new Map()
+  const live2dVisibleBuf = new Map()
+  function live2dClientOnline() { return (Date.now() - Number(LIVE2D_CLIENT.at || 0)) < 5000 }
+  function live2dSemanticToCommand(sem) {
+    const raw = String(sem || '')
+    const map = { curious: 'tilt', happy: 'smile', neutral: 'nod', calm: 'nod', excited: 'smile', surprise: 'surprise' }
+    const cmd = map[raw] || raw
+    const allowed = ['nod', 'shake', 'tilt', 'smile', 'lookLeft', 'lookRight', 'think', 'wink', 'sleepy', 'heart', 'pout', 'shy', 'surprise', 'angry']
+    if (!allowed.includes(cmd)) return null
+    return { op: 'action', action: cmd, priority: 1, kind: 'auto' }
+  }
+  function live2dTrimOrigin() {
+    while (live2dActionOrigin.size > 240) { const k = live2dActionOrigin.keys().next().value; live2dActionOrigin.delete(k) }
+  }
+  function clearLive2dThinking(sid) {
+    const t = live2dThinkingTimers.get(String(sid || ''))
+    if (t) { try { clearTimeout(t) } catch {} live2dThinkingTimers.delete(String(sid || '')) }
+  }
+  function scheduleLive2dThinking(sid) {
+    const key = String(sid || ''); if (!key) return
+    clearLive2dThinking(key)
+    const timer = setTimeout(() => {
+      live2dThinkingTimers.delete(key)
+      try {
+        const d = live2dDirector
+        if (!d) return
+        const cur = d.getState(key)
+        if (!cur || cur.phase !== 'thinking') return
+        driveLive2dDirector('thinking-tick', key, { turn: cur.turn, step: cur.step })
+        const after = d.getState(key)
+        if (after && after.phase === 'thinking') scheduleLive2dThinking(key)
+      } catch { /* 心跳失败不影响主流程 */ }
+    }, 850)
+    try { if (typeof timer.unref === 'function') timer.unref() } catch {}
+    live2dThinkingTimers.set(key, timer)
+  }
+  function live2dDirectorEmit(ev) {
+    if (!ev || !ev.sid) return
+    if (ev.type === 'phase') {
+      LIVE2D_METRICS.phaseTransitions += 1
+      LIVE2D_METRICS.phases[ev.phase] = (Number(LIVE2D_METRICS.phases[ev.phase]) || 0) + 1
+      publishAvatarEvent('avatar/phase', { sessionId: ev.sid, turn: ev.turn, step: ev.step, payload: { phase: ev.phase, turn: ev.turn, step: ev.step, ttlMs: 1500 } })
+      if (ev.phase === 'thinking') scheduleLive2dThinking(ev.sid)
+      else clearLive2dThinking(ev.sid)
+      if (ev.phase === 'settle') scheduleLive2dSettle(ev.sid)
+      else clearLive2dSettle(ev.sid)
+      return
     }
-  } catch (e) { try { safeLog('warn', '[lysmor-call] 安装控制会话工具守卫失败：' + String((e && e.message) || e)) } catch {} }
+    if (ev.type === 'action' && ev.action && ev.action.semantic) {
+      const act = ev.action
+      const cmd = live2dSemanticToCommand(act.semantic)
+      if (!cmd) return
+      const source = act.source === 'runtime' ? 'runtime' : 'director'
+      const ttlMs = Number(act.ttlMs) > 0 ? Number(act.ttlMs) : 1500
+      const it = LIVE2D_ACTIONS.push(cmd, { source, sid: ev.sid, turn: ev.turn == null ? null : ev.turn, step: ev.step == null ? null : ev.step, priority: 1, ttlMs, protocolVersion: 2 })
+      LIVE2D_METRICS.actionsBySource[source] = (Number(LIVE2D_METRICS.actionsBySource[source]) || 0) + 1
+      if (ev.seq != null) { live2dActionOrigin.set(it.seq, { sid: String(ev.sid), directorSeq: ev.seq, source }); live2dTrimOrigin() }
+      publishAvatarEvent('avatar/cue', { sessionId: ev.sid, turn: ev.turn, step: ev.step, payload: Object.assign({}, it, { sessionId: String(ev.sid).slice(0, 64), turn: ev.turn == null ? null : ev.turn, step: ev.step == null ? null : ev.step }) })
+    }
+  }
+  function ensureLive2dDirector() {
+    let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+    const d = c.director || {}
+    const sig = JSON.stringify([!!d.enabled, String(d.mode || 'hybrid'), d.shadow === true, d.cooldownSameMs, d.gestureMinGapMs, d.maxAutoPerTurn, d.globalMaxPer10s, d.thinkingHeartbeatMs, d.settleToIdleMs, d.ttlMs])
+    if (live2dDirector && live2dDirectorSig === sig) return live2dDirector
+    if (live2dDirector) clearLive2dDirectorTimers()
+    live2dDirector = createLive2dDirector({
+      config: {
+        shadow: d.shadow === true, clientConnected: live2dClientOnline(),
+        cooldownSameMs: d.cooldownSameMs, gestureMinGapMs: d.gestureMinGapMs,
+        maxAutoPerTurn: d.maxAutoPerTurn, globalMaxPer10s: d.globalMaxPer10s,
+        thinkingHeartbeatMs: d.thinkingHeartbeatMs, settleToIdleMs: d.settleToIdleMs, ttlMs: d.ttlMs,
+      },
+      emit: (ev) => { try { live2dDirectorEmit(ev) } catch { /* 导演事件失败不影响主流程 */ } },
+    })
+    live2dDirectorSig = sig
+    return live2dDirector
+  }
+  function live2dDirectorEnabled() {
+    try { const d = (loadConfig().live2d || {}).director || {}; return d.enabled === true } catch { return false }
+  }
+  function live2dDirectorOwning(sid) {
+    try {
+      if (!sid || !live2dDirectorEnabled()) return false
+      const d = (loadConfig().live2d || {}).director || {}
+      if (d.shadow === true) return false
+      if (!live2dDirector) return false
+      const led = live2dDirector.getState(sid)
+      return !!(led && led.phase && led.phase !== 'idle')
+    } catch { return false }
+  }
+  function clearLive2dSettle(sid) {
+    const t = live2dSettleTimers.get(String(sid || ''))
+    if (t) { try { clearTimeout(t) } catch {} live2dSettleTimers.delete(String(sid || '')) }
+  }
+  function clearLive2dDirectorTimers() {
+    for (const t of live2dThinkingTimers.values()) { try { clearTimeout(t) } catch {} }
+    live2dThinkingTimers.clear()
+    for (const t of live2dSettleTimers.values()) { try { clearTimeout(t) } catch {} }
+    live2dSettleTimers.clear()
+  }
+  function scheduleLive2dSettle(sid) {
+    const key = String(sid || ''); if (!key) return
+    clearLive2dSettle(key)
+    let d = {}; try { d = (loadConfig().live2d || {}).director || {} } catch { d = {} }
+    const ms = Math.max(50, Number.isFinite(Number(d.settleToIdleMs)) ? Number(d.settleToIdleMs) : 1800)
+    const timer = setTimeout(() => {
+      live2dSettleTimers.delete(key)
+      try {
+        if (!live2dDirector) return
+        const cur = live2dDirector.getState(key)
+        if (!cur || cur.phase !== 'settle') return
+        driveLive2dDirector('settle-timeout', key, {})
+      } catch {}
+    }, ms + 20)
+    try { if (typeof timer.unref === 'function') timer.unref() } catch {}
+    live2dSettleTimers.set(key, timer)
+  }
+  function driveLive2dDirector(type, sid, payload) {
+    try {
+      if (!sid || !live2dDirectorEnabled()) return null
+      const store = getStore()
+      const st = store[sid] || {}
+      if (!isActiveSession(sid, store) || st.rational) return null
+      if (isTalkActive(sid) || isBranchSession(sid)) return null
+      const d = ensureLive2dDirector()
+      const ev = Object.assign({ type, sid: String(sid), clientConnected: live2dClientOnline() }, payload && typeof payload === 'object' ? payload : {})
+      const res = d.handleEvent(ev)
+      if (res && res.cancelAuto) {
+        publishAvatarEvent('avatar/cancel', { sessionId: sid, turn: res.ledger ? res.ledger.turn : undefined, step: res.ledger ? res.ledger.step : undefined, payload: { reason: 'interrupted', seqs: [] } })
+      }
+      return res
+    } catch { return null }
+  }
+  function live2dContractCompensation(sid, st) {
+    try {
+      if (!sid || !st || !st.bound || st.rational) return { text: '', entryIds: [] }
+      if (isTalkActive(sid) || isBranchSession(sid)) return { text: '', entryIds: [] }
+      const f = live2dFeatureFlags()
+      const cur = { enabled: f.contract, bound: true, scope: 'bound', rational: false, freeMotion: f.freeMotion, inlineMarkers: f.inlineMarkers }
+      const prev = motionSectionFlags.get(sid)
+      let text = ''
+      let entryIds = []
+      if (prev) {
+        text = buildContractCompensation(prev, cur)
+        entryIds = compensationEntryIds(prev, cur)
+      } else if (cur.enabled) {
+        const prior = { enabled: false, bound: true, scope: 'bound', freeMotion: false, inlineMarkers: false }
+        text = buildContractCompensation(prior, cur)
+        entryIds = compensationEntryIds(prior, cur)
+      }
+      motionSectionFlags.set(sid, cur)
+      return { text: text || '', entryIds: Array.isArray(entryIds) ? entryIds : [] }
+    } catch { return { text: '', entryIds: [] } }
+  }
+  function live2dMotionTail(sid, payload, st) {
+    try {
+      if (!sid || !st || !st.bound || st.rational) return { text: '', entryIds: [] }
+      const f = live2dFeatureFlags()
+      if (!f.contract) return { text: '', entryIds: [] }
+      const d = live2dDirectorEnabled() ? ensureLive2dDirector() : null
+      const led = d ? d.getState(sid) : null
+      const phase = led && led.phase ? led.phase : 'thinking'
+      const turn = Number.isFinite(Number(payload && payload.turn)) ? Number(payload.turn) : (led ? led.turn : 0)
+      const step = Number.isFinite(Number(payload && payload.step)) ? Number(payload.step) : (led ? led.step : 1)
+      const lastAction = led && led.lastActionKey ? { op: led.lastActionKey, ageMs: led.lastActionAt ? Math.max(0, Date.now() - led.lastActionAt) : undefined } : null
+      const cooldownMs = led && led.cooldownUntil ? Math.max(0, led.cooldownUntil - Date.now()) : 0
+      const opts = { enabled: true, bound: true, scope: 'bound', phase, turn, step, source: 'pre-step', lastAction, cooldownMs, freeMotion: f.freeMotion, inlineMarkers: f.inlineMarkers, clientConnected: live2dClientOnline() }
+      const text = buildPhaseText(opts)
+      if (!text) return { text: '', entryIds: [] }
+      return { text, entryIds: phaseEntryIds(opts) }
+    } catch { return { text: '', entryIds: [] } }
+  }
+  function live2dComposeMotion(text, sid, payload, st, limit) {
+    try {
+      if (!sid || !st || !st.bound || st.rational) return { text: String(text || ''), entryIds: [] }
+      const comp = live2dContractCompensation(sid, st)
+      const tail = live2dMotionTail(sid, payload, st)
+      return composeMotionText(text, { compText: comp.text, compIds: comp.entryIds || [], tailText: tail.text, tailIds: tail.entryIds || [] }, limit)
+    } catch { return { text: String(text || ''), entryIds: [] } }
+  }
+  function live2dGetWorkshop() {
+    let cat = null
+    try { cat = exposureRigCatalog() } catch { cat = null }
+    const usable = !!(cat && cat.ok !== false)
+    const sig = usable ? [String(cat.modelId || ''), String(cat.modelHash || ''), String(Number(LIVE2D_RUNTIME_PARAMS.at) || 0)].join('|') : 'unavailable'
+    if (live2dWorkshop && live2dWorkshopSig === sig) return live2dWorkshop
+    live2dWorkshop = createWorkshop({ stateDir: STATE_DIR, catalog: usable ? cat : null })
+    live2dWorkshopSig = sig
+    return live2dWorkshop
+  }
+  async function live2dSidecarInvoke(req, opts) {
+    try {
+      let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+      const d = c.director || {}
+      const provider = String(d.provider || '').trim()
+      const model = String(d.model || '').trim()
+      if (!provider || !model) return { ok: false, code: 'UNSUPPORTED_STRUCTURED' }
+      let svc = null
+      try { svc = typeof ctx.get === 'function' ? ctx.get('llm') : null } catch { svc = null }
+      if (!svc && ctx && ctx.llm) svc = ctx.llm
+      if (!svc || typeof svc.stream !== 'function') return { ok: false, code: 'UNSUPPORTED_STRUCTURED' }
+      const signal = opts && opts.signal
+      let raw = ''
+      let finished = null
+      const tools = [{ name: req.toolName, description: req.system, parameters: req.schema }]
+      const it = svc.stream({ provider, model, system: '', messages: [{ role: 'user', content: [{ type: 'text', text: req.user }] }], tools, toolChoice: req.toolChoice, maxTokens: Number(d.maxTokens) || 256, signal, purpose: 'live2d-motion-sidecar' })
+      for await (const chunk of it) {
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') raw += chunk.text
+        else if (chunk.type === 'tool-call-delta' && typeof chunk.argumentsDelta === 'string') raw += chunk.argumentsDelta
+        else if (chunk.type === 'tool-call' && chunk.arguments != null) raw += typeof chunk.arguments === 'string' ? chunk.arguments : JSON.stringify(chunk.arguments)
+        else if (chunk.type === 'finish') { finished = chunk; break }
+      }
+      if (finished && finished.reason && finished.reason.kind === 'aborted') return { ok: false, code: 'TIMEOUT' }
+      if (!raw) return { ok: false, code: 'ERROR' }
+      return { ok: true, raw }
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || String(e.message || '').toLowerCase().includes('abort'))) return { ok: false, code: 'TIMEOUT' }
+      return { ok: false, code: 'ERROR' }
+    }
+  }
+  function live2dGetSidecar() {
+    let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+    const d = c.director || {}
+    const mode = String(d.mode || 'hybrid')
+    const enabled = d.enabled === true && mode === 'sidecar'
+    const sig = JSON.stringify([enabled, mode, d.provider || '', d.model || '', d.maxCallsPerTurn, d.maxTokens, d.timeoutMs, d.supportsStructured === true])
+    if (live2dSidecar && live2dSidecarSig === sig) return live2dSidecar
+    const cfg = Object.assign({}, SIDECAR_DEFAULTS, { enabled, mode, maxCallsPerTurn: Number(d.maxCallsPerTurn) || SIDECAR_DEFAULTS.maxCallsPerTurn, thinkingTimeoutMs: Number(d.timeoutMs) || SIDECAR_DEFAULTS.thinkingTimeoutMs, maxTokens: Number(d.maxTokens) || 256, supportsStructured: d.supportsStructured === true })
+    live2dSidecar = createSidecarDirector({
+      config: cfg,
+      invoke: live2dSidecarInvoke,
+      validatePlan: (plan) => {
+        try {
+          if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return { ok: false, code: 'INVALID_PLAN' }
+          if (plan.clip && typeof plan.clip === 'object') {
+            const cat = exposureRigCatalog()
+            if (!cat || cat.ok === false) return { ok: false, code: 'RIG_UNAVAILABLE' }
+            const r = compileMotionProgram(plan.clip, cat)
+            if (!r || !r.ok) return { ok: false, code: (r && r.code) || 'INVALID_PLAN' }
+            return { ok: true, clip: r.clip }
+          }
+          if (typeof plan.quickCue === 'string') {
+            const cmd = live2dSemanticToCommand(plan.quickCue)
+            if (!cmd) return { ok: false, code: 'UNSUPPORTED_SEMANTIC' }
+            return { ok: true, action: { op: cmd.op, action: cmd.action } }
+          }
+          return { ok: false, code: 'INVALID_PLAN' }
+        } catch { return { ok: false, code: 'INVALID_PLAN' } }
+      },
+    })
+    live2dSidecarSig = sig
+    return live2dSidecar
+  }
+  function live2dQueueSidecarAction(sid, res, turn, step) {
+    try {
+      if (!res || res.status !== 'ok' || !res.action) return
+      const act = res.action
+      const source = 'director'
+      const ttlMs = Number(act.ttlMs) > 0 ? Number(act.ttlMs) : 1500
+      let item = null
+      if (act.clip && Array.isArray(act.clip.tracks)) item = { op: 'animate', clip: act.clip, priority: 1, kind: 'clip' }
+      else if (act.op === 'action' && act.action) item = { op: 'action', action: String(act.action), priority: 1, kind: 'auto' }
+      if (!item) return
+      const it = LIVE2D_ACTIONS.push(item, { source, sid, turn: turn == null ? null : turn, step: step == null ? null : step, priority: 1, ttlMs, protocolVersion: 2, via: 'sidecar' })
+      LIVE2D_METRICS.actionsBySource.director = (Number(LIVE2D_METRICS.actionsBySource.director) || 0) + 1
+      publishAvatarEvent('avatar/cue', { sessionId: sid, turn, step, payload: Object.assign({}, it, { sessionId: String(sid).slice(0, 64), turn: turn == null ? null : turn, step: step == null ? null : step }) })
+    } catch {}
+  }
+  function live2dRequestSidecar(sid, phase, visibleText, explicitActionActive, turn, step) {
+    try {
+      let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+      const d = c.director || {}
+      if (!(d.enabled === true && String(d.mode || 'hybrid') === 'sidecar')) return Promise.resolve(null)
+      const sc = live2dGetSidecar()
+      LIVE2D_METRICS.sidecar.calls += 1
+      return sc.request({ phase, sid, turn, step, visibleText: visibleText || '', explicitActionActive: explicitActionActive === true }).then((res) => {
+        try {
+          const st = String((res && res.status) || '')
+          const ec = String((res && res.errorCode) || '')
+          const sm = LIVE2D_METRICS.sidecar
+          if (st === 'ok') sm.ok = (Number(sm.ok) || 0) + 1
+          if (st === 'fallback') sm.fallback = (Number(sm.fallback) || 0) + 1
+          if (st === 'skipped') sm.skipped = (Number(sm.skipped) || 0) + 1
+          if (st === 'unavailable') sm.unavailable = (Number(sm.unavailable) || 0) + 1
+          if (st === 'explicit') sm.explicit = (Number(sm.explicit) || 0) + 1
+          if (st === 'busy') sm.busy = (Number(sm.busy) || 0) + 1
+          if (st === 'cooldown') { sm.cooldown = (Number(sm.cooldown) || 0) + 1; sm.breaker = (Number(sm.breaker) || 0) + 1 }
+          if (ec === 'TIMEOUT') sm.timeouts = (Number(sm.timeouts) || 0) + 1
+          if (ec === 'INVALID_JSON' || ec === 'INVALID_PLAN') sm.invalid = (Number(sm.invalid) || 0) + 1
+          if (ec === 'CANCELLED') sm.cancelled = (Number(sm.cancelled) || 0) + 1
+          if (ec === 'STALE' || (res && res.meta && res.meta.stale === true)) sm.stale = (Number(sm.stale) || 0) + 1
+          if (ec === 'UNSUPPORTED_STRUCTURED') sm.unsupported = (Number(sm.unsupported) || 0) + 1
+          if (ec === 'ERROR') sm.errors = (Number(sm.errors) || 0) + 1
+        } catch { /* 指标失败不影响动作下发 */ }
+        if (res && res.status === 'ok') live2dQueueSidecarAction(sid, res, turn, step)
+        return res
+      }).catch(() => { try { LIVE2D_METRICS.sidecar.errors = (Number(LIVE2D_METRICS.sidecar.errors) || 0) + 1 } catch {}; return null })
+    } catch { return Promise.resolve(null) }
+  }
+  function live2dDispatchInline(sid, action, turn, step) {
+    try {
+      if (!sid || !action || typeof action.command !== 'string') return
+      const command = action.command
+      const p = action.params && typeof action.params === 'object' ? action.params : {}
+      let cmd = null
+      if (command === 'stop') cmd = { op: 'reset', priority: 3 }
+      else if (command === 'camera') {
+        cmd = { op: 'camera', priority: 2 }
+        if (typeof p.preset === 'string') cmd.preset = p.preset
+        if (Number.isFinite(Number(p.zoom))) cmd.zoom = Number(p.zoom)
+        if (Number.isFinite(Number(p.x))) cmd.x = Number(p.x)
+        if (Number.isFinite(Number(p.y))) cmd.y = Number(p.y)
+        if (Number.isFinite(Number(p.durationMs))) cmd.durationMs = Number(p.durationMs)
+      } else if (command === 'stage') {
+        cmd = { op: 'stage', priority: 2 }
+        if (Number.isFinite(Number(p.x))) cmd.x = Number(p.x)
+        if (Number.isFinite(Number(p.y))) cmd.y = Number(p.y)
+        if (Number.isFinite(Number(p.scale))) cmd.scale = Number(p.scale)
+        if (Number.isFinite(Number(p.durationMs))) cmd.durationMs = Number(p.durationMs)
+      } else {
+        cmd = { op: 'action', action: command, priority: 2 }
+        if (Number.isFinite(Number(p.amp))) cmd.amp = Math.max(0, Math.min(1, Number(p.amp)))
+        if (Number.isFinite(Number(p.durationMs))) cmd.durationMs = Math.max(0, Math.min(8000, Number(p.durationMs)))
+      }
+      const ttlMs = command === 'stop' ? 15000 : 1500
+      const it = LIVE2D_ACTIONS.push(cmd, { source: 'inline', sid, turn: turn == null ? null : turn, step: step == null ? null : step, priority: cmd.priority || 2, ttlMs, protocolVersion: 2 })
+      LIVE2D_METRICS.actionsBySource.inline = (Number(LIVE2D_METRICS.actionsBySource.inline) || 0) + 1
+      LIVE2D_METRICS.inline.accepted = (Number(LIVE2D_METRICS.inline.accepted) || 0) + 1
+      if (live2dDirector) { try { live2dDirector.recordAction(sid, { source: 'inline', op: command, seq: it.seq, controlSummary: command }) } catch {} }
+      try { markLive2dUsed(sid, command === 'smile' || command === 'heart' || command === 'wave') } catch {}
+      publishAvatarEvent('avatar/cue', { sessionId: sid, turn: turn == null ? null : turn, step: step == null ? null : step, payload: Object.assign({}, it, { sessionId: String(sid).slice(0, 64), turn: turn == null ? null : turn, step: step == null ? null : step }) })
+    } catch {}
+  }
+  function live2dInlineOutboundActive(sid) {
+    try {
+      if (!sid) return false
+      const f = live2dFeatureFlags()
+      if (!f.inlineMarkers) return false
+      const store = getStore()
+      const st = store[sid] || {}
+      if (!isActiveSession(sid, store) || st.rational) return false
+      if (isTalkActive(sid) || isBranchSession(sid)) return false
+      return true
+    } catch { return false }
+  }
+  // E3：经宿主正式出站钩子 llm/stream（@mode waterfall）在文本进入 agent-loop 之前过滤标记。
+  // 仅处理主对话请求（带 sessionId 且 purpose 为空）；旁路辅助模型调用原样透传。
+  function installLive2dInlineOutboundHook() {
+    try {
+      if (typeof ctx.on !== 'function') return false
+      ctx.on('llm/stream', (options, next) => {
+        let active = false
+        let sid = ''
+        try {
+          sid = options && options.sessionId != null ? String(options.sessionId) : ''
+          active = !!(sid && options && options.purpose === undefined && live2dInlineOutboundActive(sid))
+        } catch { active = false }
+        const source = next()
+        if (!active) return source
+        const ws = workStates.get(sid) || {}
+        const turn = ws && ws.turn != null && Number.isFinite(Number(ws.turn)) ? Number(ws.turn) : null
+        return transformInlineOutboundStream(source, {
+          onAction: (action) => { try { live2dDispatchInline(sid, action, turn, null) } catch { /* 动作失败不影响文本 */ } },
+          onRejected: () => { try { LIVE2D_METRICS.inline.rejected = (Number(LIVE2D_METRICS.inline.rejected) || 0) + 1 } catch { /* ignore */ } },
+        })
+      }, { global: true, prepend: true })
+      return true
+    } catch { return false }
+  }
+  function live2dOnAssistantFrame(payload) {
+    try {
+      const frame = payload && payload.frame
+      const agent = payload && payload.agent
+      const sid = agent ? sessionKey(agent) : ''
+      if (!frame || !sid) return payload
+      if (isTalkActive(sid) || isBranchSession(sid)) return payload
+      const _store = getStore(); const _st = _store[sid] || {}
+      if (!isActiveSession(sid, _store) || _st.rational) return payload
+      const ft = String(frame.type || '')
+      const turnNum = Number(frame.turn)
+      const turn = Number.isFinite(turnNum) ? turnNum : undefined
+      if (ft === 'start') {
+        live2dVisibleBuf.set(sid, '')
+        driveLive2dDirector('assistant-start', sid, { turn })
+        return payload
+      }
+      if (ft === 'chunk' && frame.chunk && typeof frame.chunk === 'object') {
+        const ch = frame.chunk
+        if (ch.type === 'text-delta' && typeof ch.text === 'string' && ch.text) {
+          // 文本已由 llm/stream 正式钩子过滤；这里只做可见缓冲/导演相位，不再假装改写宿主帧。
+          const visible = ch.text
+          const prev = live2dVisibleBuf.get(sid) || ''
+          const next = (prev + visible).slice(-8000)
+          live2dVisibleBuf.set(sid, next)
+          driveLive2dDirector('text-delta', sid, { turn, visibleText: visible })
+          if (/[。！？!?；;\n]/.test(visible.slice(-2))) {
+            try {
+              let c = {}; try { c = loadConfig().live2d || {} } catch { c = {} }
+              const d = c.director || {}
+              if (d.enabled === true && String(d.mode || 'hybrid') === 'sidecar') {
+                const led = live2dDirector ? live2dDirector.getState(sid) : null
+                const explicit = !!(led && led.used && led.history && led.history.slice(-1).some((h) => h && (h.source === 'llm' || h.source === 'inline')))
+                live2dRequestSidecar(sid, 'speaking', next.slice(-600), explicit, turn, frame.step).catch(() => {})
+              }
+            } catch {}
+          }
+          return payload
+        }
+        if (streamChunkIsTool(ch)) driveLive2dDirector('tool-call', sid, { turn })
+        return payload
+      }
+      if (ft === 'end') {
+        driveLive2dDirector('tts-end', sid, { turn })
+        return payload
+      }
+    } catch {}
+    return payload
+  }
+  // 必须在本函数定义之后执行（函数声明会提升，但这里紧跟定义保持阅读顺序）。
+  inlineOutboundHookReady = installLive2dInlineOutboundHook()
+  let exposureRigCache = null
+  function exposureRigCatalog() {
+    try {
+      const rtAt = Number(LIVE2D_RUNTIME_PARAMS.at) || 0
+      if (exposureRigCache && exposureRigCache.rtAt === rtAt) return exposureRigCache.catalog
+      const cat = loadRigCatalog({ assetsDir: LIVE2D_ASSET_DIR, runtimeParams: LIVE2D_RUNTIME_PARAMS.params || [] })
+      exposureRigCache = { rtAt, catalog: cat }
+      return cat
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+  }
+  function runExposureLive2dRig(args) {
+    const cat = exposureRigCatalog()
+    if (!cat || cat.ok === false) return { ok: false, code: 'RIG_UNAVAILABLE', error: '模型画像不可读：' + String((cat && cat.error) || 'model files missing'), hint: '旧 op（list/action/expression/emotion/perform/camera/stage/params/reset）仍可用' }
+    const a = args && typeof args === 'object' ? args : {}
+    const detail = ['summary', 'full', 'references'].includes(String(a.detail || '')) ? String(a.detail) : 'summary'
+    const opts = { detail, group: a.group || a.rigGroup || undefined, limit: Number.isFinite(Number(a.limit)) ? Number(a.limit) : undefined, offset: Number.isFinite(Number(a.offset)) ? Number(a.offset) : undefined }
+    return summarizeRig(cat, opts)
+  }
+  async function runExposureLive2dAnimate(args, exec) {
+    const a = args && typeof args === 'object' ? args : {}
+    const sid = sessionKey(exec && exec.agent)
+    const dryRun = a.dryRun === true
+    const turn = currentTurnOf(sid)
+    const attemptKey = exposureAnimateAttemptKey(sid, turn)
+    let attemptsUsed = 0
+    if (!dryRun) {
+      // E7：入口先按 sid 清掉旧 turn，再检查上限并计数；校验失败/未入队也消耗当次尝试。
+      pruneExposureAnimateAttemptsForSid(sid, attemptKey)
+      const attempts = Number(LIVE2D_ANIMATE_ATTEMPTS.get(attemptKey) || 0)
+      if (attempts >= LIVE2D_ANIMATE_MAX_ATTEMPTS) {
+        return { ok: false, code: 'E_ANIMATE_LIMIT', validation: { status: 'rejected', code: 'E_ANIMATE_LIMIT', retry_reason: '本轮 animate 已尝试 ' + LIVE2D_ANIMATE_MAX_ATTEMPTS + ' 次（含校验失败），已达上限；请改用 op=action/perform/emotion，或交给运行时/导演兜底', path: '' }, attemptsRemaining: 0, hint: '未入队；本轮 animate 尝试次数已用尽' }
+      }
+      attemptsUsed = attempts + 1
+      LIVE2D_ANIMATE_ATTEMPTS.set(attemptKey, attemptsUsed)
+      try { if (LIVE2D_TURN.has(String(sid))) LIVE2D_TURN.get(String(sid)).animateAttempts = attemptsUsed } catch {}
+    }
+    const attemptsRemaining = Math.max(0, LIVE2D_ANIMATE_MAX_ATTEMPTS - attemptsUsed)
+    const finish = (r, retryHint) => {
+      if (dryRun) return r
+      r.attemptsRemaining = attemptsRemaining
+      if (retryHint) r.hint = exposureAnimateRetryHint(attemptsRemaining)
+      return r
+    }
+    let cfg = {}; try { cfg = loadConfig() } catch { cfg = {} }
+    const free = (cfg.live2d && cfg.live2d.freeMotion) || {}
+    const enabled = free.enabled === true
+    const mixerEnabled = !!(cfg.live2d && cfg.live2d.clipMixer && cfg.live2d.clipMixer.enabled === true)
+    if (!dryRun && !enabled) return finish({ ok: false, code: 'FEATURE_DISABLED', validation: { status: 'rejected', code: 'FEATURE_DISABLED', retry_reason: 'op=animate 未开启（live2d.freeMotion.enabled=false）；可继续用 op=action/perform/emotion/camera/stage，或让负责人启用后再试。' }, hint: '未入队' }, false)
+    if (!dryRun && !mixerEnabled) return finish({ ok: false, code: 'FEATURE_DISABLED', validation: { status: 'rejected', code: 'FEATURE_DISABLED', retry_reason: '客户端 clipMixer 回退开关关闭（live2d.clipMixer.enabled=false）；请启用新混合器或改用 op=action/perform/camera/stage。' }, hint: '未入队' }, false)
+    const cat = exposureRigCatalog()
+    if (!cat || cat.ok === false) return finish({ ok: false, code: 'RIG_UNAVAILABLE', validation: { status: 'rejected', code: 'RIG_UNAVAILABLE', retry_reason: '模型画像不可读：' + String((cat && cat.error) || 'model files missing') }, hint: '未入队；旧 op 仍可用' }, false)
+    let result = null
+    try {
+      if (Array.isArray(a.cues)) result = compileRealtimeCues({ cues: a.cues }, cat)
+      else if (a.program && typeof a.program === 'object') result = compileMotionProgram(a.program, cat)
+      else return finish({ ok: false, code: 'SCHEMA_INVALID', validation: { status: 'rejected', code: 'SCHEMA_INVALID', retry_reason: 'animate 需要 program（MotionProgram 对象）或 cues（1..3 条实时 cue）', path: 'program' }, hint: '未入队' }, true)
+    } catch (e) {
+      return finish({ ok: false, code: 'SCHEMA_INVALID', validation: { status: 'rejected', code: 'SCHEMA_INVALID', retry_reason: '程序无法解析：' + String((e && e.message) || e).slice(0, 160), path: '' }, hint: '未入队' }, true)
+    }
+    if (!result || !result.ok) {
+      const v = { status: 'rejected', code: (result && result.code) || 'SCHEMA_INVALID', retry_reason: (result && (result.retry_reason || result.hint)) || 'MotionProgram 校验失败', path: (result && result.path) != null ? result.path : '' }
+      live2dMetricBump('validationReject', v.code)
+      for (const k of ['availableControls', 'supportedProps', 'cueIndex', 'code', 'detail']) if (result && result[k] !== undefined && k !== 'code') v[k] = result[k]
+      return finish({ ok: false, code: v.code, validation: v, hint: '未入队' }, true)
+    }
+    const clips = Array.isArray(result.clips) ? result.clips : [result.clip]
+    if (!clips.length || clips.some(c => !c || !Array.isArray(c.tracks))) return finish({ ok: false, code: 'SCHEMA_INVALID', validation: { status: 'rejected', code: 'SCHEMA_INVALID', retry_reason: '编译器未返回可执行 clip', path: 'program' }, hint: '未入队' }, true)
+    if (dryRun) {
+      return { ok: true, dryRun: true, validation: { status: 'ok' }, summary: clips.map(c => ({ name: c.name || '', durationMs: c.durationMs, priority: c.priority, tracks: (c.tracks || []).length, stageTracks: (c.stageTracks || []).length, cameraTracks: (c.cameraTracks || []).length, events: (c.events || []).length })), clientConnected: !!(Date.now() - LIVE2D_CLIENT.at < 5000), freeMotionEnabled: enabled, hint: 'dryRun 只校验与编译预演：不入队、不触发客户端动作、不写任何文件' }
+    }
+    const cap = LIVE2D_CLIENT_CAPABILITIES
+    const supports = Array.isArray(cap.supports) ? cap.supports : []
+    const connected = (Date.now() - LIVE2D_CLIENT.at) < 5000 && (Date.now() - cap.at) < 5000 && Number(cap.protocolVersion || 0) >= 2 && supports.includes('clipMixer')
+    if (!connected) return finish({ ok: false, code: 'E_CLIENT_UNSUPPORTED', validation: { status: 'rejected', code: 'E_CLIENT_UNSUPPORTED', retry_reason: '当前客户端未连接或未上报 clipMixer / protocolVersion>=2；请刷新 DSH 页面加载新客户端，或改用 op=action/perform/params' }, clientConnected: (Date.now() - LIVE2D_CLIENT.at) < 5000, hint: '未入队；旧 op 仍可用' }, false)
+    const seqs = []; let delay = 0; let total = 0
+    for (const clip of clips) {
+      const dur = Number(clip.durationMs) || 0
+      const ttlMs = 15000
+      const it = LIVE2D_ACTIONS.push({ op: 'animate', clip: clip, kind: 'clip', priority: Number.isFinite(Number(clip.priority)) ? Number(clip.priority) : 2, protocolVersion: 2, ttlMs: ttlMs, delayMs: delay }, { source: 'tool', turn: turn == null ? null : turn, step: 1, ttlMs: ttlMs, protocolVersion: 2, delayMs: delay })
+      seqs.push(it.seq); total += dur; delay += dur
+    }
+    live2dMetricBump('actionsBySource', 'llm')
+    if (sid) {
+      markLive2dUsed(sid, clips.some(c => (c.events || []).some(e => e && e.op === 'emotion')))
+      try { if (LIVE2D_TURN.has(String(sid))) LIVE2D_TURN.get(String(sid)).animateAttempts = attemptsUsed } catch {}
+      try { if (live2dDirectorEnabled()) ensureLive2dDirector().recordAction(sid, { source: 'llm', op: 'animate', seq: seqs[0], controlSummary: clips[0].name || 'animate' }) } catch {}
+    }
+    return {
+      ok: true,
+      queued: { seq: seqs[0], seqs: seqs, op: 'animate', name: clips[0].name || (a.program && a.program.name) || 'animate', durationMs: total, priority: clips[0].priority == null ? 2 : clips[0].priority },
+      validation: { status: 'ok' },
+      clientConnected: true,
+      clientCapabilities: { protocolVersion: cap.protocolVersion, supports: supports.slice() },
+      attemptsRemaining: attemptsRemaining,
+      hint: '已入队；客户端经推送/800ms 轮询取走执行；实际渲染完成以客户端 ack 为准（入队回执不等于已渲染）',
+    }
+  }
 
-  ctx.tools.register({
-    name: 'lysmor_capabilities',
-    description: '只读能力快照：本插件在宿主里实际拿到了哪些服务（systemPrompt / tools / llm / attachments / credentials / webServer / agents）、配置是否可读、outbox 积压与 primary 会话。缺哪个面就以哪个面为准降级，不猜测。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+  function runExposureLive2dWorkshop(args, exec) {
+    try {
+      const a = args && typeof args === 'object' ? args : {}
+      let cfg = {}; try { cfg = loadConfig() } catch { cfg = {} }
+      const enabled = !!(cfg.live2d && cfg.live2d.workshop && cfg.live2d.workshop.enabled === true)
+      if (!enabled) return { ok: false, code: 'FEATURE_DISABLED', retry_reason: 'op=workshop 未开启（live2d.workshop.enabled=false）', hint: '未读写本机工坊存储' }
+      const w = a.workshop && typeof a.workshop === 'object' ? a.workshop : a
+      const action = String(w.action || 'list').toLowerCase()
+      const cat = exposureRigCatalog()
+      if (!cat || cat.ok === false) return { ok: false, code: 'RIG_UNAVAILABLE', error: '模型画像不可读：' + String((cat && cat.error) || 'model files missing') }
+      const ws = live2dGetWorkshop()
+      const modelId = String(cat.modelId || LIVE2D_MODEL_ID)
+      const modelHash = String(cat.modelHash || '')
+      if (action === 'list') return ws.list({ includeDisabled: w.includeDisabled === true, modelId, modelHash: modelHash || undefined, catalog: cat })
+      if (action === 'stats') return ws.stats()
+      if (action === 'save') return ws.save({ name: w.name, program: w.program || a.program, modelId, modelHash: modelHash || undefined, catalog: cat })
+      if (action === 'repair') return ws.repair()
+      const id = String(w.id || '')
+      if (action === 'preview' || action === 'load') {
+        const r = action === 'preview' ? ws.preview({ id, modelId, modelHash: modelHash || undefined, catalog: cat }) : ws.load({ id, modelId, modelHash: modelHash || undefined, catalog: cat })
+        if (r && r.ok && action === 'preview' && w.play !== false) {
+          try {
+            const mixer = !!(cfg.live2d && cfg.live2d.clipMixer && cfg.live2d.clipMixer.enabled === true)
+            const cap = LIVE2D_CLIENT_CAPABILITIES
+            const connected = live2dClientOnline() && Number(cap.protocolVersion || 0) >= 2 && Array.isArray(cap.supports) && cap.supports.includes('clipMixer')
+            if (mixer && connected && r.clip) {
+              const sid = sessionKey(exec && exec.agent)
+              const it = LIVE2D_ACTIONS.push({ op: 'animate', clip: r.clip, priority: Number.isFinite(Number(r.clip.priority)) ? Number(r.clip.priority) : 2, kind: 'clip' }, { source: 'tool', turn: currentTurnOf(sid), ttlMs: 15000, protocolVersion: 2 })
+              r.queued = { seq: it.seq, op: 'animate' }
+              LIVE2D_METRICS.actionsBySource.llm = (Number(LIVE2D_METRICS.actionsBySource.llm) || 0) + 1
+            } else r.hint = '预览未入队：需要开启 clipMixer 且新客户端握手在线'
+          } catch {}
+        }
+        return r
+      }
+      if (action === 'delete') return ws.delete({ id, modelId })
+      if (action === 'disable') return ws.disable({ id, modelId })
+      if (action === 'enable') return ws.enable({ id, modelId, modelHash: modelHash || undefined, catalog: cat })
+      if (action === 'export') return ws.exportMotion3({ id, modelId, modelHash: modelHash || undefined, catalog: cat, outDir: String(w.outDir || '') })
+      return { ok: false, code: 'SCHEMA_INVALID', error: '未知 workshop action：' + action }
+    } catch (e) { return { ok: false, code: 'WORKSHOP_ERROR', error: String((e && e.message) || e).slice(0, 200) } }
+  }
+
+  const EXPOSURE_HANDLERS = Object.create(null)
+  try {
+    const callHandlers = createCallToolHandlers({ ctx, stateDir: STATE_DIR, sessionState: { getStore, saveStore }, registerCleanup: (fn) => { if (typeof fn === 'function') cleanupCallDelegations = fn } })
+    for (const [n, h] of Object.entries(callHandlers)) EXPOSURE_HANDLERS[n] = h
+  } catch (e) { try { safeLog('warn', '[lysmor-call] 初始化管理工具处理器失败：' + String((e && e.message) || e)) } catch {} }
+
+  EXPOSURE_HANDLERS.lysmor_capabilities = async function () {
       const has = (n) => { try { return Boolean(typeof ctx.get === 'function' ? ctx.get(n) : null) } catch { return false } }
       const cf = configFault()
       const caps = {
@@ -3424,24 +4171,11 @@ export function apply(ctx) {
         protocol: protocolSnapshot(),
         cue: cache.cue,
         llmProxy: cache.llmProxy,
+        exposure: (() => { let c = {}; try { c = loadConfig() } catch { c = {} } return Object.assign({}, manifestSummary(EXPOSURE_MANIFEST), { scopeMode: normalizeExposureConfig(c).scopeEnforcement }) })(),
       }
       return JSON.stringify(caps, null, 2)
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_send',
-    description: '可选辅助：把一条发言经 INT-001 桥发给 Lysmor 鱼脑并取回一条独立的鱼脑回复（NDJSON 帧序 t/img/voice/art/done；富事件只报数量）。日常对话直接在 DSH 会话内由她本人思考回应，不需要调用本工具；仅在用户明确要求询问鱼脑或核对后台状态时使用。三段超时：连接 3s、首帧 30s、帧间 15s，总 60s。',
-    parameters: {
-      type: 'object',
-      properties: {
-        text: { type: 'string', description: '发给鱼脑的发言文本（原样透传，不解析触发词）。' },
-        image_b64: { type: 'string', description: '可选：base64 图片（带图轮次）。' },
-      },
-      required: ['text'],
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args) {
+    }
+    EXPOSURE_HANDLERS.lysmor_send = async function (args) {
       const frames = []
       const b = await withBase()
       const token = await tokenOf()
@@ -3467,21 +4201,15 @@ export function apply(ctx) {
         if (imgN) parts.push('贴纸/图片×' + imgN)
         if (voiceN) parts.push('语音×' + voiceN)
         if (artN) parts.push('画作×' + artN)
-        extras = '\n【附带事件】' + parts.join('、') + '（载荷已略；完整 NDJSON 帧可经 /api/lysmor/send 获取）'
+        extras = contextText('ctx.volatile.attached-events', { parts: parts.join('、') }, { scope: 'bound' })
       }
       if (text) return text + extras
       const raw = frames.filter(fr => fr.frame === 'raw').map(fr => String(fr.line || '')).join('\n').slice(0, 400)
       if (raw) return '桥返回非 NDJSON 内容：' + raw
       if (extras) return '（本次无文本帧）' + extras
       return '(桥返回空回复：无文本帧也无错误帧，请用 lysmor_health 确认桥状态)'
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_health',
-    description: '探测 Lysmor 鱼脑桥：可达性、mode=standalone 校验与主动性活性，合成三态灯（绿/黄/红）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    }
+    EXPOSURE_HANDLERS.lysmor_health = async function () {
       // E-14：描述承诺「三态灯（绿/黄/红）」，但桥不可达/模式不符时 bridgeCall 直接抛，
       // 调用方永远拿不到「红」——只能看到异常。这里把失败渲染成红灯 + 原因（如实，不静默）。
       let r
@@ -3497,18 +4225,8 @@ export function apply(ctx) {
       return r.triState === 'green' && p.live === true
         ? '绿：栈活且主动性活' + detail
         : r.triState === 'yellow' ? '黄：栈活但主动性死' + detail : '红：桥不可达或模式不符' + detail
-    },
-  })
- ctx.tools.register({
-   name: 'lysmor_push',
-    description: '增量拉取她的主动消息与提醒推送（since 游标，at-least-once）。since 缺省/0 = 只返回当前最大 seq 用于初始化，不回放历史。',
-   parameters: {
-     type: 'object',
-      properties: { since: { type: 'number', description: '上次游标（seq）。0 或缺省=只初始化到当前最大 seq，不回放历史。' } },
-     additionalProperties: false,
-   },
-   output: toolOutput,
-   async execute(args) {
+    }
+   EXPOSURE_HANDLERS.lysmor_push = async function (args) {
       // E-13：描述里的「0/缺省=从当前最大 seq 初始化（不回放历史）」以前没实现，
       // 实际会返回全部历史。现在按描述实现：缺省只给游标，不回放。
       const raw = args.since
@@ -3521,29 +4239,12 @@ export function apply(ctx) {
       const r = await bridgeCall((b, t) => pushSince(b, t, since), 'push')
       const items = Array.isArray(r.items) ? r.items : []
       return items.length ? items.map(i => '[' + i.seq + '] ' + i.text).join('\n') : '(无新推送)'
-   },
- })
-  ctx.tools.register({
-    name: 'lysmor_doodles',
-    description: '读取她最新的简笔画（无参）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+   }
+    EXPOSURE_HANDLERS.lysmor_doodles = async function () {
       const r = await bridgeCall((b, t) => latestDoodle(b, t), 'doodles')
       return JSON.stringify(r).slice(0, 2000)
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_rational_mode',
-    description: '绝对理智模式开关（仅当前会话）：用户要求开启/关闭/查询时调用。on=开启纯理性任务执行（无情感化表达、直接给结论）；off=关闭；status=查询当前状态。',
-    parameters: {
-      type: 'object',
-      properties: { action: { type: 'string', enum: ['on', 'off', 'status'], description: 'on | off | status' } },
-      required: ['action'],
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args, exec) {
+    }
+    EXPOSURE_HANDLERS.lysmor_rational_mode = async function (args, exec) {
       const sid = sessionKey(exec?.agent)
       if (!sid) throw new Error('无法识别当前会话，无法切换绝对理智模式。')
       const action = String(args.action || 'status').toLowerCase()
@@ -3551,70 +4252,34 @@ export function apply(ctx) {
       if (action === 'on' || action === 'off') {
         st.rational = action === 'on'
         saveStore()
+        try { syncExposureAgent(exec && exec.agent) } catch { /* ignore */ }
       }
       const now = !!st.rational
       return action === 'status'
         ? (now ? '绝对理智模式：当前会话已开启。' : '绝对理智模式：当前会话未开启。')
         : (now ? '绝对理智模式已开启（仅本会话）：直接给结论、禁情感化表达。' : '绝对理智模式已关闭（本会话），恢复正常表达。')
-    },
-  })
+    }
 
   // ---- T-005..T-011: bridge 全量工具面（Q3「桥上有什么就注册什么」，2026-12-15）----
-  ctx.tools.register({
-    name: 'lysmor_today',
-    description: '读取她今天的摘要快照（鱼脑 /api/today-summary：当日醒来/经历/情绪等汇总）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    EXPOSURE_HANDLERS.lysmor_today = async function () {
       const r = await bridgeCall((b, t) => todaySummary(b, t), 'today-summary')
       return JSON.stringify(r).slice(0, 2000)
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_proactive',
-    description: '读取她的主动性循环状态（鱼脑 /api/proactive-status：live/心跳/上次触发等；诊断 state_stale 用）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    }
+    EXPOSURE_HANDLERS.lysmor_proactive = async function () {
       const r = await bridgeCall((b, t) => proactiveStatus(b, t), 'proactive-status')
       return JSON.stringify(r).slice(0, 1500)
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_alert',
-    description: '读取她的生命健康警报（鱼脑 /api/system-alert：active/status/text；无警报时如实返回 ok）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    }
+    EXPOSURE_HANDLERS.lysmor_alert = async function () {
       const r = await bridgeCall((b, t) => systemAlert(b, t), 'system-alert')
-      if (r && r.active) return '【警报】' + String(r.text || r.status || '未知警报')
+      if (r && r.active) return contextText('ctx.tool.health-alert', { text: String(r.text || r.status || '未知警报') })
       return '当前无系统警报（status=' + String((r && r.status) || 'ok') + '）'
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_screen',
-    description: '读取她「看一眼」屏幕后写下的笔记（鱼脑 /api/screen：她主动观察用户屏幕的描述，非实时截屏）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    }
+    EXPOSURE_HANDLERS.lysmor_screen = async function () {
       const r = await bridgeCall((b, t) => screenNote(b, t), 'screen')
       const text = String((r && r.text) || '').trim()
       return text || '（屏幕笔记为空：她最近没有写下屏幕观察。来源：鱼脑 /api/screen，ok=' + String(r && r.ok) + '）'
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_see',
-    description: '看对方/屏幕（实时视觉）：视频通话中请求页面立刻抓取一帧经用户授权的摄像头或屏幕共享画面（用户在视频通话里点了共享屏幕时优先屏幕），交给宿主多模态模型生成第一人称观察并返回给你。用户问「你看见我了吗/看看我/我现在的样子」或你想确认对方状态时调用。只在视频通话进行中且控制会话可用；没有收到画面或模型失败会如实说明，绝不假装看见。插件不保存原始帧、只保留文字观察；帧会交给宿主 attachments/多模态模型服务处理，其存储遵循宿主策略。帧上限 512KB（前端 320×240 JPEG）。',
-    parameters: {
-      type: 'object',
-      properties: {
-        question: { type: 'string', description: '可选：你想从画面里确认什么（例如“对方在笑吗/穿了什么颜色的衣服”）；缺省=自然描述你看到的。' },
-        fresh: { type: 'boolean', description: '是否要求页面新抓一帧，默认 true；false 时优先返回最近一次观察。' },
-      },
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args, exec) {
+    }
+    EXPOSURE_HANDLERS.lysmor_see = async function (args, exec) {
       const sid = sessionKey(exec?.agent)
       if (!callHub) return '通话控制面未初始化，无法看摄像头画面。'
       try { await callHub.state() } catch {}
@@ -3644,22 +4309,8 @@ export function apply(ctx) {
       }
       const why = String((got && got.error) || (last && last.error) || '等待画面超时').slice(0, 160)
       return '没有收到可用画面（' + why + '）：可能对方未开启视频画面、摄像头权限被拒，或宿主视觉模型调用失败。如实告诉对方你现在看不到，不要假装看见。'
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_draw',
-    description: '请她画一幅画（鱼脑 POST /api/draw：idea=画什么，title=标题）。服务端预算最长 900s；生图后端（ComfyUI）未安装时会如实报错——那是环境阻塞，不是她拒绝。',
-    parameters: {
-      type: 'object',
-      properties: {
-        idea: { type: 'string', description: '画的内容描述。' },
-        title: { type: 'string', description: '可选：画作标题。' },
-      },
-      required: ['idea'],
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args) {
+    }
+    EXPOSURE_HANDLERS.lysmor_draw = async function (args) {
       // 预检（2026-12-16）：出画路径改由插件配置的 art 段驱动。后端压根没配也没在跑时，
       // 直接把「怎么配」说清楚，而不是让用户等一次完整的失败往返。
       const cfg = loadConfig()
@@ -3680,14 +4331,8 @@ export function apply(ctx) {
       } catch (e) {
         return '出画失败（如实报错，不是她拒绝）：' + String((e && e.message) || e).slice(0, 400)
       }
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_state',
-    description: '读取她此刻的生理/情绪状态（生命面板 8005 /api/state 实时值；端点不可达回落读 life_state.json；只读）。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute() {
+    }
+    EXPOSURE_HANDLERS.lysmor_state = async function () {
       const roots = dataRoots()
       let life = await fetchLifeState({ port: Number(process.env.LYSMOR_LIFEVIZ_PORT) || 8005 })
       if (!life.ok) {
@@ -3695,8 +4340,7 @@ export function apply(ctx) {
         if (fileRes.ok) life = fileRes
       }
       return renderLifeDigest(life)
-    },
-  })
+    }
   function runMemoryCli(script, cliArgs, timeoutMs = 30000) {
     return new Promise((resolve) => {
       const bins = process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]]
@@ -3718,23 +4362,7 @@ export function apply(ctx) {
       next(null)
     })
   }
-  ctx.tools.register({
-    name: 'lysmor_memory',
-    description: '检索与维护她的长期记忆（livingmemory.db documents 表）。action=search/find：按 FTS5/关键词检索（q=关键词；不带 q 返回最近条目；过滤 archived/deleted/forgotten，按重要度/新近/长期事实综合排序）。action=correct：纠正一条记忆（id=旧记忆 id，text=新内容），旧条目归档留底并写入新条目（source=memory_correct）。action=forget：按用户要求永久遗忘一条记忆（id），经统一写者删除并同步移除 FTS。图谱召回在鱼脑服务端；search 只读，correct/forget 只通过受控 memory_correct CLI + memory_writer 写入，绝不绕过写者。涉及隐私/他人信息或用户未明确要求时不得擅自纠正或遗忘。',
-    parameters: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['search', 'find', 'correct', 'forget'], description: 'search/find（默认）| correct（纠正）| forget（永久遗忘）' },
-        q: { type: 'string', description: 'search/find 的检索关键词（FTS5 + 子串 + 内容词；大小写不敏感）。缺省=最近记忆。' },
-        limit: { type: 'number', description: 'search/find 最多返回条数（默认 10，上限 50）。' },
-        id: { type: 'number', description: 'correct/forget：要修改的记忆条目数字 id（来自 search 结果行首 [id]）。' },
-        text: { type: 'string', description: 'correct：修正后的新内容（最多 4000 字）。' },
-        why: { type: 'string', description: 'correct/forget：原因说明（最多 200 字，留痕可审计）。' },
-      },
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args) {
+    EXPOSURE_HANDLERS.lysmor_memory = async function (args) {
       const roots = dataRoots()
       const action = String((args && args.action) || 'search').toLowerCase()
       if (action === 'correct' || action === 'forget') {
@@ -3766,14 +4394,8 @@ export function apply(ctx) {
         const tail = tags.length ? ' — ' + tags.join(' / ') : ''
         return '[' + it.id + '] ' + String(it.text).replace(/\s+/g, ' ').slice(0, 200) + tail
       }).join('\n')
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_persona',
-    description: '只读查看她的人格卡（鱼脑身份文件：identity / anchor / traits / beliefs / origin events）与当前会话的注入状态（稳定前缀 + 每步易变）。绝不写身份文件。',
-    parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: toolOutput,
-    async execute(_args, exec) {
+    }
+    EXPOSURE_HANDLERS.lysmor_persona = async function (_args, exec) {
       const sid = sessionKey(exec?.agent)
       const st = (getStore()[sid]) || {}
       const roots = dataRoots()
@@ -3790,31 +4412,9 @@ export function apply(ctx) {
         + '性格：' + p.traits.map(t => t.label + ' ' + t.value).join(' / ') + '\n'
         + '信念：' + p.beliefs.map(b => b.proposition).join(' / ') + '\n'
         + '来处：' + p.origins.map(o => '[' + o.kind + '] ' + o.text).join(' / ')
-    },
-  })
+    }
 
-  ctx.tools.register({
-    name: 'lysmor_voice',
-    description: '她的语音面（小米 MiMo）：action=status 查看语音配置状态（是否缺 Key/当前模式/情绪）；action=emotion 设置或清除当前会话的情绪语气（如 gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，同时联动 Live2D 表情，并影响之后流式朗读的语气）；speak 把文本合成到本地音频文件（遵循音色模式 design/clone/preset，可带 emotion 与 style）；preview 用音色描述试听；transcribe 识别本地 wav/mp3。语音不生成回复文本、不写对话。',
-    parameters: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', description: 'status | emotion | speak | transcribe | preview' },
-        text: { type: 'string', description: 'speak：要朗读的文本；preview：试听文本（可空）' },
-        prompt: { type: 'string', description: 'preview：音色描述（缺省用她的内置音色描述）' },
-        file: { type: 'string', description: 'transcribe：插件状态目录内的本地音频文件绝对路径（仅 wav/mp3，≤10MB；越界路径会被拒绝）' },
-        style: { type: 'string', description: '可选：风格标签，如「温柔」' },
-        emotion: { type: 'string', description: '可选：情绪 id/中文（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love）；action=emotion 时设为当前会话语气，空串=清除' },
-        intensity: { type: 'number', description: '可选：情绪强度 0..1，缺省 0.6' },
-        mode: { type: 'string', description: '可选：覆盖音色模式 design | clone | preset（缺省用配置）' },
-        voice: { type: 'string', description: '可选：preset 模式的预置音色名' },
-        cloneRef: { type: 'string', description: '可选：clone 模式的参考音频 data URL 或本地文件路径' },
-      },
-      required: ['action'],
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args, exec) {
+    EXPOSURE_HANDLERS.lysmor_voice = async function (args, exec) {
       const cfg = loadConfig()
       const action = String(args.action || 'status')
       const sid = sessionKey(exec?.agent)
@@ -3878,49 +4478,23 @@ export function apply(ctx) {
         return r.ok ? r.text : ('语音识别失败（如实说明）：' + r.error)
       }
       return '未知 action：' + action + '（可用 status/emotion/speak/transcribe/preview）'
-    },
-  })
-  ctx.tools.register({
-    name: 'lysmor_live2d',
-    description: '控制她的 Live2D 形象（DSH 里「她」的悬浮/通话形象，轮询 ≤1s 生效）。小窗是相机取景框：op=list 先查动作表、情绪表、当前模型 motion 组与表达式（canonical 名 + 中文 label）、可写参数与 camera/stage 范围。op=emotion 设置情绪（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，接受中文），同时驱动 Live2D 表情动作与该会话之后朗读的语气；op=action 播语义动作（内置参数预设或当前模型 motion 组名如 Upper Wave、招手）；op=motion 指定模型 motion 组与下标；op=expression 播放模型表情（canonical 名、中文 label 或文件名 stem 均可）；op=camera 控制取景（preset=face/bust/half/full 默认 bust 上半身近景、zoom 0.6..2.2、x/y 镜头偏移 -1..1）；op=stage 让角色在取景框内移动/缩放站位（x/y -1..1、scale 0.6..1.6）；op=perform 用 steps 数组编排 1..8 步组合动作/镜头/站位（每步可带 delayMs 0..5000）；op=params 直写任意 Cubism 参数（可带 durationMs/easing，hold=true 常驻）；op=look 控制视线与头部（x/y ∈ -1..1 或 follow=true）；op=reset 清掉表演覆盖并把镜头/站位复位到默认 bust。通话控制会话每轮回复必须至少调用一次本工具（优先 emotion），不要只说话不动；默认用 bust，叙事需要时才收进特写或让角色在框内移动。只控制形象，不生成文本、不写对话。',
-    parameters: {
-      type: 'object',
-      properties: {
-        op: { type: 'string', enum: OPS, description: 'list / emotion / action / expression / perform / motion / params / look / camera / stage / reset' },
-        action: { type: 'string', description: 'op=action 时的动作 id、中文别名，或当前模型 motionGroups 的真实组名（大小写不敏感）' },
-        emotion: { type: 'string', description: 'op=emotion 时的情绪 id 或中文（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love）' },
-        intensity: { type: 'number', description: 'op=emotion 时的情绪强度 0..1，缺省 0.6' },
-        name: { type: 'string', description: 'op=expression 时的模型表情 canonical 名或中文 label（来自 op=list 的 expressions）' },
-        steps: { type: 'array', description: 'op=perform 时的步骤数组（1..8 个命令对象，可含 op/action/emotion/preset/expression/group/look/params/camera/stage 及 preset/zoom/scale/x/y 与 delayMs 0..5000）', items: { type: 'object', additionalProperties: true } },
-        group: { type: 'string', description: 'op=motion 时的 motion 组名（来自 op=list 的 motionGroups）' },
-        index: { type: 'number', description: 'op=motion 时的组内下标，缺省 0' },
-        priority: { type: 'number', description: 'op=motion 时的动作优先级 1..3，缺省 2（0=NONE 不可播放）' },
-        params: { type: 'object', additionalProperties: { type: 'number' }, description: 'op=params 时的参数表：{"ParamAngleX":20,"ParamEyeLOpen":0.4}，最多 32 个' },
-        durationMs: { type: 'number', description: 'op=params 时的过渡时长（0..10000），缺省 600；hold=true 时缺省 0' },
-        easing: { type: 'string', enum: EASINGS, description: 'op=params 的缓动，缺省 easeOut' },
-        hold: { type: 'boolean', description: 'op=params 时是否常驻保持（不自动回落），缺省 false' },
-        preset: { type: 'string', enum: CAMERA_PRESETS, description: 'op=camera 的取景预设：face 特写 / bust 上半身近景（默认）/ half 半身 / full 全身带边距' },
-        zoom: { type: 'number', description: 'op=camera 镜头缩放 0.6..2.2（在 preset 基准上倍率，缺省 1）' },
-        scale: { type: 'number', description: 'op=stage 角色站位缩放 0.6..1.6（缺省 1）' },
-        x: { type: 'number', description: 'op=look：横向朝向 -1..1；op=camera：镜头横向偏移 -1..1（正=镜头向右看，主体左移）；op=stage：角色横向站位 -1..1（正=向右）' },
-        y: { type: 'number', description: 'op=look：纵向朝向 -1..1；op=camera：镜头纵向偏移 -1..1（正=镜头向下看，主体上移）；op=stage：角色纵向站位 -1..1（正=向下）' },
-        follow: { type: 'boolean', description: 'op=look 时是否跟随鼠标' },
-        note: { type: 'string', description: '可选：为什么做这个动作（只记在队列条目里，≤40 字）' },
-      },
-      required: ['op'],
-      additionalProperties: false,
-    },
-    output: toolOutput,
-    async execute(args, exec) {
+    }
+    EXPOSURE_HANDLERS.lysmor_live2d = async function (args, exec) {
       const sid = sessionKey(exec?.agent)
       const op = String((args && args.op) || '').trim().toLowerCase()
       if (op === 'list') return JSON.stringify(live2dListPayload(), null, 2)
+      if (op === 'rig') return JSON.stringify(runExposureLive2dRig(args), null, 2)
+      if (op === 'animate') return JSON.stringify(await runExposureLive2dAnimate(args, exec), null, 2)
+      if (op === 'workshop') return JSON.stringify(runExposureLive2dWorkshop(args, exec), null, 2)
       const n = normalizeCommand(args, live2dActionContext())
       if (!n.ok) return '命令不可用：' + n.error + '。' + describeOps()
       const it = LIVE2D_ACTIONS.push(n.item, { source: 'tool' })
+      LIVE2D_METRICS.actionsBySource.llm = (Number(LIVE2D_METRICS.actionsBySource.llm) || 0) + 1
+      if (it.op === 'reset') { try { clearExposureAnimateAttemptsForSid(sid) } catch {} }
       if (sid) {
         const explicitEmotion = it.op === 'emotion' || (it.op === 'perform' && Array.isArray(it.steps) && it.steps.some((s) => s && s.op === 'emotion' && s.emotion))
         markLive2dUsed(sid, explicitEmotion)
+        try { if (live2dDirectorEnabled()) ensureLive2dDirector().recordAction(sid, { source: 'llm', op: it.op, seq: it.seq, controlSummary: it.action || it.preset || it.emotion || it.name || it.op }) } catch {}
         if (it.op === 'emotion' && it.emotion) setVoiceEmotion(sid, String(it.emotion), it.intensity)
         if (it.op === 'perform' && Array.isArray(it.steps)) {
           const emoStep = it.steps.find((s) => s && s.op === 'emotion' && s.emotion)
@@ -3938,10 +4512,60 @@ export function apply(ctx) {
       if (it.op === 'stage') { for (const k of ['x', 'y', 'scale']) if (it[k] != null) echoed[k] = it[k] }
       const connected = (Date.now() - LIVE2D_CLIENT.at) < 5000
       return JSON.stringify({ ok: true, queued: echoed, clientConnected: connected, voiceEmotion: currentVoiceEmotion(sid) || null, voiceIntensity: currentVoiceIntensity(sid) ?? null, hint: connected
-        ? '形象在线：下一次轮询（≤1s）执行，弹窗若收起会自动打开让你看见'
-        : '形象不在线：命令保留 120s，DSH 页面刷新/弹窗挂载后（≤1s 轮询）执行' }, null, 2)
-    },
-  })
+        ? '形象在线：经推送/800ms 轮询取走执行，弹窗若收起会自动打开让你看见'
+        : '形象不在线：简单命令保留 120s，DSH 页面刷新/弹窗挂载后经推送/800ms 轮询取走执行；自动导演动作不积压' }, null, 2)
+    }
+  // ---- E2：作用域状态每次写入后同步 per-agent restriction（先释放旧 restriction 再按当前 scope 重算） ----
+  function syncExposureAgent(agent) {
+    try { if (exposurePolicy && agent && typeof exposurePolicy.syncAgent === 'function') return exposurePolicy.syncAgent(agent) } catch { /* guard 仍兜底 */ }
+    return null
+  }
+  function syncExposureForSid(sid) {
+    try {
+      const key = String(sid || '')
+      if (!key || !exposurePolicy || typeof exposurePolicy.syncAgent !== 'function') return null
+      let agent = liveAgents.get(key) || null
+      if (!agent) {
+        try {
+          const svc = typeof ctx.get === 'function' ? ctx.get('agents') : null
+          const a = svc && typeof svc.get === 'function' ? svc.get(key) : null
+          if (a) agent = a
+        } catch { /* ignore */ }
+      }
+      return agent ? exposurePolicy.syncAgent(agent) : null
+    } catch { return null }
+  }
+  function syncExposureAll() {
+    try { if (exposurePolicy && typeof exposurePolicy.syncAll === 'function') return exposurePolicy.syncAll() } catch { /* ignore */ }
+    return []
+  }
+  // ---- 模型暴露唯一源（M1）：26 个工具定义只在 src/exposure/**；统一由适配器注册/守卫/按 agent 收紧 ----
+  try {
+    const cfgForExposure = (() => { try { return loadConfig() } catch { return {} } })()
+    exposurePolicy = mountExposureTools(ctx, {
+      handlers: EXPOSURE_HANDLERS,
+      toolOutput,
+      config: cfgForExposure,
+      getCallHub: () => callHub,
+      resolveScope: (agent) => {
+        const sid = sessionKey(agent)
+        let store = {}
+        try { store = getStore() } catch { store = {} }
+        const st = (sid && store[sid]) || {}
+        let control = false
+        try { control = !!(sid && callHub && typeof callHub.isControlSession === 'function' && callHub.isControlSession(sid)) } catch { control = false }
+        let talk = false; let branch = false
+        try { talk = !!(sid && isTalkActive(sid)) } catch { talk = false }
+        try { branch = !!(sid && isBranchSession(sid)) } catch { branch = false }
+        // E2：只有「当前生效」的 bound 会话才拿 bound 工具面（非 primary 的 bound 会话不注入/不暴露）；
+        // control 会话由 isActiveSession 直接放行，且 exposureScopeFor 仍优先返回 control。
+        let activeBound = false
+        try { activeBound = !!(sid && isActiveSession(sid, store)) } catch { activeBound = false }
+        return exposureScopeFor({ sid, bound: activeBound, rational: !!st.rational, control, talk, branch })
+      },
+    })
+  } catch (e) { try { safeLog('warn', '[lysmor-exposure] 挂载失败：' + String((e && e.message) || e)) } catch {} }
+
   // ---- authenticated fetch routes (owner-only, BR-129: no bare webserver routes) ----
   const conn = Reflect.get(ctx, 'connection')
   if (conn?.fetch?.register) {
@@ -4156,8 +4780,8 @@ export function apply(ctx) {
             const u = new URL(req.url || '/', 'http://127.0.0.1')
             if (req.method === 'GET') {
               const sid = u.searchParams.get('session') || ''
-              const all = getStore(); const st = sid ? (all[sid] || {}) : {}
-              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound, control: st.control === true })
+              const all = getStore(); const view = sid ? stateSessionView(all, sid) : { rational: false, bound: false, control: false, primary: statePrimarySid(all) || null, active: false }
+              sendJson(res, 200, { ok: true, session: sid, rational: view.rational, bound: view.bound, control: view.control, primary: view.primary, active: view.active })
               return
             }
             if (req.method === 'POST') {
@@ -4167,15 +4791,17 @@ export function apply(ctx) {
               const all = getStore(); const st = all[sid] || (all[sid] = {})
               if (st.control === true && (body.bound === false || body.action === 'toggle-bound')) { sendJson(res, 409, { ok: false, error: 'Lysmor-Sessions 通话控制会话由插件托管，不能解绑', control: true }); return }
               if (typeof body.rational === 'boolean') st.rational = body.rational
-              if (typeof body.bound === 'boolean' && st.control !== true) st.bound = body.bound
               // G1：字段之间绝不互相副作用。早前「未给 rational 布尔就取反」会把
               // 只提交 {session,bound} 的绑定开关顺手翻成理智模式（人格/生命/记忆全零注入），
               // 用户点「她·开」反而得到「没有人格的她」。toggle 语义只留给显式 action。
+              if (typeof body.bound === 'boolean' && st.control !== true) stateSetBound(all, sid, body.bound)
               if (body.action === 'toggle-rational') st.rational = !st.rational
-              else if (body.action === 'toggle-bound') st.bound = !st.bound
+              else if (body.action === 'toggle-bound' && st.control !== true) stateSetBound(all, sid, !st.bound)
               if (st.control === true) st.bound = true
               saveStore()
-              sendJson(res, 200, { ok: true, session: sid, rational: !!st.rational, bound: !!st.bound, control: st.control === true })
+              try { syncExposureAll() } catch { /* ignore */ }
+              const view = stateSessionView(all, sid)
+              sendJson(res, 200, { ok: true, session: sid, rational: view.rational, bound: view.bound, control: view.control, primary: view.primary, active: view.active })
               return
             }
             sendJson(res, 405, { ok: false, error: 'method not allowed' })
@@ -5811,52 +6437,50 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
               sendJson(res, 409, { ok: false, code: 'E_CALL_OWNER', error: '通话归属已失效，请在发起通话的页面继续' })
               return
             }
-            // WP-B/C：控制会话也必须先过声纹/说话人门（旧路径直接 prompt，导致旁人说话/环境音也会驱动她）。
-            // 新客户端带 diarized 证据：只有主人声纹匹配、或文本明确称呼她的片段才投递；旁人/未知/灰区/噪音一律忽略。
-            // 缺失 addressee 不能绕过声纹门：按“无任何声学证据”处理（默认降级放行，failCloseOnUnavailable 时拒绝）。
-            const ctrlRawAd = body && body.addressee && typeof body.addressee === 'object' && !Array.isArray(body.addressee) ? body.addressee : { inCall: true }
+            // E10：控制会话声纹门只信服务端向侧车核验的结果。客户端 addressee 只作为证据引用（voiceToken），
+            // owner/ownerScore/profileMatched/diarized/wakeWord 等自证字段一律忽略；称呼由服务端按文本判定。
+            const ctrlRawAd = body && body.addressee && typeof body.addressee === 'object' && !Array.isArray(body.addressee) ? body.addressee : null
+            const voiceToken = ctrlRawAd && typeof ctrlRawAd.voiceToken === 'string' ? ctrlRawAd.voiceToken.trim().slice(0, 120) : ''
+            const activeCall = callHub.active
+            const activeCallId = activeCall && typeof activeCall.callId === 'string' ? activeCall.callId : ''
             let ctrlSocial = null
-            if (ctrlRawAd) {
-              // 控制门之前把一次性 voiceToken + 文本交给侧车 CallVoiceSession（异步沉淀初识卡/模板）；失败/无 token 直接跳过。
-              try {
-                const voiceToken = typeof ctrlRawAd.voiceToken === 'string' ? ctrlRawAd.voiceToken.trim().slice(0, 120) : ''
-                const activeCall = callHub.active
-                const activeCallId = activeCall && typeof activeCall.callId === 'string' ? activeCall.callId : ''
-                if (voiceToken && activeCallId) {
-                  const uttPayload = { call_id: activeCallId, token: voiceToken, text: text }
-                  const uttId = body && typeof body.utteranceId === 'string' ? body.utteranceId.trim() : ''
-                  if (uttId) uttPayload.utterance_id = uttId.slice(0, 200)
-                  let socialRes = null
-                  try { socialRes = await speakerSidecarPost('/call/utterance', uttPayload, 2500) } catch { socialRes = null }
-                  if (socialRes && socialRes.ok === true && socialRes.label && typeof socialRes.label === 'object' && !Array.isArray(socialRes.label)) {
-                    const lbl = socialRes.label
-                    const lblText = typeof lbl.text === 'string' && lbl.text ? lbl.text : (typeof lbl.label === 'string' && lbl.label ? lbl.label : '')
-                    // 只改本地展示标签；owner/profileMatched/wakeWord/ownerScore 保持原样，绝不绕过 controlVoiceprintDecision。
-                    if (lblText) { try { ctrlRawAd.speakerLabel = lblText.slice(0, 80) } catch {} }
-                    const summary = buildSocialSummary(socialRes)
-                    if (summary) ctrlSocial = summary
-                  }
-                }
-              } catch { ctrlSocial = null }
-              let ctrlCfg = {}
-              try { ctrlCfg = loadConfig().addressee || {} } catch { ctrlCfg = {} }
-              const ctrlGate = controlVoiceprintDecision(text, ctrlRawAd, ctrlCfg)
-              if (!ctrlGate.allow) {
-                const ignoredOut = {
-                  ok: true, control: true, ignored: true, session: sid, ack: '',
-                  route: { route: 'none', reason: ctrlGate.reason, speakerLabel: ctrlGate.speakerLabel || null, speakerKey: ctrlGate.speakerKey || null, ownerScore: ctrlGate.ownerScore == null ? null : ctrlGate.ownerScore },
-                }
-                if (ctrlSocial) ignoredOut.social = ctrlSocial
-                sendJson(res, 200, ignoredOut)
-                return
+            // 无可信证据时按“无任何声学证据”处理：沿用既有侧车不可用降级策略（failCloseOnUnavailable 仍生效）。
+            let ctrlEvidence = { inCall: true, wakeWord: false }
+            if (voiceToken && activeCallId) {
+              const uttPayload = { call_id: activeCallId, token: voiceToken, text: text }
+              const uttId = body && typeof body.utteranceId === 'string' ? body.utteranceId.trim() : ''
+              if (uttId) uttPayload.utterance_id = uttId.slice(0, 200)
+              let side = null
+              try { side = await speakerSidecarRequest('/call/utterance', uttPayload, 2500) } catch { side = { ok: false, unavailable: true } }
+              if (side && side.ok === true && side.data) {
+                const socialRes = side.data
+                const summary = buildSocialSummary(socialRes)
+                if (summary) ctrlSocial = summary
+                const ev = sidecarVoiceprintEvidence(socialRes, socialOwnerId())
+                ctrlEvidence = ev || { inCall: true, wakeWord: false, diarized: true, profileMatched: false, ownerScore: null }
+              } else if (side && side.unavailable === false) {
+                // 侧车明确拒绝该一次性凭据（E_UNKNOWN_TOKEN 等）：视为未确认说话人，不按“侧车不可用”降级放行。
+                ctrlEvidence = { inCall: true, wakeWord: false, diarized: true, profileMatched: false, ownerScore: null }
               }
+            }
+            let ctrlCfg = {}
+            try { ctrlCfg = loadConfig().addressee || {} } catch { ctrlCfg = {} }
+            const ctrlGate = controlVoiceprintDecision(text, ctrlEvidence, ctrlCfg)
+            if (!ctrlGate.allow) {
+              const ignoredOut = {
+                ok: true, control: true, ignored: true, session: sid, ack: '',
+                route: { route: 'none', reason: ctrlGate.reason, speakerLabel: ctrlGate.speakerLabel || null, speakerKey: ctrlGate.speakerKey || null, ownerScore: ctrlGate.ownerScore == null ? null : ctrlGate.ownerScore },
+              }
+              if (ctrlSocial) ignoredOut.social = ctrlSocial
+              sendJson(res, 200, ignoredOut)
+              return
             }
             let originBrief = ''
             try {
               const activeCall = callHub.active
               if (activeCall && activeCall.originSid && !activeCall.originBriefSent) {
                 const win = recentTalkWindowFor(activeCall.originSid, { excludePlugin: true }) || []
-                originBrief = win.slice(-6).map(function (m) { return (m.role === 'user' ? '用户：' : 'Lys：') + String(m.text || '').slice(0, 300) }).join('\n')
+                originBrief = formatOriginBriefWindow(win)
               }
             } catch { originBrief = '' }
             const out = await callHub.handleSay({ session: sid, text, utteranceId: body && typeof body.utteranceId === 'string' ? body.utteranceId : undefined, callToken: body && body.callToken, originBrief })
@@ -6176,6 +6800,12 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
       },
     })), 'lysmor-companion: voice stream')
 
+    // P1/P4：avatar SSE 推送（优先通道；断线/旧客户端仍轮询 /live2d/actions 兜底）。
+    // guardRoute 沿用 owner/同源防护；事件只含动作元数据与纯动作数据，不含正文。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/live2d/events',
+      handler: live2dEventsHandler,
+    })), 'lysmor-companion: live2d events')
     // ---- LLM 控制的 Live2D 动作：排进队列 / 轮询取走（exact 必须注册在 prefix 之前）----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
       kind: 'exact', path: '/__lysmor-companion/live2d/actions',
@@ -6183,9 +6813,12 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
         try {
           const u = new URL(req.url || '/', 'http://127.0.0.1')
           const since = u.searchParams.get('since')
+          const _qsid = String(u.searchParams.get('session') || '')
+          let _rational = false
+          try { if (_qsid) _rational = !!((getStore()[_qsid]) || {}).rational } catch { _rational = false }
           const r = since == null ? { latest: LIVE2D_ACTIONS.latest(), items: [] } : LIVE2D_ACTIONS.list(since)
           if (since != null) LIVE2D_CLIENT.at = Date.now()
-          sendJson(res, 200, { ok: true, latest: r.latest, items: r.items })
+          sendJson(res, 200, { ok: true, latest: r.latest, items: r.items, features: live2dFeatureFlags(), rational: _rational })
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: live2d actions')
@@ -6214,14 +6847,84 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
               .slice(0, 400)
               .map((p) => ({ id: p.id, min: Number(p.min), max: Number(p.max), def: Number(p.def) }))
             LIVE2D_RUNTIME_PARAMS = { at: Date.now(), params: clean }
-            sendJson(res, 200, { ok: true, count: clean.length })
+            // P1 能力握手：新客户端在同一 POST 上报 protocolVersion / supports；旧客户端不带则视为协议 0（只能收旧 op）。
+            if (body && (body.protocolVersion != null || Array.isArray(body.supports))) {
+              LIVE2D_CLIENT_CAPABILITIES.at = Date.now()
+              LIVE2D_CLIENT_CAPABILITIES.protocolVersion = Number.isFinite(Number(body.protocolVersion)) ? Math.max(0, Math.floor(Number(body.protocolVersion))) : 0
+              LIVE2D_CLIENT_CAPABILITIES.supports = Array.isArray(body.supports) ? body.supports.filter((s) => typeof s === 'string' && s.length <= 40).slice(0, 24) : []
+              const bodyModelId = String(body.modelId || '').slice(0, 120)
+              LIVE2D_CLIENT_CAPABILITIES.modelId = bodyModelId
+              let clientModelHash = String(body.modelHash || '').slice(0, 128)
+              if (!clientModelHash && bodyModelId) {
+                try {
+                  const cat = exposureRigCatalog()
+                  if (cat && cat.ok !== false && String(cat.modelId || '') === bodyModelId) clientModelHash = String(cat.modelHash || '').slice(0, 128)
+                } catch {}
+              }
+              LIVE2D_CLIENT_CAPABILITIES.modelHash = clientModelHash
+              LIVE2D_CLIENT.at = Date.now()
+            }
+            sendJson(res, 200, { ok: true, count: clean.length, protocolVersion: LIVE2D_CLIENT_CAPABILITIES.protocolVersion })
             return
           }
           const cat = live2dCatalog()
-          sendJson(res, 200, { ok: true, catalog: cat.params.length, groups: cat.groups, runtime: LIVE2D_RUNTIME_PARAMS })
+          sendJson(res, 200, { ok: true, catalog: cat.params.length, groups: cat.groups, runtime: LIVE2D_RUNTIME_PARAMS, clientCapabilities: { protocolVersion: LIVE2D_CLIENT_CAPABILITIES.protocolVersion, supports: LIVE2D_CLIENT_CAPABILITIES.supports, modelId: LIVE2D_CLIENT_CAPABILITIES.modelId, modelHash: LIVE2D_CLIENT_CAPABILITIES.modelHash, at: LIVE2D_CLIENT_CAPABILITIES.at } })
         } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
       },
     })), 'lysmor-companion: live2d meta')
+    // P1：客户端执行回执（只记录元数据，不记录曲线/正文）；重复 seq 幂等覆盖。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/live2d/ack',
+      handler: async (req, res) => {
+        try {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'POST only' }); return }
+          const body = await readJsonBody(req)
+          const seq = Number(body && body.seq)
+          if (!Number.isInteger(seq) || seq <= 0) { sendJson(res, 400, { ok: false, error: 'valid seq required' }); return }
+          const status = ['running', 'completed', 'cancelled', 'expired', 'failed', 'acked'].includes(String(body.status || '')) ? String(body.status) : 'acked'
+          const rec = { seq, status, turn: Number.isFinite(Number(body.turn)) ? Number(body.turn) : null, step: Number.isFinite(Number(body.step)) ? Number(body.step) : null, latencyMs: Number.isFinite(Number(body.latencyMs)) ? Math.max(0, Number(body.latencyMs)) : null, source: String(body.source || '').slice(0, 24), at: Date.now() }
+          LIVE2D_ACKS.set(seq, rec)
+          live2dMetricBump('ackStatus', String(rec.status || 'unknown').toLowerCase())
+          try {
+            const origin = live2dActionOrigin.get(seq)
+            if (origin && origin.directorSeq != null && live2dDirector) live2dDirector.recordAction(origin.sid, { seq: origin.directorSeq, ack: rec.status })
+            if (origin && ['completed', 'cancelled', 'expired', 'failed'].includes(status)) live2dActionOrigin.delete(seq)
+          } catch { /* ack 元数据更新失败不影响回执 */ }
+          if (rec.latencyMs != null) {
+            const lat = LIVE2D_METRICS.ackLatency
+            lat.count += 1; lat.sumMs += rec.latencyMs; if (rec.latencyMs > lat.maxMs) lat.maxMs = rec.latencyMs
+          }
+          while (LIVE2D_ACKS.size > 100) { const first = LIVE2D_ACKS.keys().next().value; LIVE2D_ACKS.delete(first) }
+          sendJson(res, 200, { ok: true, seq, recorded: true, status })
+        } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
+      },
+    })), 'lysmor-companion: live2d ack')
+    // P4 观测出口（owner-only）：只暴露连接/能力/队列/ack 元数据与功能开关，不含推理正文或曲线。
+    webCtx.effect(() => webCtx.webServer.register(guardRoute({
+      kind: 'exact', path: '/__lysmor-companion/live2d/status',
+      handler: (req, res) => {
+        try {
+          const f = live2dFeatureFlags()
+          const sseView = { subscribers: live2dEventBus.counts().subscribers, published: LIVE2D_METRICS.ssePublished, dropped: LIVE2D_METRICS.sseDropped }
+          let obs = null
+          let directorStates = 0
+          try { if (live2dDirector && typeof live2dDirector.getAllStates === 'function') { const all = live2dDirector.getAllStates(); directorStates = all && typeof all === 'object' ? Object.keys(all).length : 0 } } catch { directorStates = 0 }
+          let sidecarEnabled = false
+          try { const d = (loadConfig().live2d || {}).director || {}; sidecarEnabled = d.enabled === true && String(d.mode || 'hybrid') === 'sidecar' } catch {}
+          const scKeys = ['calls', 'attempts', 'timeouts', 'invalid', 'errors', 'unsupported', 'fallback', 'cancelled', 'stale', 'breakerOpen', 'ok', 'skipped', 'busy', 'cooldown', 'explicit', 'unavailable']
+          let sidecarStats = null
+          try {
+            if (live2dSidecar && live2dSidecar.stats && typeof live2dSidecar.stats === 'object') {
+              sidecarStats = {}
+              for (const k of scKeys) if (Number.isFinite(Number(live2dSidecar.stats[k]))) sidecarStats[k] = Number(live2dSidecar.stats[k])
+              if (live2dSidecar.stats.lastErrorCode != null) sidecarStats.lastErrorCode = String(live2dSidecar.stats.lastErrorCode).slice(0, 32)
+            }
+          } catch { sidecarStats = null }
+          obs = buildLive2dObservability({ features: f, metrics: Object.assign({}, LIVE2D_METRICS, { sidecar: sidecarStats || LIVE2D_METRICS.sidecar }), sse: sseView })
+          sendJson(res, 200, { ok: true, clientConnected: (Date.now() - LIVE2D_CLIENT.at) < 5000, clientCapabilities: LIVE2D_CLIENT_CAPABILITIES, queue: { latest: LIVE2D_ACTIONS.latest(), size: LIVE2D_ACTIONS.size() }, acks: Array.from(LIVE2D_ACKS.values()).slice(-20), features: f, metrics: LIVE2D_METRICS, sse: sseView, observability: obs, director: { enabled: f.director, shadow: f.directorShadow, mode: f.directorMode, stateCount: directorStates }, sidecar: { enabled: sidecarEnabled, stats: sidecarStats } })
+        } catch (e) { sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }) }
+      },
+    })), 'lysmor-companion: live2d status')
     // ---- 她的 Live2D 形象资源（同源静态；弹窗里按需加载 pixi + live2d 运行时）----
     webCtx.effect(() => webCtx.webServer.register(guardRoute({
       kind: 'prefix', path: '/__lysmor-companion/live2d',
@@ -6426,7 +7129,7 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
   }
   // ---- G2：把她的主动消息真正投递进 DSH 会话 ----
   // 机制来自宿主文档（references/practices.md）：定时器起活必须 agent.followup()，它才会唤醒 agent；
-  // agent.inject() 只入收件箱、不唤醒。agent 句柄在 agent/created 里收集，disposed 时清掉；
+  // agent 注入方法只入收件箱、不唤醒。agent 句柄在 agent/created 里收集，disposed 时清掉；
   // liveAgents 声明在上面 pre-step 钩子之前（那边还会懒注册，热重载后自愈）。
   try {
     ctx.on?.('agent/created', ({ agent }) => {
@@ -7699,6 +8402,6 @@ const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(20000, Math.max(200, Ma
   // 蓝军实测教训：这两处作用域缺陷（liveAgents / roots）旧测试是源码正则，完全隐形；
   // 只有真执行闭包才会抛 ReferenceError。
   if (process.env.LYSMOR_TEST_HOOKS === '1') {
-      ctx.__lysmorTest = { deliverToSessions, liveAgents, lastActive, lastUserAt, pendingCues, flushPendingCues, turnStarted, applyCueItem, cueGate, cache, lastInterrupt, interruptNote, sayService, sayDiag, workStates, idleSessions, writebackDone, abortHandled, progressProjector, playbackState, spokenByTurn, queuedBySession, streamSpeech, spokeTurns, eventBus, talkMappingStore, talkParentOf, contextAssembler: assembler, assembler, contextStats, prefetchContext, compactionPending, l1Injected, breaker, proto, protocolSnapshot, runHandshake, held, heldSnapshot, get protoState() { return proto.get() }, get talkLane() { return talkLane }, get callHub() { return callHub } }
+      ctx.__lysmorTest = { deliverToSessions, liveAgents, lastActive, lastUserAt, pendingCues, flushPendingCues, turnStarted, applyCueItem, cueGate, cache, lastInterrupt, interruptNote, sayService, sayDiag, workStates, idleSessions, writebackDone, abortHandled, progressProjector, playbackState, spokenByTurn, queuedBySession, streamSpeech, spokeTurns, eventBus, talkMappingStore, talkParentOf, sectionMode, contextAssembler: assembler, assembler, contextStats, prefetchContext, compactionPending, l1Injected, breaker, proto, protocolSnapshot, runHandshake, held, heldSnapshot, get protoState() { return proto.get() }, get talkLane() { return talkLane }, get callHub() { return callHub }, get exposurePolicy() { return exposurePolicy }, animateAttempts: LIVE2D_ANIMATE_ATTEMPTS }
   }
 }

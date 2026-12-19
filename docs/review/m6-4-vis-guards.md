@@ -1,4 +1,5 @@
 # M6-4 审查报告：vis.js 真实数据护栏（H-1 / H-1b / L-1）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m6-4（独立审查，非作者）
 - 审查时间：2026-12-18 00:39–01:20（Asia/Shanghai）

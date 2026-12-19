@@ -1,4 +1,5 @@
 # M7 Stage 2（H-4 长回复朗读上限）独立审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 日期：2026-12-18
 - 审查者：独立子代理 m7-rev-cap

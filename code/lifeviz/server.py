@@ -502,10 +502,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/state":
             body = json.dumps(state(), ensure_ascii=False).encode()
+            origin = gate.cors_origin_for(self)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            # E5：不再通配 *。仅回环主机 Origin 回显；无 Origin / 跨源 / null 不发 ACAO；Vary 供缓存正确区分
+            self.send_header("Vary", "Origin")
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

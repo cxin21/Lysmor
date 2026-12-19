@@ -1,4 +1,5 @@
 # 审计 F · 算法层：先证目的，再判实现（2026-12-15）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 > 对象：Lysmor（她/小满）算法层。仓库根 `D:/DSH-PLUGIN/Lysmor`。
 > 性质：**只读审计**（唯一写入 = 本文件）。未重启服务、未 kill 进程、未改 `D:/DSH/resources/app.asar`、未写任何状态文件。

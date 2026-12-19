@@ -1,4 +1,5 @@
 # M4-3 协议握手 / outbox 四类错误 / 三处时间表示 审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`dsh-plugin/lysmor-companion/src/brain/protocol.js`（新，203 行）、`src/bridge.js`（330 行）、`src/outbox.js`（385 行）、`src/index.js`（5111 行；held/proto 接线、writebackTurn、健康/面板/outbox 路由）、`runtime/fish_runtime/lifekernel/standalone_webchat.py`（`/api/health`、`/api/turn` 幂等）、`tests/protocol-held.test.mjs`（18 例）、`tests_py/test_protocol_handshake.py`（4 例）、`tests/index.js`。
 - 设计依据：`docs/research/2026-12-17-system-refactor.md` §3.8（608-616）、§3.10（640-648）、§5.8（实际行 987-1003）、§6 F-01/F-03/F-14（1082/1084/1095）、§8 S-30/S-31（1234-1235）与负控（1264）。（任务书写的 985-1001 行号在当前文件里整体下移 2 行，内容一致。）

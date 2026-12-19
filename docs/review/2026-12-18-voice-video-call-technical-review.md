@@ -1,4 +1,5 @@
 # Lysmor 语音 / 视频通话功能技术与实现评审报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 评审日期：2026-12-18
 - 评审基线：当前工作区（`git HEAD aa86bd8` 加未提交改动；`call-hub.js`、`call-tools.js`、`social/`、`call-branches.js` 等主通话文件当前为未跟踪文件）。已校验主插件 `src/` 与 `lib/` 相关文件哈希一致。

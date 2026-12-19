@@ -138,5 +138,144 @@ class GatePathTests(unittest.TestCase):
         self.assertIn("需要访问口令", h.wfile.getvalue().decode("utf-8"))
 
 
+    # ---- E5：回环请求的 Origin / Sec-Fetch-Site / Host 校验 ----
+
+    def test_loopback_cross_origin_origin_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005",
+            "Origin": "https://evil.example",
+            "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_guard_denies_cross_origin_without_cors_headers(self):
+        h = _ResponseHandler(path="/api/state", address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005",
+            "Origin": "https://evil.example",
+            "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertTrue(self.gate.guard(h))
+        self.assertEqual(h.status, 403)
+        names = [k.lower() for k, _ in h.out_headers]
+        self.assertNotIn("access-control-allow-origin", names)
+
+    def test_loopback_null_origin_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005", "Origin": "null", "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_cross_site_fetch_metadata_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005", "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_unknown_fetch_site_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005", "Sec-Fetch-Site": "cross-origin",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_same_origin_is_allowed(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005",
+            "Origin": "http://127.0.0.1:8005",
+            "Sec-Fetch-Site": "same-origin",
+        })
+        self.assertEqual(self.gate.check(h), (True, False))
+
+    def test_loopback_same_host_other_port_is_allowed(self):
+        # 视频页 8003 读取生命面板 8005：同主机不同端口，属同站（same-site）
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005",
+            "Origin": "http://127.0.0.1:8003",
+            "Sec-Fetch-Site": "same-site",
+        })
+        self.assertEqual(self.gate.check(h), (True, False))
+
+    def test_loopback_same_site_without_origin_is_allowed(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005", "Sec-Fetch-Site": "same-site",
+        })
+        self.assertEqual(self.gate.check(h), (True, False))
+
+    def test_loopback_address_bar_navigation_is_allowed(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005", "Sec-Fetch-Site": "none",
+        })
+        self.assertEqual(self.gate.check(h), (True, False))
+
+    def test_loopback_localhost_origin_is_allowed(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "localhost:8005",
+            "Origin": "http://localhost:8005",
+            "Sec-Fetch-Site": "same-origin",
+        })
+        self.assertEqual(self.gate.check(h), (True, False))
+
+    def test_loopback_dns_rebinding_host_is_denied(self):
+        # 攻击者域名解析到 127.0.0.1：Host/Origin 都是攻击者域名，Sec-Fetch-Site 仍是 same-origin
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "evil.example:8005",
+            "Origin": "http://evil.example:8005",
+            "Sec-Fetch-Site": "same-origin",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_foreign_host_without_browser_headers_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={"Host": "evil.example:8005"})
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_host_with_userinfo_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={"Host": "evil.example@127.0.0.1:8005"})
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_loopback_lookalike_origin_host_is_denied(self):
+        h = _Handler(address="127.0.0.1", headers={
+            "Host": "127.0.0.1:8005",
+            "Origin": "http://127.0.0.1.evil.example",
+            "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_remote_with_valid_token_rejects_cross_origin(self):
+        h = _Handler(address="10.0.0.2", path="/api/state?t=" + self.gate.TOKEN, headers={
+            "Host": "192.168.1.5:8005",
+            "Origin": "https://evil.example",
+            "Sec-Fetch-Site": "cross-site",
+        })
+        self.assertEqual(self.gate.check(h), (False, False))
+
+    def test_remote_with_valid_token_allows_same_origin(self):
+        h = _Handler(address="10.0.0.2", path="/api/state?t=" + self.gate.TOKEN, headers={
+            "Host": "192.168.1.5:8005",
+            "Origin": "http://192.168.1.5:8005",
+            "Sec-Fetch-Site": "same-origin",
+        })
+        self.assertEqual(self.gate.check(h), (True, True))
+
+    def test_cors_origin_for_echoes_only_loopback_hosts(self):
+        echo_cases = ("http://127.0.0.1:8003", "http://localhost:8003", "https://[::1]:8005")
+        for origin in echo_cases:
+            h = _Handler(headers={"Origin": origin})
+            self.assertEqual(self.gate.cors_origin_for(h), origin, origin)
+        reject_cases = (
+            None,
+            "null",
+            "https://evil.example",
+            "http://192.168.1.5:8003",
+            "http://127.0.0.1.evil.example:8003",
+            "http://127.0.0.1:8003/path",
+            "http://127.0.0.1:8003/",
+            "javascript://127.0.0.1",
+            "http://evil.example@127.0.0.1:8003",
+            "file://127.0.0.1",
+        )
+        for origin in reject_cases:
+            h = _Handler(headers={"Origin": origin} if origin is not None else {})
+            self.assertEqual(self.gate.cors_origin_for(h), "", repr(origin))
+
+
 if __name__ == "__main__":
     unittest.main()

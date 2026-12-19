@@ -1,4 +1,5 @@
 # M3-1 审查报告：闸门模型分类层 `src/turn/classifier.js`
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`dsh-plugin/lysmor-companion/src/turn/classifier.js`（367 行，新）、`tests/classifier.test.mjs`（24 例，新）、`tests/index.js` 登记行（第 74 行）。
 - 审查基线 SHA-256：`181CD236C0F31A6A1F7A97E38F5A117BBC78A652F192C037D2E613AFBD8F931B`。

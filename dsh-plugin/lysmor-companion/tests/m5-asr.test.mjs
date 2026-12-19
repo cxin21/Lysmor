@@ -10,7 +10,9 @@ import {
   buildAsrPayload,
   parseAsrResponse,
 } from '../src/speech/asr.js'
-import {
+import { loadClientAudio } from './helpers/client-inline.mjs'
+
+const {
   WORKLET_PROCESSOR_NAME,
   WORKLET_SOURCE,
   rmsOf,
@@ -20,7 +22,7 @@ import {
   createPcmCollector,
   canUseWorklet,
   chooseCaptureMode,
-} from '../src/audio/capture.js'
+} = loadClientAudio()
 
 const flat = (lists) => lists.flat()
 const feedAll = (m, samples) => samples.map(([now, voiced]) => m.feed({ now, voiced }))

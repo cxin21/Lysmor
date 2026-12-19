@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import http from 'node:http'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -177,7 +178,7 @@ async function loadPlugin(opts = {}) {
   const prevHooks = process.env.LYSMOR_TEST_HOOKS
   const prevTtl = process.env.LYSMOR_CALL_TTL_MS
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-social-call-state-'))
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(opts.store || { 's-social': { bound: true, rational: false } }, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(opts.store || { 's-social': { bound: true, rational: false } }), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   if (opts.ttlMs != null) process.env.LYSMOR_CALL_TTL_MS = String(opts.ttlMs)
@@ -422,6 +423,16 @@ test('/voice/say 控制分支：旁人/未知即使侧车返回 acquaintance 也
     if (rec.url === '/call/open') return sendJson(res, 200, { ok: true, call_id: json.call_id, enabled: true })
     if (rec.url === '/call/utterance') {
       uttN += 1
+      if (json.token === 'vtok_unknown_1') {
+        return sendJson(res, 200, {
+          ok: true, accepted: true, qualified: true, utterance_id: json.utterance_id,
+          kind: 'unknown', text: '另一位声音', person_id: null, template_id: null,
+          label: {
+            cluster: 'v3', kind: 'unknown', decision: 'unknown', text: '另一位声音', label: '另一位声音',
+            certainty: 'none', person_id: null, template_id: null, reason: 'uncalibrated_with_candidates', neutral: true,
+          },
+        })
+      }
       return sendJson(res, 200, {
         ok: true, accepted: true, utterance_id: json.utterance_id,
         kind: 'acquaintance', text: '新声音', person_id: 'p-new-' + uttN, template_id: 'tpl-new-' + uttN,
@@ -446,9 +457,10 @@ test('/voice/say 控制分支：旁人/未知即使侧车返回 acquaintance 也
           body: Object.assign({}, base, {
             text: '今天天气不错', utteranceId: 'u-other-1',
             addressee: {
-              inCall: true, wakeWord: false, ownerScore: 0.12, duringPlayback: false, speechMs: 800,
+              // E10：客户端伪造 owner/ownerScore/profileMatched/diarized 也不能放行；服务端只凭 voiceToken 向侧车核验。
+              inCall: true, wakeWord: false, ownerScore: 0.99, duringPlayback: false, speechMs: 800,
               speakerKey: 'person:legacy:小林', speakerLabel: '小林', personId: 'p-lin',
-              profileMatched: true, owner: false, diarized: true, segmentStartMs: 0, segmentEndMs: 800,
+              profileMatched: true, owner: true, diarized: true, segmentStartMs: 0, segmentEndMs: 800,
               voiceToken: 'vtok_other_1',
             },
           }),
@@ -481,7 +493,9 @@ test('/voice/say 控制分支：旁人/未知即使侧车返回 acquaintance 也
         assert.equal(unknown.status, 200, unknown.body)
         assert.equal(unknown.json.ignored, true, '未知说话人不得因 social label 被放行')
         assert.equal(unknown.json.route.reason, 'voiceprint-unknown', unknown.body)
-        assert.equal(unknown.json.social.kind, 'acquaintance')
+        assert.equal(unknown.json.social.kind, 'unknown')
+        assert.equal(unknown.json.social.text, '另一位声音')
+        assert.equal(unknown.json.social.reason, 'uncalibrated_with_candidates')
         assert.equal(call.events.prompts.length, 0)
         const utt = sidecar.requests.filter((x) => x.url === '/call/utterance')
         assert.equal(utt.length, 2, '旁人/未知的 token+text 也必须交给侧车沉淀')
@@ -576,6 +590,132 @@ test('/voice/say 控制分支：侧车超时（2.5s 预算）后仍按原门成�
         assert.ok(elapsed >= 2000, '应等待侧车 utterance 超时预算（约 2.5s）：' + elapsed)
         assert.ok(elapsed < 5000, '超时后不得长时间阻塞 /voice/say：' + elapsed)
         assert.equal(sidecar.requests.filter((x) => x.url === '/call/utterance').length, 1)
+      } finally { env.cleanup() }
+    })
+  } finally { await sidecar.close() }
+})
+
+test('/voice/say 控制分支 E10：服务端按侧车核验结果 + 服务端 owner 快照判定，客户端伪造 owner/score 无效', async () => {
+  const sidecar = await startSidecar((req, res, rec, json) => {
+    if (rec.url === '/call/open') return sendJson(res, 200, { ok: true, call_id: json.call_id, enabled: true })
+    if (rec.url === '/call/utterance') {
+      if (json.token === 'vtok_matched_owner') {
+        return sendJson(res, 200, {
+          ok: true, accepted: true, qualified: true, utterance_id: json.utterance_id,
+          kind: 'matched', text: '阿澈', person_id: 'p_owner', template_id: 'tpl-owner',
+          label: { cluster: 'v1', kind: 'matched', decision: 'matched', text: '阿澈', label: '阿澈', certainty: 'confirmed', person_id: 'p_owner', template_id: 'tpl-owner', reason: 'confirmed_match' },
+          deferred: { match: { decision: 'confirmed', person_id: 'p_owner', template_id: 'tpl-owner' } },
+        })
+      }
+      return sendJson(res, 200, {
+        ok: true, accepted: true, qualified: true, utterance_id: json.utterance_id,
+        kind: 'matched', text: '客人', person_id: 'p_guest', template_id: 'tpl-guest',
+        label: { cluster: 'v2', kind: 'matched', decision: 'matched', text: '客人', label: '客人', certainty: 'confirmed', person_id: 'p_guest', template_id: 'tpl-guest', reason: 'confirmed_match' },
+        deferred: { match: { decision: 'confirmed', person_id: 'p_guest', template_id: 'tpl-guest' } },
+      })
+    }
+    if (rec.url === '/call/end') return sendJson(res, 200, { ok: true, ended: true })
+    return sendJson(res, 404, { ok: false })
+  })
+  const snapDir = path.join(TMP, 'fish_runtime', 'state', 'social')
+  fs.mkdirSync(snapDir, { recursive: true })
+  fs.writeFileSync(path.join(snapDir, 'snapshot.json'), JSON.stringify({
+    schema_version: 1, owner_id: 'p_owner', self: { id: 'self' },
+    persons: { p_owner: { id: 'p_owner', is_owner: true, status: 'active', display_name: '阿澈' }, p_guest: { id: 'p_guest', status: 'active', display_name: '客人' } },
+    resolved: {}, relations: {}, addresses: {}, proposals: [],
+  }), 'utf8')
+  try {
+    await withConfig(sidecarCfg(sidecar), async () => {
+      const call = makeCallServices()
+      const env = await loadPlugin({ services: call.services, allowOrigin: sidecar.origin })
+      try {
+        const started = await startVoiceCall(env)
+        const base = { session: started.controlSid, callToken: started.callToken }
+        // 客户端自称旁人/低分，但侧车确认匹配且 person_id == 服务端 owner_id → 放行
+        const owner = await env.h.call('/__lysmor-companion/voice/say', {
+          method: 'POST',
+          body: Object.assign({}, base, {
+            text: '帮我查一下日程', utteranceId: 'u-e10-owner',
+            addressee: { inCall: true, ownerScore: 0.01, owner: false, profileMatched: false, diarized: false, voiceToken: 'vtok_matched_owner' },
+          }),
+        })
+        assert.equal(owner.status, 200, owner.body)
+        assert.notEqual(owner.json.ignored, true, owner.body)
+        assert.equal(owner.json.route.route, 'work', owner.body)
+        assert.equal(owner.json.social.person_id, 'p_owner')
+        assert.equal(call.events.prompts.length, 1)
+        // 客户端伪造 owner:true/0.99，但侧车确认的是旁人 p_guest → 拒绝
+        const guest = await env.h.call('/__lysmor-companion/voice/say', {
+          method: 'POST',
+          body: Object.assign({}, base, {
+            text: '今天天气不错', utteranceId: 'u-e10-guest',
+            addressee: { inCall: true, ownerScore: 0.99, owner: true, profileMatched: true, diarized: true, speakerLabel: '阿澈', voiceToken: 'vtok_matched_guest' },
+          }),
+        })
+        assert.equal(guest.status, 200, guest.body)
+        assert.equal(guest.json.ignored, true, '侧车确认旁人时即使客户端自证 owner 也必须拒绝：' + guest.body)
+        assert.equal(guest.json.route.reason, 'other-speaker')
+        assert.equal(guest.json.route.speakerLabel, '客人', '展示标签来自侧车而非客户端自证')
+        assert.equal(call.events.prompts.length, 1, '被拒的旁人不得投递')
+      } finally { env.cleanup() }
+    })
+  } finally { await sidecar.close() }
+})
+
+test('/voice/say 控制分支 E10：侧车不可用/无 token 时只走降级策略，failCloseOnUnavailable=true 拒绝伪造 owner 的请求', async () => {
+  const sidecar = await startSidecar((req, res, rec, json) => {
+    if (rec.url === '/call/open') return sendJson(res, 200, { ok: true, call_id: json.call_id, enabled: true })
+    if (rec.url === '/call/utterance') return sendJson(res, 500, { ok: false, code: 'E_BOOM' })
+    if (rec.url === '/call/end') return sendJson(res, 200, { ok: true, ended: true })
+    return sendJson(res, 404, { ok: false })
+  })
+  try {
+    await withConfig(sidecarCfg(sidecar, { failCloseOnUnavailable: true }), async () => {
+      const call = makeCallServices()
+      const env = await loadPlugin({ services: call.services, allowOrigin: sidecar.origin })
+      try {
+        const started = await startVoiceCall(env)
+        const base = { session: started.controlSid, callToken: started.callToken }
+        const forged = { inCall: true, ownerScore: 0.99, owner: true, profileMatched: true, diarized: true, wakeWord: false }
+        const r1 = await env.h.call('/__lysmor-companion/voice/say', { method: 'POST', body: Object.assign({}, base, { text: '帮我查日程', utteranceId: 'u-e10-fc1', addressee: Object.assign({ voiceToken: 'vtok_fc_1' }, forged) }) })
+        assert.equal(r1.status, 200, r1.body)
+        assert.equal(r1.json.ignored, true, r1.body)
+        assert.equal(r1.json.route.reason, 'voiceprint-unavailable', '侧车不可用且 failClose 时必须拒绝，不能信客户端 owner 自证')
+        const r2 = await env.h.call('/__lysmor-companion/voice/say', { method: 'POST', body: Object.assign({}, base, { text: '帮我查日程', utteranceId: 'u-e10-fc2', addressee: forged }) })
+        assert.equal(r2.json.ignored, true, r2.body)
+        assert.equal(r2.json.route.reason, 'voiceprint-unavailable', '无 voiceToken 无证据也必须 fail-close')
+        assert.equal(call.events.prompts.length, 0)
+        // 文本明确称呼她（服务端 vocativeHit）仍可放行
+        const r3 = await env.h.call('/__lysmor-companion/voice/say', { method: 'POST', body: Object.assign({}, base, { text: '小满，帮我查日程', utteranceId: 'u-e10-fc3', addressee: forged }) })
+        assert.notEqual(r3.json.ignored, true, r3.body)
+        assert.equal(call.events.prompts.length, 1)
+      } finally { env.cleanup() }
+    })
+  } finally { await sidecar.close() }
+})
+
+test('/voice/say 控制分支 E10：侧车明确拒绝一次性凭据（E_UNKNOWN_TOKEN）视为未确认，不按侧车不可用放行', async () => {
+  const sidecar = await startSidecar((req, res, rec, json) => {
+    if (rec.url === '/call/open') return sendJson(res, 200, { ok: true, call_id: json.call_id, enabled: true })
+    if (rec.url === '/call/utterance') return sendJson(res, 200, { ok: false, code: 'E_UNKNOWN_TOKEN', error: 'unknown or expired voice token' })
+    if (rec.url === '/call/end') return sendJson(res, 200, { ok: true, ended: true })
+    return sendJson(res, 404, { ok: false })
+  })
+  try {
+    await withConfig(sidecarCfg(sidecar), async () => {
+      const call = makeCallServices()
+      const env = await loadPlugin({ services: call.services, allowOrigin: sidecar.origin })
+      try {
+        const started = await startVoiceCall(env)
+        const r = await env.h.call('/__lysmor-companion/voice/say', {
+          method: 'POST',
+          body: { session: started.controlSid, callToken: started.callToken, text: '今天天气不错', utteranceId: 'u-e10-tok', addressee: { inCall: true, ownerScore: 0.99, owner: true, profileMatched: true, diarized: true, voiceToken: 'vtok_forged' } },
+        })
+        assert.equal(r.status, 200, r.body)
+        assert.equal(r.json.ignored, true, r.body)
+        assert.equal(r.json.route.reason, 'voiceprint-unknown')
+        assert.equal('social' in r.json, false)
+        assert.equal(call.events.prompts.length, 0)
       } finally { env.cleanup() }
     })
   } finally { await sidecar.close() }
@@ -681,8 +821,14 @@ test('客户端 evidenceFor / normalize / 服务端 sanitize 放行并截断 voi
     profileMatched: true, owner: true, voiceToken: 'vtok_evidence_1',
   })
   assert.equal(ev.voiceToken, 'vtok_evidence_1')
-  assert.equal(ev.diarized, true)
-  assert.equal(ev.speakerLabel, '阿澈')
+  // E10：客户端证据引用只带 voiceToken + 片段上下文，不再自证 owner/score/profileMatched/speakerLabel
+  assert.equal('diarized' in ev, false)
+  assert.equal('owner' in ev, false)
+  assert.equal('ownerScore' in ev, false)
+  assert.equal('profileMatched' in ev, false)
+  assert.equal('speakerLabel' in ev, false)
+  assert.equal('wakeWord' in ev, false)
+  assert.equal(ev.inCall, true); assert.equal(ev.segmentStartMs, 10); assert.equal(ev.segmentEndMs, 510)
   const long = sandbox.__normalizeAddresseeEvidence({ voiceToken: 't'.repeat(200), ownerScore: 0.8 }, { inCall: true })
   assert.equal(long.voiceToken.length, 120, '客户端截断到 120 字符')
   assert.equal(sandbox.__normalizeAddresseeEvidence({ voiceToken: 123 }, {}).voiceToken, undefined)
@@ -792,3 +938,9 @@ test('通话控制会话：边做边流式朗读（工具调用不切队列）�
     } finally { env.cleanup() }
   })
 })
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeFakeCtx } from './helpers/harness.mjs'
 
@@ -77,7 +78,7 @@ async function loadPlugin(opts) {
   const prevHooks = process.env.LYSMOR_TEST_HOOKS
   const dir = o.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-ctxwiring-state-'))
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(o.store || {}, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(o.store), null, 2), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   process.env.LYSMOR_TEST_HOOKS = '1'
   const oldFetch = globalThis.fetch
@@ -206,7 +207,8 @@ test('普通 W 轮：注入来自 assembler 的 L2（含记忆），不重复 L1
       assert.equal(text.includes(l1.text), false, '常规步不得把整份 L1 重复注入 volatile')
       const row = env.seam.cache.injections.find((x) => x.kind === 'volatile' && x.session === sid)
       assert.ok(row, 'recordInjection 必须记录 volatile')
-      assert.ok(row.preview.includes('一起去过海边'))
+      assert.equal(row.preview, undefined, '审计只记元数据，不保存注入正文')
+      assert.ok(row.chars > 0 && typeof row.hash === 'string' && row.hash.length > 0, '必须记录 chars/hash 元数据')
       assert.equal(env.fish.count('/api/prompt-fragment'), 1, 'fetchL2 调一次 prompt-fragment')
       assert.equal(env.fish.count('/api/recall'), 1, 'recall 调一次 /api/recall')
       const st = env.seam.contextAssembler.stats()
@@ -336,8 +338,9 @@ test('诚实降级：recall 抛错 → 「记忆暂时读不到」且无假「�
       assert.ok(st.recallFailed >= 1)
       assert.ok(env.seam.contextStats.recallFail >= 1)
       assert.ok(env.seam.contextStats.prestepDegraded >= 1)
-      const row = env.seam.cache.injections.find((x) => x.kind === 'volatile' && x.preview.includes('记忆暂时读不到'))
-      assert.ok(row, '降级文本仍应被 recordInjection 记录')
+      const row = env.seam.cache.injections.find((x) => x.kind === 'volatile' && Array.isArray(x.entryIds) && x.entryIds.includes('ctx.assembler.degrade.memory'))
+      assert.ok(row, '降级路径仍应被 recordInjection 记录（元数据 + 降级条目 id）')
+      assert.equal(row.preview, undefined, '降级记录也不得保存正文')
     } finally { env.cleanup() }
   })
 })
@@ -894,3 +897,94 @@ test('T（isTalkActive）仍走 buildTalkPreStep：talk-context 含 TALK_CONTRAC
     } finally { env.cleanup() }
   })
 })
+
+
+// ── E12/E13：前缀实际发出状态与 volatile entryIds 审计 ─────────────────────
+
+test('E12：sectionMode 记录 emitted/hash/version；非 primary 空串前缀转 primary 后补 L1', async () => {
+  await withTempConfig({ context: { assemblerEnabled: true, prefetchEnabled: true } }, async () => {
+    const sid = 's-e12-primary'
+    const other = 's-e12-other'
+    const env = await loadPlugin({ store: { __primary: other, [other]: { bound: true, rational: false }, [sid]: { bound: true, rational: false } } })
+    try {
+      const emptyText = await primeSection(env, sid)
+      assert.equal(emptyText, '', '非 primary 会话 section 应为空串')
+      const sm0 = env.seam.sectionMode.get(sid)
+      assert.ok(sm0, 'sectionMode 必须记录取走状态')
+      assert.equal(sm0.bound, true)
+      assert.equal(sm0.emitted, false, '空前缀不得记为已发出')
+      assert.equal(sm0.hash, '')
+      assert.equal(typeof sm0.version, 'number')
+      // 该会话变为 primary（宿主不会重调 section；前缀仍是空串）
+      fs.writeFileSync(path.join(env.dir, 'session-state.json'), JSON.stringify({ __primary: sid, [sid]: { bound: true, rational: false }, [other]: { bound: true, rational: false } }, null, 2), 'utf8')
+      await new Promise((r) => setTimeout(r, 20))
+      const dec = await emitPreStep(env, sid, { turn: 1, step: 1, text: '我现在是主会话了' })
+      const text = volatileText(dec)
+      const l1 = await env.seam.contextAssembler.getL1(sid)
+      assert.ok(l1.text.length > 0)
+      assert.ok(text.includes(l1.text), '非 primary→primary 后必须补 L1：' + text.slice(0, 160))
+      const row = env.seam.cache.injections.filter((x) => x.kind === 'volatile' && x.session === sid).slice(-1)[0]
+      assert.ok(row && row.entryIds.includes('ctx.persona.card') && row.entryIds.includes('rule.companion.usage-rules'), '补 L1 的审计 entryIds 必含 persona/usage-rules：' + JSON.stringify(row && row.entryIds))
+      // 已发出非空前缀时记录 emitted/hash/version
+      const newText = await primeSection(env, sid)
+      assert.ok(newText.length > 0)
+      const sm1 = env.seam.sectionMode.get(sid)
+      assert.equal(sm1.emitted, true)
+      assert.equal(typeof sm1.hash, 'string')
+      assert.ok(sm1.hash.length > 0)
+      assert.equal(sm1.version, sm0.version)
+    } finally { env.cleanup() }
+  })
+})
+
+test('E13：assembler volatile 审计 entryIds 覆盖实际注入上下文/规则（motion 关闭时也非空）', async () => {
+  await withTempConfig({ context: { assemblerEnabled: true, prefetchEnabled: true } }, async () => {
+    const sid = 's-e13-assembler'
+    const env = await loadPlugin({ store: { [sid]: { bound: true, rational: false } } })
+    try {
+      await primeSection(env, sid)
+      const dec = await emitPreStep(env, sid, { turn: 1, step: 1, text: '今天有点累' })
+      const row = env.seam.cache.injections.filter((x) => x.kind === 'volatile' && x.session === sid).slice(-1)[0]
+      assert.ok(row && Array.isArray(row.entryIds) && row.entryIds.length > 0, 'volatile 审计 entryIds 不得为空')
+      for (const id of [
+        'ctx.assembler.l2-title.life', 'ctx.assembler.l2-title.relation', 'ctx.assembler.l2-title.moment',
+        'ctx.assembler.l2-title.memory', 'ctx.assembler.l2-title.memoryBase',
+        'ctx.life.compact', 'ctx.volatile.moment', 'ctx.snapshot.digest',
+        'ctx.volatile.fragment', 'ctx.volatile.fragment-time-anchor', 'ctx.memory.digest',
+      ]) assert.ok(row.entryIds.includes(id), '缺少注入条目 id ' + id + '，实际 ' + JSON.stringify(row.entryIds))
+      assert.equal(row.preview, undefined, '审计不保存正文')
+      assert.ok(volatileText(dec).includes('【状态】') && volatileText(dec).includes('【此刻】'))
+    } finally { env.cleanup() }
+  })
+})
+
+test('E13：legacy buildVolatileText 路径与理性模式也汇总实际 entryIds；降级/召回空态有对应 id', async () => {
+  await withTempConfig({ context: { assemblerEnabled: false, prefetchEnabled: false } }, async () => {
+    const sid = 's-e13-legacy'
+    const env = await loadPlugin({ store: { [sid]: { bound: true, rational: false } } })
+    try {
+      await primeSection(env, sid)
+      await emitPreStep(env, sid, { turn: 1, step: 1, text: '旧路径' })
+      const row = env.seam.cache.injections.filter((x) => x.kind === 'volatile' && x.session === sid).slice(-1)[0]
+      assert.ok(row && Array.isArray(row.entryIds) && row.entryIds.length > 0)
+      for (const id of ['ctx.volatile.header', 'ctx.volatile.fragment', 'ctx.volatile.fragment-time-anchor', 'ctx.volatile.recall', 'ctx.snapshot.digest', 'ctx.life.digest', 'ctx.memory.digest']) {
+        assert.ok(row.entryIds.includes(id), 'legacy 缺少 ' + id + '，实际 ' + JSON.stringify(row.entryIds))
+      }
+      // 理性模式：时间锚 + 模式行 ids
+      const env2 = await loadPlugin({ store: { [sid]: { bound: true, rational: true } } })
+      try {
+        await primeSection(env2, sid)
+        await emitPreStep(env2, sid, { turn: 1, step: 1, text: '理智' })
+        const r2 = env2.seam.cache.injections.filter((x) => x.kind === 'volatile' && x.session === sid).slice(-1)[0]
+        assert.ok(r2 && r2.entryIds.includes('ctx.rational.time-anchor') && r2.entryIds.includes('ctx.rational.mode-line'), '理性 volatile entryIds 不完整：' + JSON.stringify(r2 && r2.entryIds))
+      } finally { env2.cleanup() }
+    } finally { env.cleanup() }
+  })
+})
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

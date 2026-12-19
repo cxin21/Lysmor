@@ -1,4 +1,5 @@
 # M1-2 插话 admission 审查（闸门判定 → 宿主动作）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象
   - `dsh-plugin/lysmor-companion/src/turn/admission.js`（314 行 / 14,627 B，sha256 `b2ad4df4fed863ee2dd652bc96c0e2f82bd7301d2946d9797724ed44529a9073`）

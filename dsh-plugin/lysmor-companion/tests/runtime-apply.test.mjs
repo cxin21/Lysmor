@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert'
 import path from 'node:path'
+import { syncPrimary as syncStatePrimary } from '../src/session-state.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -98,6 +99,7 @@ test('投递闭包可执行且只投最近活跃的一个会话（liveAgents 作
   seam.lastActive.set('s-old', 1000)
   seam.lastActive.set('s-new', 2000)
   const store = {
+    __primary: 's-new',
     's-old': { bound: true, rational: false },
     's-new': { bound: true, rational: false },
     's-unbound': { bound: false, rational: false },
@@ -118,7 +120,7 @@ test('无可用句柄时投递返回原因且不静默成功', async (t) => {
   const mod = await import(pathToFileURL(libEntry).href + '?t=' + Date.now())
   await mod.apply(ctx)
   const seam = ctx.__lysmorTest
-  const r = seam.deliverToSessions({ text: '在吗' }, { 's-1': { bound: true, rational: false } })
+  const r = seam.deliverToSessions({ text: '在吗' }, { __primary: 's-1', 's-1': { bound: true, rational: false } })
   assert.strictEqual(r.delivered, 0)
   assert.strictEqual(r.reason, 'no_live_agent')
 })
@@ -126,7 +128,7 @@ test('无可用句柄时投递返回原因且不静默成功', async (t) => {
 // ---- E-01 / E-03 运行时承重测试（蓝军指出旧测试是假绿：理 branches 不可达也能全绿）----
 function tempStateDir(store) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-e01-'))
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(store, null, 2), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary(store), null, 2), 'utf8')
   // 第二道保险：把鱼脑运行时目录也指到临时目录，任何「写鱼脑配置」的路径都碰不到真实仓库。
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
@@ -322,7 +324,7 @@ test('E-05：热重载后 liveAgents 无句柄时，回落 ctx.get("agents").get
     const seam = ctx.__lysmorTest
     assert.ok(seam, '应挂上测试缝')
     assert.equal(seam.liveAgents.has('s-hot'), false, '前提：这个会话没有事件注册的句柄')
-    const r = seam.deliverToSessions({ text: '在吗' }, { 's-hot': { bound: true, rational: false } })
+    const r = seam.deliverToSessions({ text: '在吗' }, { __primary: 's-hot', 's-hot': { bound: true, rational: false } })
     assert.equal(r.delivered, 1, '必须经 ctx.get("agents").get() 补回句柄后投递成功')
     assert.equal(r.session, 's-hot')
     assert.ok(delivered && delivered.content[0].text === '在吗', 'followup 必须收到真实文本')
@@ -400,7 +402,7 @@ test('P0-4：轮次写回失败进入 outbox，至少一次重试且 /panel 可�
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bridge: { port: 18792, fishRuntimeDir: fishRuntime } }), 'utf8')
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ 'e19-turn': { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary({ 'e19-turn': { bound: true, rational: false } })), 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
   const oldFetch = globalThis.fetch
   globalThis.fetch = () => Promise.reject(new Error('ECONNREFUSED (test stub)'))
@@ -440,7 +442,7 @@ test('E-19：outbox 初始化失败时降级直接写回并留痕可查', async 
   const fishRuntime = path.join(dir, 'fish_runtime')
   fs.mkdirSync(fishRuntime, { recursive: true })
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bridge: { port: 18792, fishRuntimeDir: fishRuntime } }), 'utf8')
-  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify({ 'e19-turn': { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(dir, 'session-state.json'), JSON.stringify(withExplicitPrimary({ 'e19-turn': { bound: true, rational: false } })), 'utf8')
   // 用普通文件占住 outbox 目录名，让 createOutbox 抛错，触发降级分支
   fs.writeFileSync(path.join(dir, 'outbox'), 'not a dir', 'utf8')
   process.env.LYSMOR_COMPANION_DIR = dir
@@ -544,3 +546,10 @@ test('P0-8：/interrupt 记 played_ms + 清未播队列 → 下一轮账本落 a
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+/** 测试夹具显式迁移：无 __primary 时按确定性选举写回首个 bound 会话（与用户显式认领后的状态一致）。 */
+function withExplicitPrimary(store) {
+  const s = JSON.parse(JSON.stringify(store || {}))
+  syncStatePrimary(s)
+  return s
+}

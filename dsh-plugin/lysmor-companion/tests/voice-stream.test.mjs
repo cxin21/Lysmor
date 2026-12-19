@@ -75,7 +75,7 @@ test('P1：流式逐句入队、工作轮不念中间说明、轮末只念最后
   const before = loadConfig()
   saveConfig({ voice: { enabled: true, apiKey: 'k-stream-test', autoSpeak: true, tts: { mode: 'design' } } })
   fs.mkdirSync(STATE_DIR, { recursive: true })
-  fs.writeFileSync(path.join(STATE_DIR, 'session-state.json'), JSON.stringify({ 's-stream': { bound: true, rational: false } }), 'utf8')
+  fs.writeFileSync(path.join(STATE_DIR, 'session-state.json'), JSON.stringify({ __primary: 's-stream', 's-stream': { bound: true, rational: false } }), 'utf8')
   const prevEnv = process.env.LYSMOR_COMPANION_DIR
   process.env.LYSMOR_COMPANION_DIR = STATE_DIR
   const oldFetch = globalThis.fetch

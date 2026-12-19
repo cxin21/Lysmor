@@ -28,7 +28,8 @@
     "@deepseek-ai/dsh-skill": "*"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "exports": {
     ".": "./lib/index.js",

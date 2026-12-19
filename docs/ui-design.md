@@ -1,4 +1,5 @@
 # 界面设计
+> **文档状态：canonical（当前有效设计/规范）** · 导航见 [DESIGN-INDEX.md](DESIGN-INDEX.md)；范围：通用/旧 Web 界面结构（不约束 DSH 插件当前 UI）
 
 > 本文是**界面结构设计**（布局、功能、交互），不含任何角色形象素材。
 > 每个界面里的"角色形象 / 立绘 / Live2D / 表情包"一律由使用者自备。
@@ -57,3 +58,11 @@
 - 字体：系统字体栈即可；
 - 动效：克制——状态变化用 2~3 秒淡入淡出，不做高频闪烁；
 - 所有文字文案由使用者按自己的角色改写。
+
+## 数据接口安全与 CORS（2026-12-19 审计整改 E5）
+
+> 追加到第 3 条「对外数据接口挂口令门禁」的现代浏览器边界；适用于通用/旧 Web 参考栈的 `code/tools/gate.py` 与生命面板 `code/lifeviz/server.py`。
+
+- **回环不是免死金牌**：`gate.check(handler)` 在放行前对回环与远程请求都校验浏览器来源头。回环请求的 `Host` 必须是回环主机（`127.0.0.1`/`localhost`/`::1`，拒绝带凭据/路径/查询或 DNS rebinding 的非回环 Host）；带 `Origin` 时必须是回环主机 Origin；`Origin: null` 或非法/非 http(s)/带路径凭据的 Origin 拒绝。远程请求带 `Origin` 时必须与 `Host` 同主机；同站但无 Origin 无法核对主机时失败关闭。`Sec-Fetch-Site` 只接受 `same-origin`/`same-site`/`none`（远程 `same-site` 无 Origin 拒绝）。没有任何浏览器来源头的本机/原生调用（curl/Node/Python 服务端）保持兼容。
+- **去掉通配 CORS**：lifeviz `GET /api/state` 不再返回 `Access-Control-Allow-Origin: *`。始终发送 `Vary: Origin`；仅当请求 Origin 是回环主机 http/https Origin 时经 `gate.cors_origin_for(handler)` 精确回显该 Origin；无 Origin / 跨源 / null 不发 `Access-Control-Allow-Origin`；错误响应也不带通配 CORS。
+- **范围与残余**：gate 的其他页面同受来源校验保护；lifeviz 监听地址仍为 `0.0.0.0`（局域网访问仍需口令，且跨源浏览器读取被拒/CORS 受控），本次不改监听地址与页面功能。验证：`tests/test_gate.py` 30 tests OK（本轮新增 17 条来源/Host/Origin 校验用例）、`tests/test_lifeviz_cors.py` 10 tests OK（真实 HTTP 跨源/同源/回环跨端口/Vary/无通配断言，0.587s），Python 全量 `tests` 591 OK、`tests_py` 35 OK；详见 [audit-remediation-plan-2026-12-19.md](audit-remediation-plan-2026-12-19.md) §5 与 [IMPLEMENTATION-AUDIT.md](IMPLEMENTATION-AUDIT.md) §36。

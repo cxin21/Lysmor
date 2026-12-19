@@ -1,4 +1,5 @@
 # M0-1 打点模块 + 只读出口 审查报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`dsh-plugin/lysmor-companion/src/sys/metrics.js`（新增）、`dsh-plugin/lysmor-companion/src/index.js` 中 `/__lysmor-companion/voice/timings` 路由（2287–2296 行）、`dsh-plugin/lysmor-companion/tests/metrics.test.mjs`（新增）
 - 设计依据：`docs/research/2026-12-17-system-refactor.md` §0.5 尺子 2、§5.11 第 1 条、§2.2 metrics 行、§7.1 M0

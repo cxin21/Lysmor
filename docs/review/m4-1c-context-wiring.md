@@ -1,4 +1,5 @@
 # M4-1c W 线上下文装配第二轮返工 —— 架构复审报告
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查对象：`src/index.js`（5028 行）、`src/context/budget.js`（493 行）、`src/context/assembler.js`（739 行）、`tests/context-wiring.test.mjs`（21 例）、`tests/context-assembler.test.mjs`（48 例）、`lib/`（已重建）。
 - 审查时间：2026-12-17（Asia/Shanghai）；Node v22.23.4。

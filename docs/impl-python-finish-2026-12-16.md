@@ -1,4 +1,5 @@
 # Python 侧收口：D-19 未用接口 / D-23 测试资产倒挂
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 日期：2026-12-16　执行：python-finish（子代理）　工作目录：`D:\DSH-PLUGIN\Lysmor`
 

@@ -1,4 +1,5 @@
 # 复核报告 · batch12（反刍防护 / harness 噪声 / recall.py 死依赖 / drive hint / 回归）
+> **文档状态：historical（历史证据，非当前规范）** · 当前有效设计见 [DESIGN-INDEX.md](DESIGN-INDEX.md)
 
 - 复核人：verify-batch12（独立蓝军，只读取证）
 - 实机时间：2026-12-16 **11:44–11:53 +0800**（`date` 实测）。派单写「15:40–16:10」，但机器时钟、全部相关文件 mtime、`life_state.json` 的 tick 时间都落在 **11:4x**，与 batch11 报告里的窗口错位是同一现象；本报告一律按实机时间取证，不按派单窗口倒推。

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createCallToolHandlers, registerCallTools, CALL_TOOL_DEFS } from '../src/call-tools.js'
+import { createCallToolHandlers, CALL_TOOL_DEFS } from '../src/call-tools.js'
 
 function makeCtx(overrides = {}) {
   const calls = { create: [], selectModel: [], modelSelect: [], rename: [], prompt: [], list: [] }
@@ -205,12 +205,12 @@ test('lysmor_session_update：按会话管理绑定与绝对理智；控制会�
   assert.equal(calls.selectModel.length, 0, '管理会话设置不得触碰全局默认模型')
 })
 
-test('lysmor_session_update：无主会话时不写 __primary 且 bound 天然 active；已有主会话不抢占，显式 takeover 才接管；解绑清除主会话资格', async () => {
+test('lysmor_session_update：绑定首个会话自动成为 primary；已有主会话不抢占，显式 takeover 才接管；解绑 primary 确定性选举下一个 bound 或清空', async () => {
   const store = {}
   const { ctx } = makeCtx()
   const h = createCallToolHandlers({ ctx, sessionState: { getStore: () => store, saveStore: () => {} } })
   let r = await h.lysmor_session_update({ session: 's1', bound: true })
-  assert.equal(r.ok, true); assert.equal(r.bound, true); assert.equal(r.active, true); assert.equal(r.primary, null); assert.equal(store.__primary, undefined)
+  assert.equal(r.ok, true); assert.equal(r.bound, true); assert.equal(r.active, true); assert.equal(r.primary, 's1'); assert.equal(store.__primary, 's1')
   // 模拟插件既有 /lysmor 主会话已存在：s1 为主会话；s2 绑定不得抢占主会话
   store.__primary = 's1'
   r = await h.lysmor_session_update({ session: 's2', bound: true, rational: true })
@@ -218,6 +218,7 @@ test('lysmor_session_update：无主会话时不写 __primary 且 bound 天然 a
   let listed = await h.lysmor_sessions_list({})
   assert.equal(listed.sessions.find(x => x.sessionId === 's2').active, false)
   assert.equal(listed.sessions.find(x => x.sessionId === 's1').primary, true)
+  assert.equal(listed.sessions.find(x => x.sessionId === 's1').active, true)
   r = await h.lysmor_session_update({ session: 's2', bound: true, takeover: true })
   assert.equal(r.ok, true); assert.equal(r.active, true); assert.equal(r.primary, 's2'); assert.equal(r.tookOver, true); assert.equal(store.__primary, 's2')
   listed = await h.lysmor_sessions_list({})
@@ -228,11 +229,21 @@ test('lysmor_session_update：无主会话时不写 __primary 且 bound 天然 a
   assert.equal(r.ok, true); assert.equal(store.s2.rational, false); assert.equal(store.__primary, 's2')
   const badTakeover = await h.lysmor_session_update({ session: 's2', rational: true, takeover: true })
   assert.equal(badTakeover.ok, false)
+  // 解绑 primary：确定性选举下一个 bound（s1）而不是让所有 bound 一起 active
   r = await h.lysmor_session_update({ session: 's2', bound: false })
-  assert.equal(r.ok, true); assert.equal(r.bound, false); assert.equal(r.active, false); assert.equal(store.__primary, undefined)
+  assert.equal(r.ok, true); assert.equal(r.bound, false); assert.equal(r.active, false); assert.equal(r.primary, 's1'); assert.equal(store.__primary, 's1')
+  listed = await h.lysmor_sessions_list({})
+  assert.equal(listed.sessions.find(x => x.sessionId === 's1').active, true)
+  assert.equal(listed.sessions.find(x => x.sessionId === 's1').primary, true)
+  assert.equal(listed.sessions.find(x => x.sessionId === 's2').active, false)
+  // 最后一个 bound 解绑：清空为 ''（saveStore 合并语义下可覆盖旧磁盘值）
+  r = await h.lysmor_session_update({ session: 's1', bound: false })
+  assert.equal(r.ok, true); assert.equal(r.active, false); assert.equal(r.primary, null); assert.equal(store.__primary, '')
+  listed = await h.lysmor_sessions_list({})
+  assert.equal(listed.sessions.some(x => x.active), false)
 })
 
-test('lysmor_session_create：新会话默认绑定 Lysmor（bound=true, rational=false），不写 __primary，并记录派发任务', async () => {
+test('lysmor_session_create：新会话默认绑定 Lysmor（bound=true, rational=false），无显式 primary 时成为 primary，并记录派发任务', async () => {
   const store = {}
   const summaries = [
     { sessionId: 's-new', updatedAt: 500, running: true, blank: false, agentAvailable: true, projections: { values: { title: '修登录' } } },
@@ -243,7 +254,7 @@ test('lysmor_session_create：新会话默认绑定 Lysmor（bound=true, rationa
   const exec = { agent: { id: 'control-1' } }
   const r = await h.lysmor_session_create({ workspace: 'Main', prompt: '帮我修登录', title: '修登录' }, exec)
   assert.equal(r.ok, true); assert.equal(r.bound, true); assert.equal(r.rational, false)
-  assert.equal(r.primary, null); assert.equal(r.active, true); assert.equal(store.__primary, undefined)
+  assert.equal(r.primary, 's-new'); assert.equal(r.active, true); assert.equal(store.__primary, 's-new')
   assert.equal(store['s-new'].bound, true); assert.equal(store['s-new'].rational, false)
   const d = await h.lysmor_delegations_list({}, exec)
   assert.equal(d.ok, true); assert.equal(d.tasks.length, 1)
@@ -358,22 +369,131 @@ test('lysmor_session_update：落盘失败返回 E_STATE_PERSIST 并恢复原状
   assert.equal(ok.ok, true); assert.equal(store.s1.rational, true)
 })
 
-test('registerCallTools：注册 9 个工具（lysmor_ 前缀），execute 接收 exec 上下文并返回 JSON 字符串', async () => {
+test('createCallToolHandlers：9 个工具、普通对象返回、exec 上下文与错误分支', async () => {
   const { ctx } = makeCtx()
-  const registered = []
-  ctx.tools = { register(def) { registered.push(def) } }
-  const out = registerCallTools(ctx, { toolOutput: { schema: { type: 'string' }, render: () => [] } })
-  assert.equal(out.registered, 9); assert.equal(registered.length, 9)
-  assert.deepEqual(registered.map(d => d.name), CALL_TOOL_DEFS.map(d => d.name))
-  assert.ok(registered.every(d => d.name.startsWith('lysmor_')))
-  assert.ok(registered.some(d => d.name === 'lysmor_session_update'))
-  assert.ok(registered.some(d => d.name === 'lysmor_delegations_list'))
-  const r = await registered.find(d => d.name === 'lysmor_workspaces_list').execute({})
-  assert.equal(typeof r, 'string'); assert.equal(JSON.parse(r).ok, true)
-  const dl = await registered.find(d => d.name === 'lysmor_delegations_list').execute({}, { agent: { id: 'control-x' } })
-  assert.equal(JSON.parse(dl).ok, true)
-  const dlNoCtx = await registered.find(d => d.name === 'lysmor_delegations_list').execute({})
-  assert.equal(JSON.parse(dlNoCtx).ok, false)
-  const bad = await registered.find(d => d.name === 'lysmor_session_create').execute({ workspace: 'Nope' })
-  assert.equal(JSON.parse(bad).ok, false)
+  const h = createCallToolHandlers({ ctx })
+  assert.equal(Object.keys(h).length, 9)
+  assert.deepEqual(Object.keys(h).sort(), CALL_TOOL_DEFS.map(d => d.name).sort())
+  assert.ok(Object.keys(h).every(n => n.startsWith('lysmor_')))
+  assert.ok(h.lysmor_session_update && h.lysmor_delegations_list)
+  const r = await h.lysmor_workspaces_list({}, { agent: { id: 'control-x' } })
+  assert.equal(r.ok, true)
+  const dl = await h.lysmor_delegations_list({}, { agent: { id: 'control-x' } })
+  assert.equal(dl.ok, true)
+  const dlNoCtx = await h.lysmor_delegations_list({})
+  assert.equal(dlNoCtx.ok, false)
+  const bad = await h.lysmor_session_create({ workspace: 'Nope' })
+  assert.equal(bad.ok, false)
+})
+
+test('E11 delegations_list：50 个慢任务有界并发 + 整轮总超时预算，结果条目齐全', async () => {
+  const summaries = []
+  for (let i = 1; i <= 50; i += 1) summaries.push({ sessionId: 's' + i, updatedAt: 1000 - i, running: false, blank: false, agentAvailable: true, projections: { values: { title: '任务' + i } } })
+  const { ctx } = makeCtx({ summaries, workspaces: [{ id: 'w', title: 'W', path: 'D:/w', sessionIds: summaries.map(x => x.sessionId), getSessionHeaders() { return [] } }] })
+  const sc = ctx.get('sessionController')
+  sc.state = async ({ sessionId }, signal) => {
+    active += 1; started += 1; maxActive = Math.max(maxActive, active)
+    try {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 500)
+        if (signal) signal.addEventListener('abort', () => { clearTimeout(t); resolve() })
+      })
+      return { active: true, running: false, queue: [], pendingInput: [] }
+    } finally { active -= 1 }
+  }
+  let active = 0, started = 0, maxActive = 0
+  const h = createCallToolHandlers({ ctx, sessionState: { getStore: () => ({}), saveStore: () => {} }, delegations: { concurrency: 5, totalTimeoutMs: 150, probeTimeoutMs: 1000 } })
+  const exec = { agent: { id: 'control-11' } }
+  for (let i = 1; i <= 50; i += 1) {
+    const r = await h.lysmor_session_send({ session: 's' + i, text: '慢任务 ' + i }, exec)
+    assert.equal(r.ok, true)
+  }
+  const t0 = Date.now()
+  const d = await h.lysmor_delegations_list({}, exec)
+  const elapsed = Date.now() - t0
+  assert.equal(d.ok, true)
+  assert.equal(d.tasks.length, 50, '所有派发记录都必须返回（超时条目不丢）')
+  assert.equal(d.tasks.every(t => t.sessionId && typeof t.status === 'string'), true)
+  assert.equal(d.tasks.every(t => t.status === 'dispatched'), true, '探测超时保持未观测运行语义')
+  assert.ok(elapsed >= 120, '应等待总预算而非立即返回：' + elapsed)
+  assert.ok(elapsed < 900, '50 个慢任务总耗时必须受总预算约束：' + elapsed)
+  assert.ok(maxActive <= 5, '并发不得超过上限：maxActive=' + maxActive)
+  assert.ok(started <= 5, '预算内只启动有界并发批次：started=' + started)
+})
+
+test('E11 delegations_list：listDescendants 挂起也受整轮总预算约束（回退路径）', async () => {
+  const summaries = [{ sessionId: 'sub-hang', updatedAt: 9, running: false, blank: false, origin: 'subagent', parentSessionId: 'control-hang', projections: { values: { title: '挂起子代理' } } }]
+  const { ctx } = makeCtx({ summaries, workspaces: [] })
+  const sc = ctx.get('sessionController')
+  sc.state = async ({ sessionId }, signal) => {
+    await new Promise((resolve) => { const t = setTimeout(resolve, 1000); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); resolve() }) })
+    return { active: true, running: false, queue: [], pendingInput: [] }
+  }
+  const origGet = ctx.get.bind(ctx)
+  ctx.get = (name) => name === 'subagents' ? { listDescendants: () => new Promise(() => {}) } : origGet(name)
+  const h = createCallToolHandlers({ ctx, sessionState: { getStore: () => ({}), saveStore: () => {} }, delegations: { concurrency: 4, totalTimeoutMs: 120, probeTimeoutMs: 80 } })
+  const t0 = Date.now()
+  const d = await h.lysmor_delegations_list({}, { agent: { id: 'control-hang' } })
+  const elapsed = Date.now() - t0
+  assert.equal(d.ok, true)
+  assert.ok(elapsed < 800, '挂起的 listDescendants 不得拖垮整轮：' + elapsed)
+  assert.equal(Array.isArray(d.subagents), true)
+})
+
+test('E11 delegations 记录清理：通话结束 registerCleanup 清理该 owner；TTL 过期记录被剔除', async () => {
+  const summaries = [{ sessionId: 's-ttl', updatedAt: 5, running: false, blank: false, agentAvailable: true, projections: { values: { title: 'TTL' } } }]
+  const { ctx } = makeCtx({ summaries, workspaces: [] })
+  let cleanup = null
+  const h = createCallToolHandlers({ ctx, sessionState: { getStore: () => ({}), saveStore: () => {} }, registerCleanup: (fn) => { cleanup = fn }, delegations: { ttlMs: 30 } })
+  const exec = { agent: { id: 'control-ttl' } }
+  assert.equal(typeof cleanup, 'function', '必须注册清理回调')
+  await h.lysmor_session_send({ session: 's-ttl', text: '任务一' }, exec)
+  let d = await h.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 1)
+  cleanup('control-ttl')
+  d = await h.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 0, '通话结束清理该 owner 的记录')
+  await h.lysmor_session_send({ session: 's-ttl', text: '任务二' }, exec)
+  d = await h.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 1)
+  await new Promise((r) => setTimeout(r, 45))
+  d = await h.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 0, '超过 TTL 的旧记录被清理')
+})
+
+test('E11 delegations 持久化：记录写入 stateDir，重启/新实例可恢复；清理后落盘移除', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lysmor-deleg-'))
+  const summaries = [{ sessionId: 's-persist', updatedAt: 7, running: false, blank: false, agentAvailable: true, projections: { values: { title: '持久任务' } } }]
+  const { ctx } = makeCtx({ summaries, workspaces: [] })
+  const exec = { agent: { id: 'control-persist' } }
+  let cleanup = null
+  const h1 = createCallToolHandlers({ ctx, stateDir: dir, sessionState: { getStore: () => ({}), saveStore: () => {} }, registerCleanup: (fn) => { cleanup = fn }, delegations: { ttlMs: 60000 } })
+  await h1.lysmor_session_send({ session: 's-persist', text: '重启前的任务' }, exec)
+  const file = path.join(dir, 'call-delegations.json')
+  assert.equal(fs.existsSync(file), true, '派发后必须落盘 call-delegations.json')
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(saved.version, 1); assert.equal(saved.owners['control-persist'].length, 1)
+  // 新实例（模拟宿主重启）：从同一 stateDir 恢复 tracked
+  const h2 = createCallToolHandlers({ ctx, stateDir: dir, sessionState: { getStore: () => ({}), saveStore: () => {} }, delegations: { ttlMs: 60000 } })
+  let d = await h2.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 1, '新实例应恢复上次派发记录')
+  assert.equal(d.tasks[0].sessionId, 's-persist')
+  assert.equal(d.tasks[0].task, '重启前的任务')
+  // 通话结束清理：新实例读取时记录已从文件移除
+  cleanup('control-persist')
+  const h3 = createCallToolHandlers({ ctx, stateDir: dir, sessionState: { getStore: () => ({}), saveStore: () => {} }, delegations: { ttlMs: 60000 } })
+  d = await h3.lysmor_delegations_list({}, exec)
+  assert.equal(d.tasks.length, 0, '清理后落盘，重启不得复活已清理记录')
+})
+
+test('E11 delegations_list：宿主 sessionController.list 挂起也被整轮总预算截断', async () => {
+  const { ctx } = makeCtx({ summaries: [], workspaces: [] })
+  ctx.get('sessionController').list = () => new Promise(() => {})
+  const h = createCallToolHandlers({ ctx, sessionState: { getStore: () => ({}), saveStore: () => {} }, delegations: { concurrency: 4, totalTimeoutMs: 100, probeTimeoutMs: 50 } })
+  const t0 = Date.now()
+  const d = await h.lysmor_delegations_list({}, { agent: { id: 'control-list-hang' } })
+  const elapsed = Date.now() - t0
+  assert.equal(d.ok, true)
+  assert.ok(elapsed < 700, 'list 挂起不得拖垮 delegations_list：' + elapsed)
+  assert.deepEqual(d.tasks, [])
 })

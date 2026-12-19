@@ -1,4 +1,5 @@
 # M3-3 返修复审：上下文分层预算与装配（context/budget.js + context/assembler.js）
+> **文档状态：review（审查/验收记录，非规范）** · 主题归口与最终状态见 [DESIGN-INDEX.md](../DESIGN-INDEX.md)
 
 - 审查者：rev-m3-3b（复审）
 - 审查时间：2026-12-17
