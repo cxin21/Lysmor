@@ -133,6 +133,7 @@ python code\app\obs_overlay.py --port 9455
 | [新机部署说明](docs/deploy-new-machine.md) | 新机依赖、DSH 插件安装、MiMo 音色设置、Live2D 临时形象（DeepSeek娘 v4z7）下载地址与许可 |
 | [Live2D 小窗取景器设计](docs/design-live2d-camera-2026-12-19.md) | 第一性原理：弹窗小空间=相机取景框；camera/stage 协议、默认近景、LLM 导演提示与实测验收 |
 | [Live2D 自由动作与主动表演全阶段设计](docs/design-live2d-free-motion-2026-12-19.md) | LLM 自由生成动作 DSL/校验/混合、模型画像、工具暴露、动作规则注入、导演状态机与强制履约、复杂交互边界、P0–P7 阶段验收与红队自审 |
+| [工具与注入规则唯一源机制设计](docs/design-single-source-exposure-2026-12-19.md) | 盘点 26 个工具与全部注入通道；调研 MCP 注册表/网关项目；设计 ExposureRegistry + 策略编译器 + DSH/辅助适配器与 M0–M4 迁移 |
 | [模型需求清单](docs/model-requirements.md) | 本地模型、软件环境与可选工具 |
 | [登入清单](docs/login-checklist.md) | 需要准备的账号与密钥 |
 | [架构总览](docs/architecture.md) | 模块关系与数据流 |
