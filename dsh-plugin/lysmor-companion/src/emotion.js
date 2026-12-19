@@ -4,13 +4,13 @@
 export const EMOTIONS = [
   { id: 'gentle', label: '温柔', aliases: ['温柔', '平静', '柔和', 'calm', 'soft'], preset: 'smile', expression: null, voiceStyle: '语气温柔松弛，像在耳边轻声说话，语速偏慢，句尾柔和。' },
   { id: 'happy', label: '开心', aliases: ['开心', '高兴', '快乐', '喜悦', 'smile', 'joy'], preset: 'smile', expression: 'heart', voiceStyle: '语气明亮轻快，带着真切的笑意，语调自然上扬。' },
-  { id: 'excited', label: '兴奋', aliases: ['兴奋', '激动', '元气', 'excited', 'cheerful'], preset: 'smile', expression: null, voiceStyle: '语气兴奋有活力，节奏轻快，语调起伏明显，但不要喊叫。' },
+  { id: 'excited', label: '兴奋', aliases: ['兴奋', '激动', '元气', 'excited', 'cheerful'], preset: 'smile', expression: 'star', voiceStyle: '语气兴奋有活力，节奏轻快，语调起伏明显，但不要喊叫。' },
   { id: 'sad', label: '难过', aliases: ['难过', '伤心', '低落', '委屈', 'sad', 'down'], preset: 'sad', expression: 'tears', voiceStyle: '语气低落克制，语速放慢，声音轻一些，带一点鼻音和停顿。' },
-  { id: 'angry', label: '生气', aliases: ['生气', '愤怒', '不满', 'angry', 'mad'], preset: 'angry', expression: 'dark', voiceStyle: '语气严肃克制，带着明显的不满和一点压迫感，咬字更清楚。' },
+  { id: 'angry', label: '生气', aliases: ['生气', '愤怒', '不满', 'angry', 'mad'], preset: 'angry', expression: 'angry', voiceStyle: '语气严肃克制，带着明显的不满和一点压迫感，咬字更清楚。' },
   { id: 'shy', label: '害羞', aliases: ['害羞', '脸红', '不好意思', '羞怯', 'shy', 'blush'], preset: 'shy', expression: 'blush', voiceStyle: '语气羞怯软糯，带一点迟疑和不好意思，声音更轻。' },
-  { id: 'surprised', label: '惊讶', aliases: ['惊讶', '吃惊', '震惊', '意外', 'surprised', 'shock'], preset: 'surprise', expression: null, voiceStyle: '语气惊讶，语调上扬，节奏稍快，带一点不可置信。' },
-  { id: 'thinking', label: '思考', aliases: ['思考', '沉思', '认真', 'thinking', 'thoughtful'], preset: 'think', expression: 'squint', voiceStyle: '语气若有所思，语速略慢，句间有思考的停顿，冷静认真。' },
-  { id: 'sleepy', label: '困倦', aliases: ['困', '困倦', '慵懒', '睡觉', 'sleepy', 'tired'], preset: 'sleepy', expression: 'loading', voiceStyle: '语气慵懒困倦，轻声慢语，像快睡着了，气息偏轻。' },
+  { id: 'surprised', label: '惊讶', aliases: ['惊讶', '吃惊', '震惊', '意外', 'surprised', 'shock'], preset: 'surprise', expression: 'o_mouth', voiceStyle: '语气惊讶，语调上扬，节奏稍快，带一点不可置信。' },
+  { id: 'thinking', label: '思考', aliases: ['思考', '沉思', '认真', 'thinking', 'thoughtful'], preset: 'think', expression: 'q_deadpan', voiceStyle: '语气若有所思，语速略慢，句间有思考的停顿，冷静认真。' },
+  { id: 'sleepy', label: '困倦', aliases: ['困', '困倦', '慵懒', '睡觉', 'sleepy', 'tired'], preset: 'sleepy', expression: null, voiceStyle: '语气慵懒困倦，轻声慢语，像快睡着了，气息偏轻。' },
   { id: 'love', label: '喜欢', aliases: ['喜欢', '爱意', '心动', '甜蜜', 'love', 'affection'], preset: 'heart', expression: 'heart', voiceStyle: '语气甜蜜黏人，满含爱意，声音软下来，带着笑意。' },
 ]
 

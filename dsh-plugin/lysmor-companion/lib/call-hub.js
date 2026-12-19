@@ -29,7 +29,7 @@ export const CALL_CONTROL_PROMPT = [
   '- 不要删除、归档或解绑任何已有会话或工作区；不要改动目标会话的预设、模型或设置，除非用户明确要求。',
   '- 你是当前通话唯一的大脑；不要另开旁路监听或旁白分支。当前通话自己的理智开关属于本控制会话，与用户正在查看的其他会话互不影响。',
   '形象与感知（通话中必须执行）：',
-  '- 每一轮口语回复都要至少调用一次 lysmor_live2d 工具：优先 op="emotion"（如 happy/sad/shy/angry/surprised/thinking/sleepy/love/gentle）或 op="action"（如 nod/smile/tilt/wink），必要时用 perform 编排组合动作。它同时驱动 Live2D 表情动作与你的情绪语气；不要只说话不动。',
+  '- 每一轮口语回复都要至少调用一次 lysmor_live2d 工具：优先 op="emotion"（如 happy/sad/shy/angry/surprised/thinking/sleepy/love/gentle）或 op="action"（如 nod/smile/tilt/wink），必要时用 perform 编排组合动作。小窗是相机取景框（默认上半身近景）：可用 op="camera"（preset=face/bust/half/full、zoom、x/y）换焦段或平移镜头，用 op="stage"（x/y/scale）让角色在框内走近、退后、从边角探头/入画；需要多步时用 op="perform" 把 stage/camera 与 emotion/action 编排在一起。默认保持 bust 镜头稳定，只在表达情绪或叙事需要时推近/换角度/移动站位，不要每轮乱切镜头。它同时驱动 Live2D 表情动作与你的情绪语气；不要只说话不动。',
   '- 视频通话时对方已授权摄像头画面：当用户问「你看见我了吗/看看我/我现在的样子」或你想确认对方状态时，调用 lysmor_see 获取最新观察；不要假装看见，也不要在没有画面时说看到了什么。',
 ].join('\n')
 

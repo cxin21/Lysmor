@@ -97,9 +97,11 @@ test('Live2D 命令路由与 lysmor_live2d 工具：真 apply 后入队/轮询/�
   assert.equal(list.clientConnected, false, '形象还没轮询过时必须如实报未连接')
   assert.ok(list.motions.some((m) => m.id === 'idle'))
   assert.ok(list.motions.every((m) => list.motionGroups.some((g) => g.group === m.id)), 'op=list 只列当前模型真实存在的 motion 组')
-  if (list.model === 'deepseek-chan') {
-    assert.equal(list.motions.some((m) => m.id === 'selfie'), false, 'DeepSeek-chan 没有 selfie motion，不得列为可用')
+  if (list.model === 'deepseek-niang') {
+    assert.equal(list.motions.some((m) => m.id === 'selfie'), false, 'DeepSeek娘 v4z7 没有 selfie motion，不得列为可用')
     assert.ok(list.motionsUnavailable.includes('selfie'), '不可用 motion 要如实列在 motionsUnavailable')
+    assert.ok(list.motions.some((m) => m.id === 'Upper Wave'), '应列出模型自带上半身动作组')
+    assert.ok(list.expressions.some((e) => e.name === 'smile' && e.label === '笑眼'), '应带中文 label')
   }
   assert.ok(list.presets.some((p) => p.id === 'nod'))
   assert.ok(Array.isArray(list.motionGroups) && list.motionGroups.length > 0, 'op=list 必须给出 motion 组')
@@ -160,4 +162,24 @@ test('Live2D 命令路由与 lysmor_live2d 工具：真 apply 后入队/轮询/�
   const angle = list2.params.find((p) => p.id === 'ParamAngleX')
   assert.equal(angle.min, -30)
   assert.equal(angle.max, 30)
+
+  const cam = JSON.parse(await tool.execute({ op: 'camera', preset: 'face', zoom: 9, note: '近景' }))
+  assert.equal(cam.ok, true)
+  assert.equal(cam.queued.op, 'camera')
+  assert.equal(cam.queued.preset, 'face')
+  assert.equal(cam.queued.zoom, 2.2)
+  const st = JSON.parse(await tool.execute({ op: 'stage', x: -9, y: 0.5, scale: 9 }))
+  assert.equal(st.ok, true)
+  assert.equal(st.queued.op, 'stage')
+  assert.equal(st.queued.x, -1)
+  assert.equal(st.queued.y, 0.5)
+  assert.equal(st.queued.scale, 1.6)
+  if (list.model === 'deepseek-niang') {
+    const ex = JSON.parse(await tool.execute({ op: 'expression', name: '笑眼' }))
+    assert.equal(ex.ok, true)
+    assert.equal(ex.queued.name, 'smile')
+    const act = JSON.parse(await tool.execute({ op: 'action', action: 'Upper Wave' }))
+    assert.equal(act.ok, true)
+    assert.equal(act.queued.action, 'Upper Wave')
+  }
 })

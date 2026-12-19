@@ -54,7 +54,7 @@ import { createTalkLane, decideLane, TALK_CONTRACT } from './turn/lane.js'
 import { classifyByRules as classifyGateRules } from './turn/gate.js'
 import { assembleTalkContext, BUDGETS, cutText, charLength } from './context/budget.js'
 import { createAssembler, isCompactionEvent } from './context/assembler.js'
-import { createActionQueue, normalizeCommand, modelMetaFromModel3, MOTIONS, PRESETS, describeOps, EASINGS, OPS } from './live2d.js'
+import { createActionQueue, normalizeCommand, modelMetaFromModel3, allowedActions, MOTIONS, PRESETS, describeOps, EASINGS, OPS, CAMERA_PRESETS, DEFAULT_CAMERA, CAMERA_RANGES, DEFAULT_STAGE, STAGE_RANGES } from './live2d.js'
 import { resolveEmotion, inferEmotionFromText, emotionVoiceStyle, EMOTIONS } from './emotion.js'
 import { createVisionService } from './vision.js'
 import {
@@ -257,7 +257,7 @@ function sessionKey(agent) {
 // RATIONAL_PROMPT / USAGE_RULES 的唯一事实源在 section.js（本轮迁出，逐字一致）；此处 import 复用。
 
 // ---- 她的 Live2D 形象静态资源（插件自带，同源提供，不依赖视频服务）----
-// 模型：assets/live2d/model/**（c_0120，来源与许可见 assets/live2d/NOTICE.md）；
+// 模型：assets/live2d/model/**（临时 DeepSeek 娘 Live2D v4z7 + 回退 c_0120，来源与许可见 assets/live2d/NOTICE.md）；
 // 运行时：assets/live2d/lib/**（Live2D Cubism Core + PIXI + pixi-live2d-display）。
 const LIVE2D_ASSET_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'live2d')
 // LLM 下发的 Live2D 动作队列（进程内；形象弹窗轮询 /live2d/actions 取走）。
@@ -269,12 +269,12 @@ const LIVE2D_TURN = new Map()
 // 参数目录（cdi3 静态）：给 LLM「可写哪些参数」的唯一事实源；范围由形象加载后上报，不猜。
 let LIVE2D_CATALOG = null
 let LIVE2D_RUNTIME_PARAMS = { at: 0, params: [] }
-const LIVE2D_MODEL_ID = 'deepseek-chan'
+const LIVE2D_MODEL_ID = 'deepseek-niang'
 const LIVE2D_MODEL_DIR = path.join(LIVE2D_ASSET_DIR, 'model', LIVE2D_MODEL_ID)
 function live2dCatalog() {
   if (LIVE2D_CATALOG) return LIVE2D_CATALOG
   const out = { model: LIVE2D_MODEL_ID, groups: [], params: [], expressions: [] }
-  // 优先临时测试形象 DeepSeek-chan；若本地未下载（该目录按作者须知 gitignore），回退仓库自带的 c_0120 并如实标 model。
+  // 优先临时测试形象 DeepSeek娘 Live2D v4z7；若本地未下载（该目录按作者须知 gitignore），回退仓库自带的 c_0120 并如实标 model。
   let modelBase = LIVE2D_MODEL_DIR
   let mf = 'model.model3.json'
   let cf = 'model.cdi3.json'
@@ -308,7 +308,7 @@ function live2dActionContext() {
   const cat = live2dCatalog()
   return {
     motionGroups: (cat.groups || []).map((g) => String((g && g.group) || g || '')).filter(Boolean),
-    expressions: (cat.expressions || []).map((e) => String((e && e.name) || e || '')).filter(Boolean),
+    expressions: (cat.expressions || []).map((e) => (e && typeof e === 'object') ? { name: e.name, label: e.label || '', file: e.file || '' } : String(e || '')).filter(Boolean),
   }
 }
 // 目录 + 运行时上报范围合并：范围只认形象真的报上来的值；没报就只给名字。
@@ -330,23 +330,29 @@ function live2dListPayload() {
   const cat = live2dCatalog()
   const params = live2dParamsWithRange()
   const actx = live2dActionContext()
-  const availMotions = MOTIONS.filter((m) => actx.motionGroups.includes(m.id))
-  const unavailableMotions = MOTIONS.filter((m) => !actx.motionGroups.includes(m.id)).map((m) => m.id)
+  const lower = new Set(actx.motionGroups.map((g) => String(g || '').toLowerCase()))
+  const availMotions = MOTIONS.filter((m) => lower.has(m.id.toLowerCase()))
+  const seen = new Set(availMotions.map((m) => m.id.toLowerCase()))
+  const extraMotions = actx.motionGroups.filter((g) => !seen.has(String(g).toLowerCase())).map((g) => ({ id: g, label: g, note: '模型自带 motion 组' }))
+  const unavailableMotions = MOTIONS.filter((m) => !lower.has(m.id.toLowerCase())).map((m) => m.id)
   return {
     ok: true,
     clientConnected: (Date.now() - LIVE2D_CLIENT.at) < 5000,
     ops: OPS,
     easings: EASINGS,
-    motions: availMotions,
+    motions: availMotions.concat(extraMotions),
     motionsUnavailable: unavailableMotions,
     presets: PRESETS,
     emotions: EMOTIONS,
     model: cat.model,
     expressions: cat.expressions || [],
     motionGroups: cat.groups,
+    actions: allowedActions(actx),
+    camera: { presets: CAMERA_PRESETS, defaults: DEFAULT_CAMERA, ranges: CAMERA_RANGES },
+    stage: { defaults: DEFAULT_STAGE, ranges: STAGE_RANGES },
     params,
     paramsHaveRange: params.every((p) => Number.isFinite(p.min) && Number.isFinite(p.max)),
-    hint: '每次通话回复至少做一次动作：优先 op=emotion（同时驱动表情动作与声音语气），或 action/perform。params 可直写任意参数；hold=true 常驻覆盖，reset 交还。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
+    hint: '小窗是相机取景框：默认 camera=bust 上半身近景；用 op=camera（preset=face/bust/half/full、zoom、x/y）换焦段或平移镜头，用 op=stage（x/y/scale）让角色在框内走近、退后、探出角落；两者可放进 perform 与动作/表情编排。每次通话回复至少一次表演调用：优先 op=emotion（同时驱动表情动作与声音语气），或 action/motion（action 也接受 motionGroups 里的真实组名如 Upper Wave、招手）/expression（可传 canonical 名或中文 label）/perform。params 可直写任意参数；hold=true 常驻覆盖，reset 清掉表演覆盖并把镜头/站位复位到默认 bust。参数范围来自形象加载后的上报（未打开弹窗时只有名字与中文名）。',
   }
 }
 const LIVE2D_MIME = {
@@ -848,8 +854,13 @@ export function apply(ctx) {
         run: async () => {
           const modelFile = path.join(LIVE2D_MODEL_DIR, 'c_0120.model3.json')
           const mocFile = path.join(LIVE2D_MODEL_DIR, 'c_0120.moc3')
-          if (!fs.existsSync(modelFile) || !fs.existsSync(mocFile)) return { ok: false, skipped: true, code: 'not-installed', reason: 'model not installed' }
-          return { ok: true, detail: 'live2d model present' }
+          const primaryModel = path.join(LIVE2D_MODEL_DIR, 'model.model3.json')
+          const primaryMoc = path.join(LIVE2D_MODEL_DIR, 'model.moc3')
+          const fallbackModel = path.join(LIVE2D_ASSET_DIR, 'model', 'c_0120.model3.json')
+          const fallbackMoc = path.join(LIVE2D_ASSET_DIR, 'model', 'c_0120.moc3')
+          if (fs.existsSync(primaryModel) && fs.existsSync(primaryMoc)) return { ok: true, detail: 'live2d temporary model present (deepseek-niang)' }
+          if (fs.existsSync(fallbackModel) && fs.existsSync(fallbackMoc)) return { ok: true, detail: 'live2d fallback model present (c_0120)' }
+          return { ok: false, skipped: true, code: 'not-installed', reason: 'model not installed' }
         },
       },
     ],
@@ -3871,16 +3882,16 @@ export function apply(ctx) {
   })
   ctx.tools.register({
     name: 'lysmor_live2d',
-    description: '控制她的 Live2D 形象（DSH 里「她」的悬浮/通话形象，轮询 ≤1s 生效）。op=list 先查：动作表、情绪表、模型 motion 组、模型表情列表、可写参数（含中文名与范围）。op=emotion 设置情绪（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，接受中文），同时驱动 Live2D 表情动作与该会话之后朗读的语气；op=action 播语义动作（模型自带 motion 或内置参数预设，接受中文）；op=expression 播放模型表情文件；op=perform 用 steps 数组编排 1..8 步组合动作（每步可带 delayMs）；op=motion 指定 motion 组与下标；op=params 直写任意 Cubism 参数（可带 durationMs/easing，hold=true 常驻）；op=look 控制视线与头部（x/y ∈ -1..1 或 follow=true）；op=reset 清掉覆盖。通话控制会话每轮回复必须至少调用一次本工具（优先 emotion），不要只说话不动。只控制形象，不生成文本、不写对话。',
+    description: '控制她的 Live2D 形象（DSH 里「她」的悬浮/通话形象，轮询 ≤1s 生效）。小窗是相机取景框：op=list 先查动作表、情绪表、当前模型 motion 组与表达式（canonical 名 + 中文 label）、可写参数与 camera/stage 范围。op=emotion 设置情绪（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love，接受中文），同时驱动 Live2D 表情动作与该会话之后朗读的语气；op=action 播语义动作（内置参数预设或当前模型 motion 组名如 Upper Wave、招手）；op=motion 指定模型 motion 组与下标；op=expression 播放模型表情（canonical 名、中文 label 或文件名 stem 均可）；op=camera 控制取景（preset=face/bust/half/full 默认 bust 上半身近景、zoom 0.6..2.2、x/y 镜头偏移 -1..1）；op=stage 让角色在取景框内移动/缩放站位（x/y -1..1、scale 0.6..1.6）；op=perform 用 steps 数组编排 1..8 步组合动作/镜头/站位（每步可带 delayMs 0..5000）；op=params 直写任意 Cubism 参数（可带 durationMs/easing，hold=true 常驻）；op=look 控制视线与头部（x/y ∈ -1..1 或 follow=true）；op=reset 清掉表演覆盖并把镜头/站位复位到默认 bust。通话控制会话每轮回复必须至少调用一次本工具（优先 emotion），不要只说话不动；默认用 bust，叙事需要时才收进特写或让角色在框内移动。只控制形象，不生成文本、不写对话。',
     parameters: {
       type: 'object',
       properties: {
-        op: { type: 'string', enum: OPS, description: 'list / emotion / action / expression / perform / motion / params / look / reset' },
-        action: { type: 'string', description: 'op=action 时的动作 id 或中文别名' },
+        op: { type: 'string', enum: OPS, description: 'list / emotion / action / expression / perform / motion / params / look / camera / stage / reset' },
+        action: { type: 'string', description: 'op=action 时的动作 id、中文别名，或当前模型 motionGroups 的真实组名（大小写不敏感）' },
         emotion: { type: 'string', description: 'op=emotion 时的情绪 id 或中文（gentle/happy/sad/angry/shy/surprised/thinking/sleepy/love）' },
         intensity: { type: 'number', description: 'op=emotion 时的情绪强度 0..1，缺省 0.6' },
-        name: { type: 'string', description: 'op=expression 时的模型表情名（来自 op=list 的 expressions）' },
-        steps: { type: 'array', description: 'op=perform 时的步骤数组（1..8 个命令对象，可含 op/action/emotion/preset/expression/group/look/params 与 delayMs 0..5000）', items: { type: 'object', additionalProperties: true } },
+        name: { type: 'string', description: 'op=expression 时的模型表情 canonical 名或中文 label（来自 op=list 的 expressions）' },
+        steps: { type: 'array', description: 'op=perform 时的步骤数组（1..8 个命令对象，可含 op/action/emotion/preset/expression/group/look/params/camera/stage 及 preset/zoom/scale/x/y 与 delayMs 0..5000）', items: { type: 'object', additionalProperties: true } },
         group: { type: 'string', description: 'op=motion 时的 motion 组名（来自 op=list 的 motionGroups）' },
         index: { type: 'number', description: 'op=motion 时的组内下标，缺省 0' },
         priority: { type: 'number', description: 'op=motion 时的动作优先级 1..3，缺省 2（0=NONE 不可播放）' },
@@ -3888,8 +3899,11 @@ export function apply(ctx) {
         durationMs: { type: 'number', description: 'op=params 时的过渡时长（0..10000），缺省 600；hold=true 时缺省 0' },
         easing: { type: 'string', enum: EASINGS, description: 'op=params 的缓动，缺省 easeOut' },
         hold: { type: 'boolean', description: 'op=params 时是否常驻保持（不自动回落），缺省 false' },
-        x: { type: 'number', description: 'op=look 的横向朝向 -1..1' },
-        y: { type: 'number', description: 'op=look 的纵向朝向 -1..1' },
+        preset: { type: 'string', enum: CAMERA_PRESETS, description: 'op=camera 的取景预设：face 特写 / bust 上半身近景（默认）/ half 半身 / full 全身带边距' },
+        zoom: { type: 'number', description: 'op=camera 镜头缩放 0.6..2.2（在 preset 基准上倍率，缺省 1）' },
+        scale: { type: 'number', description: 'op=stage 角色站位缩放 0.6..1.6（缺省 1）' },
+        x: { type: 'number', description: 'op=look：横向朝向 -1..1；op=camera：镜头横向偏移 -1..1（正=镜头向右看，主体左移）；op=stage：角色横向站位 -1..1（正=向右）' },
+        y: { type: 'number', description: 'op=look：纵向朝向 -1..1；op=camera：镜头纵向偏移 -1..1（正=镜头向下看，主体上移）；op=stage：角色纵向站位 -1..1（正=向下）' },
         follow: { type: 'boolean', description: 'op=look 时是否跟随鼠标' },
         note: { type: 'string', description: '可选：为什么做这个动作（只记在队列条目里，≤40 字）' },
       },
@@ -3920,6 +3934,8 @@ export function apply(ctx) {
       if (it.steps) echoed.steps = it.steps.length
       if (it.group) { echoed.group = it.group; echoed.index = it.index }
       if (it.params) echoed.params = Object.keys(it.params)
+      if (it.op === 'camera') { for (const k of ['preset', 'zoom', 'x', 'y']) if (it[k] != null) echoed[k] = it[k] }
+      if (it.op === 'stage') { for (const k of ['x', 'y', 'scale']) if (it[k] != null) echoed[k] = it[k] }
       const connected = (Date.now() - LIVE2D_CLIENT.at) < 5000
       return JSON.stringify({ ok: true, queued: echoed, clientConnected: connected, voiceEmotion: currentVoiceEmotion(sid) || null, voiceIntensity: currentVoiceIntensity(sid) ?? null, hint: connected
         ? '形象在线：下一次轮询（≤1s）执行，弹窗若收起会自动打开让你看见'

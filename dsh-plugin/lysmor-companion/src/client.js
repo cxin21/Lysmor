@@ -4074,9 +4074,11 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
       var em = mm.expressionManager || null
       var defs = em && Array.isArray(em.definitions) ? em.definitions : []
       var idx = -1
+      var want = String(name).toLowerCase()
       for (var i = 0; i < defs.length; i++) {
         var nm = defs[i] && (defs[i].Name || defs[i].name)
-        if (typeof nm === 'string' && nm.toLowerCase() === String(name).toLowerCase()) { idx = i; break }
+        var fm = defs[i] && defs[i].File ? String(defs[i].File).split(/[\\/]/).pop().replace(/\.exp3\.json$/i, '') : ''
+        if ((typeof nm === 'string' && nm.toLowerCase() === want) || (fm && fm.toLowerCase() === want)) { idx = i; break }
       }
       if (defs.length && idx < 0) return false
       model.expression(idx >= 0 ? idx : name)
@@ -4164,7 +4166,24 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   function live2dCommand(model, item) {
     if (!model || !item) return 'unknown'
     var op = String(item.op || '')
-    if (op === 'reset') { live2dCancelPerform(); LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false; model.__lxPreset = null; model.__lxMouthActive = false; live2dClearExpression(model); return 'reset' }
+    if (op === 'reset') { live2dCancelPerform(); LIVE2D_CTL.hold = Object.create(null); LIVE2D_CTL.anims.length = 0; LIVE2D_CTL.look = null; LIVE2D_CTL.follow = false; model.__lxPreset = null; model.__lxMouthActive = false; live2dClearExpression(model); LIVE2D_STAGE.cam = { preset: 'bust', zoom: 1, x: 0, y: 0 }; LIVE2D_STAGE.place = { x: 0, y: 0, scale: 1 }; live2dStageFit(); return 'reset' }
+    if (op === 'camera') {
+      var c = LIVE2D_STAGE.cam || (LIVE2D_STAGE.cam = { preset: 'bust', zoom: 1, x: 0, y: 0 })
+      if (item.preset && LIVE2D_VIEW_PRESETS[item.preset]) c.preset = item.preset
+      if (item.zoom != null) c.zoom = live2dNum(item.zoom, 0.6, 2.2, 1)
+      if (item.x != null) c.x = live2dNum(item.x, -1, 1, 0)
+      if (item.y != null) c.y = live2dNum(item.y, -1, 1, 0)
+      live2dStageFit()
+      return 'camera'
+    }
+    if (op === 'stage') {
+      var p = LIVE2D_STAGE.place || (LIVE2D_STAGE.place = { x: 0, y: 0, scale: 1 })
+      if (item.x != null) p.x = live2dNum(item.x, -1, 1, 0)
+      if (item.y != null) p.y = live2dNum(item.y, -1, 1, 0)
+      if (item.scale != null) p.scale = live2dNum(item.scale, 0.6, 1.6, 1)
+      live2dStageFit()
+      return 'stage'
+    }
     if (op === 'look') {
       if (item.follow === true) LIVE2D_CTL.follow = true
       else { LIVE2D_CTL.follow = false; LIVE2D_CTL.look = { x: Number(item.x) || 0, y: Number(item.y) || 0 } }
@@ -4244,11 +4263,11 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     LIVE2D.loading.catch(function () { LIVE2D.loading = null })
     return LIVE2D.loading
   }
-  // 临时测试形象：DeepSeek-chan（大肥鱼，来源/许可见 assets/live2d/NOTICE.md）；
+  // 临时测试形象：DeepSeek娘 Live2D v4z7（CC BY-NC-SA 4.0，来源/许可见 assets/live2d/NOTICE.md）；
   // 加载失败时回退到随包自带的 c_0120，避免素材缺失让弹窗直接白屏。
   function live2dLoadModel(l2d) {
     var urls = [
-      API.live2d + '/model/deepseek-chan/model.model3.json',
+      API.live2d + '/model/deepseek-niang/model.model3.json',
       API.live2d + '/model/c_0120.model3.json',
     ]
     function tryAt(i) {
@@ -4262,10 +4281,25 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
   // Live2D 单例舞台：形象(PIXI app/model/canvas)不随 DSH 会话切换、overlay 重挂或弹窗卸载销毁。
   // 多个 Live2DView（会话弹窗 / 全局通话弹窗 / 视频窗）同时挂载时，只有一个 active 且优先级最高的 host 拥有 canvas；
   // host 变化时只重挂同一个 canvas 并强制重新量尺寸 + 适配，避免切会话后模型丢失或顶部被裁。
+  // 小窗取景器（第一性原理设计见 docs/design-live2d-camera-2026-12-19.md）：
+  // 视口只有有限像素，默认给上半身 bust；preset 用模型内部画布高度的可见比例定义，不绑定具体模型像素。
+  var LIVE2D_VIEW_PRESETS = {
+    face: { visibleH: 0.36, top: 0.01 },
+    bust: { visibleH: 0.58, top: 0.02 },
+    half: { visibleH: 0.82, top: 0.02 },
+    full: { visibleH: 1.10, top: 0.04 },
+  }
+  function live2dNum(v, lo, hi, dflt) {
+    var n = Number(v)
+    if (!Number.isFinite(n)) return dflt
+    return Math.max(lo, Math.min(hi, n))
+  }
   var LIVE2D_STAGE = {
     started: false, ready: false, failed: false, err: '', wrap: null, canvas: null, app: null, model: null,
     host: null, hostEntry: null, ro: null, W: 0, H: 0, subs: new Set(), pointerBound: false, pollTimer: null,
     hosts: new Map(), hostSeq: 0, resizeTimer: null,
+    cam: { preset: 'bust', zoom: 1, x: 0, y: 0 },
+    place: { x: 0, y: 0, scale: 1 },
   }
   function live2dStageNotify() {
     try { LIVE2D_STAGE.subs.forEach(function (fn) { try { fn() } catch (e) {} }) } catch (e) {}
@@ -4311,11 +4345,32 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
     var im = model.internalModel || {}
     var iw = Number(im.width) || 1
     var ih = Number(im.height) || 1
-    // 用模型恒定画布尺寸算缩放；四周留 14% 余量避免动作抬高时裁掉头顶。
-    var sc = Math.min(S.W / iw, S.H / ih) * 0.86
+    var cam = S.cam || { preset: 'bust', zoom: 1, x: 0, y: 0 }
+    var place = S.place || { x: 0, y: 0, scale: 1 }
+    var vp = LIVE2D_VIEW_PRESETS[cam.preset] || LIVE2D_VIEW_PRESETS.bust
+    var camZoom = live2dNum(cam.zoom, 0.6, 2.2, 1)
+    var placeScale = live2dNum(place.scale, 0.6, 1.6, 1)
+    var camX = live2dNum(cam.x, -1, 1, 0)
+    var camY = live2dNum(cam.y, -1, 1, 0)
+    var placeX = live2dNum(place.x, -1, 1, 0)
+    var placeY = live2dNum(place.y, -1, 1, 0)
+    // 镜头取景：默认 bust 只取模型画布上部 58%（头肩/上半身），full 才显示全身；zoom 在 preset 上叠加。
+    var sc = (S.H / (ih * vp.visibleH)) * camZoom * placeScale
     try { model.anchor.set(0.5, 0.5) } catch (e) {}
     try { model.scale.set(sc) } catch (e) {}
-    try { model.position.set(S.W / 2, S.H * 0.47) } catch (e) {}
+    // 相机平移：正 x 镜头向右看（主体左移），正 y 镜头向下看（主体上移）；stage 是演员在取景框内的站位。
+    var mx = S.W / 2 + placeX * S.W * 0.42 - camX * S.W * 0.32
+    var my = vp.top * S.H + (ih * sc) / 2 + placeY * S.H * 0.36 - camY * S.H * 0.28
+    try { model.position.set(mx, my) } catch (e) {}
+    try {
+      if (S.wrap) {
+        S.wrap.setAttribute('data-lysmor-live2d-camera', String(cam.preset || 'bust'))
+        S.wrap.setAttribute('data-lysmor-live2d-zoom', String(Math.round(camZoom * 100) / 100))
+        S.wrap.setAttribute('data-lysmor-live2d-zoom-effective', String(Math.round(camZoom * placeScale * 100) / 100))
+        S.wrap.setAttribute('data-lysmor-live2d-stage', Math.round(placeX * 100) / 100 + ',' + Math.round(placeY * 100) / 100 + ',' + Math.round(placeScale * 100) / 100)
+        S.wrap.setAttribute('data-lysmor-live2d-scale', String(Math.round(sc * 10000) / 10000))
+      }
+    } catch (e) {}
   }
   function live2dStagePointer(e) {
     var S = LIVE2D_STAGE
@@ -4405,7 +4460,7 @@ window.__ModuleLoader__.load({ id: 'dsh-lysmor-companion', factory: require => {
         try { S.app.stage.addChild(m) } catch (e) {}
         live2dAttachHook(m)
         live2dStageFit()
-        try { if (m.motion) m.motion('idle') } catch (e) {}
+        try { live2dDispatch(m, 'idle', 2) } catch (e) {}
         try {
           var cm = live2dCoreModel(m)
           var raw = cm && typeof cm.getModel === 'function' ? cm.getModel() : null

@@ -17,7 +17,13 @@
 import { normalizePriority } from './presence/motion.js'
 import { EMOTIONS, resolveEmotion, describeEmotions } from './emotion.js'
 
-export const OPS = ['list', 'action', 'motion', 'params', 'look', 'expression', 'emotion', 'perform', 'reset']
+export const OPS = ['list', 'action', 'motion', 'params', 'look', 'expression', 'emotion', 'perform', 'camera', 'stage', 'reset']
+/** 小窗即相机取景框：默认上半身近景，LLM 可显式换焦段/平移镜头（camera）并让角色在框内移动站位（stage）。 */
+export const CAMERA_PRESETS = ['face', 'bust', 'half', 'full']
+export const DEFAULT_CAMERA = Object.freeze({ preset: 'bust', zoom: 1, x: 0, y: 0 })
+export const CAMERA_RANGES = Object.freeze({ zoom: [0.6, 2.2], x: [-1, 1], y: [-1, 1] })
+export const DEFAULT_STAGE = Object.freeze({ x: 0, y: 0, scale: 1 })
+export const STAGE_RANGES = Object.freeze({ x: [-1, 1], y: [-1, 1], scale: [0.6, 1.6] })
 export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'step']
 export const PARAM_LIMIT = 32
 export const DEFAULT_DURATION_MS = 600
@@ -131,22 +137,68 @@ for (const m of MOTIONS) { BY_KEY.set(m.id.toLowerCase(), { id: m.id, kind: 'mot
 for (const p of PRESETS) { BY_KEY.set(p.id.toLowerCase(), { id: p.id, kind: 'preset' }); if (p.label) BY_KEY.set(p.label, { id: p.id, kind: 'preset' }) }
 for (const k of Object.keys(EXTRA_ALIASES)) BY_KEY.set(k, BY_KEY.get(EXTRA_ALIASES[k]) || null)
 
+function motionGroupName(g) {
+  return String(g && typeof g === 'object' ? (g.group || g.name || '') : g || '').trim()
+}
 function availableMotionIds(ctx) {
   if (!ctx || !Array.isArray(ctx.motionGroups)) return null
-  const set = new Set(ctx.motionGroups.map((g) => String((g && g.group) || g || '').toLowerCase()).filter(Boolean))
-  return set
+  return new Set(ctx.motionGroups.map((g) => motionGroupName(g).toLowerCase()).filter(Boolean))
 }
-function availableExpressionNames(ctx) {
+function canonicalMotionGroup(input, ctx) {
+  const raw = String(input == null ? '' : input).trim()
+  if (!raw) return ''
+  if (!ctx || !Array.isArray(ctx.motionGroups)) return raw
+  const r = raw.toLowerCase()
+  for (const g of ctx.motionGroups) {
+    const name = motionGroupName(g)
+    if (name && name.toLowerCase() === r) return name
+  }
+  return ''
+}
+function expressionEntries(ctx) {
   if (!ctx || !Array.isArray(ctx.expressions)) return null
-  return new Set(ctx.expressions.map((e) => String((e && e.name) || e || '').toLowerCase()).filter(Boolean))
+  const out = []
+  for (const e of ctx.expressions) {
+    if (e && typeof e === 'object') {
+      const name = String(e.name || e.Name || '').trim()
+      const label = String(e.label || e.Label || '').trim()
+      const file = String(e.file || e.File || '').trim()
+      const stem = file ? file.split(/[\\/]/).pop().replace(/\.exp3\.json$/i, '') : ''
+      if (name) out.push({ name, label, file, stem })
+    } else {
+      const name = String(e || '').trim()
+      if (name) out.push({ name, label: '', file: '', stem: '' })
+    }
+  }
+  return out
+}
+export function availableExpressions(ctx) {
+  const list = expressionEntries(ctx)
+  if (!list) return null
+  return list.map((e) => ({ name: e.name, label: e.label || e.name }))
+}
+function canonicalExpression(input, ctx) {
+  const raw = String(input == null ? '' : input).trim()
+  if (!raw) return ''
+  const list = expressionEntries(ctx)
+  if (!list) return raw
+  const r = raw.toLowerCase()
+  for (const e of list) {
+    if ([e.name, e.label, e.stem].some((v) => v && v.toLowerCase() === r)) return e.name
+  }
+  return ''
 }
 export function allowedActions(ctx) {
   const avail = availableMotionIds(ctx)
-  return {
-    motions: MOTIONS.filter((m) => !avail || avail.has(m.id.toLowerCase())).map((m) => m.id),
-    presets: PRESETS.map((p) => p.id),
-    emotions: EMOTIONS.map((e) => e.id),
+  const motions = MOTIONS.filter((m) => !avail || avail.has(m.id.toLowerCase())).map((m) => m.id)
+  if (ctx && Array.isArray(ctx.motionGroups)) {
+    const seen = new Set(MOTIONS.map((m) => m.id.toLowerCase()))
+    for (const g of ctx.motionGroups) {
+      const name = motionGroupName(g)
+      if (name && !seen.has(name.toLowerCase())) { motions.push(name); seen.add(name.toLowerCase()) }
+    }
   }
+  return { motions, presets: PRESETS.map((p) => p.id), emotions: EMOTIONS.map((e) => e.id) }
 }
 
 /** 动作名归一：接受 id（大小写不敏感）、中文标签与少量同义词；其它一律拒绝并给出可用清单。 */
@@ -163,6 +215,11 @@ export function normalizeAction(input, ctx) {
     }
     return { ok: true, action: hit.id, kind: hit.kind }
   }
+  // 模型自己的 motion 组（可能含空格/中文，如 Upper Wave、招手）也允许作为语义 action 直接播。
+  if (ctx && Array.isArray(ctx.motionGroups)) {
+    const dyn = canonicalMotionGroup(raw, ctx)
+    if (dyn) return { ok: true, action: dyn, kind: 'motion' }
+  }
   return { ok: false, error: '未知动作：' + raw, allowed: allowedActions(ctx) }
 }
 
@@ -173,7 +230,7 @@ export function describeActions() {
 }
 
 export function describeOps() {
-  return '可用 op：list（列出动作 / 情绪 / 参数 / motion 组 / 表情）、action（语义动作）、motion（指定 motion 组与下标）、params（任意参数直写）、look（视线朝向）、expression（模型表情）、emotion（情绪：同时驱动表情与声音语气）、perform（组合编排多步动作）、reset（清掉覆盖）'
+  return '可用 op：list（列出动作 / 情绪 / 参数 / motion 组 / 表情 / 镜头与站位范围）、action（语义动作）、motion（指定 motion 组与下标）、params（任意参数直写）、look（视线朝向）、expression（模型表情，支持 canonical 名/中文标签）、emotion（情绪：同时驱动表情与声音语气）、perform（组合编排多步动作）、camera（小窗取景：preset=face/bust/half/full、zoom 0.6..2.2、x/y 镜头偏移 -1..1）、stage（角色在取景框内移动/缩放：x/y -1..1、scale 0.6..1.6）、reset（清掉表演覆盖并把镜头/站位复位到默认 bust）'
 }
 
 /** 参数表归一：{ 参数名: 数值 }，最多 32 个，名字必须是 Cubism 参数标识。 */
@@ -218,11 +275,12 @@ export function normalizeCommand(body, ctx) {
     return { ok: true, item: { op: 'action', action: n.action, kind: n.kind, note } }
   }
   if (op === 'motion') {
-    const group = String(b.group == null ? 'idle' : b.group).trim()
-    if (!group) return { ok: false, error: 'motion 需要 group（可先 op=list 看组名）' }
-    if (!PARAM_NAME_RE.test(group)) return { ok: false, error: 'motion 组名非法：' + group }
+    const rawGroup = String(b.group == null ? 'idle' : b.group).trim()
+    if (!rawGroup) return { ok: false, error: 'motion 需要 group（可先 op=list 看组名）' }
+    if (!/^[^\u0000-\u001F\u007F]{1,64}$/.test(rawGroup)) return { ok: false, error: 'motion 组名非法：' + rawGroup }
     const avail = availableMotionIds(ctx)
-    if (avail && !avail.has(group.toLowerCase())) return { ok: false, error: '当前形象没有 motion 组：' + group + '（可用：' + ([...avail].join('/') || '无') + '）' }
+    const group = avail ? canonicalMotionGroup(rawGroup, ctx) : rawGroup
+    if (!group) return { ok: false, error: '当前形象没有 motion 组：' + rawGroup + '（可用：' + ([...avail].join('/') || '无') + '）' }
     const index = clampInt(b.index, 0, 999, 0)
     const priority = normalizePriority(b.priority)
     if (priority === 0) return { ok: false, error: 'motion priority 不能为 0（0=NONE 不会播放）；请用 1..3' }
@@ -238,11 +296,20 @@ export function normalizeCommand(body, ctx) {
     return { ok: true, item: { op: 'params', params: p.params, durationMs, easing, hold, note } }
   }
   if (op === 'expression') {
-    const name = String(b.name == null ? (b.expression == null ? '' : b.expression) : b.name).trim()
-    if (!name) return { ok: false, error: 'expression 需要 name（可先 op=list 看模型表达式列表）' }
-    if (!/^[A-Za-z0-9_\-]{1,48}$/.test(name)) return { ok: false, error: 'expression 名称非法：' + name }
-    const exAvail = availableExpressionNames(ctx)
-    if (exAvail && !exAvail.has(name.toLowerCase())) return { ok: false, error: '当前形象没有表情：' + name + '（可用：' + ([...exAvail].join('/') || '无') + '）' }
+    const rawName = String(b.name == null ? (b.expression == null ? '' : b.expression) : b.name).trim()
+    if (!rawName) return { ok: false, error: 'expression 需要 name（可先 op=list 看模型表达式列表）' }
+    if (!/^[^\u0000-\u001F\u007F]{1,64}$/.test(rawName)) return { ok: false, error: 'expression 名称非法：' + rawName }
+    const exList = expressionEntries(ctx)
+    let name = rawName
+    if (exList) {
+      name = canonicalExpression(rawName, ctx)
+      if (!name) {
+        const availText = exList.map((e) => e.label && e.label !== e.name ? e.name + '(' + e.label + ')' : e.name).join('/') || '无'
+        return { ok: false, error: '当前形象没有表情：' + rawName + '（可用：' + availText + '）' }
+      }
+    } else if (!/^[A-Za-z0-9_\-]{1,48}$/.test(rawName)) {
+      return { ok: false, error: 'expression 名称非法：' + rawName }
+    }
     return { ok: true, item: { op: 'expression', name, note } }
   }
   if (op === 'emotion') {
@@ -271,6 +338,41 @@ export function normalizeCommand(body, ctx) {
     }
     return { ok: true, item: { op: 'perform', steps, note } }
   }
+  if (op === 'camera') {
+    const item = { op: 'camera', note }
+    let any = false
+    if (b.preset != null) {
+      const p = String(b.preset).trim().toLowerCase()
+      if (!CAMERA_PRESETS.includes(p)) return { ok: false, error: '未知镜头 preset：' + b.preset + '（可用：' + CAMERA_PRESETS.join('/') + '）' }
+      item.preset = p; any = true
+    }
+    for (const key of ['zoom', 'x', 'y']) {
+      if (b[key] == null) continue
+      const raw = b[key]
+      if (typeof raw === 'string' && raw.trim() === '') return { ok: false, error: 'camera.' + key + ' 必须是有限数字' }
+      const v = Number(raw)
+      if (!Number.isFinite(v)) return { ok: false, error: 'camera.' + key + ' 必须是有限数字' }
+      const range = CAMERA_RANGES[key]
+      item[key] = Math.max(range[0], Math.min(range[1], v)); any = true
+    }
+    if (!any) return { ok: false, error: 'camera 需要 preset/zoom/x/y 至少一个' }
+    return { ok: true, item }
+  }
+  if (op === 'stage') {
+    const item = { op: 'stage', note }
+    let any = false
+    for (const key of ['x', 'y', 'scale']) {
+      if (b[key] == null) continue
+      const raw = b[key]
+      if (typeof raw === 'string' && raw.trim() === '') return { ok: false, error: 'stage.' + key + ' 必须是有限数字' }
+      const v = Number(raw)
+      if (!Number.isFinite(v)) return { ok: false, error: 'stage.' + key + ' 必须是有限数字' }
+      const range = STAGE_RANGES[key]
+      item[key] = Math.max(range[0], Math.min(range[1], v)); any = true
+    }
+    if (!any) return { ok: false, error: 'stage 需要 x/y/scale 至少一个' }
+    return { ok: true, item }
+  }
   // look
   const follow = b.follow === true
   if (follow) return { ok: true, item: { op: 'look', follow: true, note } }
@@ -293,7 +395,7 @@ export function modelMetaFromModel3(json) {
     const ex = (json && json.FileReferences && json.FileReferences.Expressions) || []
     if (Array.isArray(ex)) {
       for (const e of ex) {
-        if (e && typeof e.Name === 'string' && e.Name) out.expressions.push({ name: e.Name, file: String(e.File || '') })
+        if (e && typeof e.Name === 'string' && e.Name) out.expressions.push({ name: e.Name, label: typeof e.Label === 'string' ? e.Label : '', file: String(e.File || '') })
       }
     }
   } catch { /* ignore */ }

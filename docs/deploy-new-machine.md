@@ -11,7 +11,7 @@
 | `runtime/fish_runtime/` | 鱼脑运行时、长期记忆、工具与本地服务 | 代码进 Git；`data/` 与密钥不进 |
 | `code/`、`setup/`、`desktop/` 等 | 根仓库旧 Web/视频/桌宠参考栈（当前维护重点是 DSH 插件） | 代码进 Git；本机数据/模型不进 |
 | `~/.dsh/lysmor-companion/` | 插件本机配置与状态（`config.json`、`session-state.json`、`voice-out/`、`outbox/` 等） | **永不进 Git** |
-| `assets/live2d/model/deepseek-chan/` | 临时测试形象（按原作者须知本地下载） | **被 `.gitignore` 忽略、npm 打包排除** |
+| `assets/live2d/model/deepseek-niang/` | 临时测试形象 DeepSeek娘 v4z7（本地下载，CC BY-NC-SA 4.0） | **被 `.gitignore` 忽略、npm 打包排除** |
 | `data/` | 长期记忆/社交等运行数据 | 不进 Git，新机为空；迁移需单独备份 |
 
 ## 1. 前置环境
@@ -151,34 +151,47 @@ node --input-type=module -e "import { loadConfig } from './src/config.js'; impor
 
 仓库自带 `assets/live2d/model/c_0120`（鲸鱼娘，CC BY-NC-SA 4.0，非商业；见 [assets/live2d/NOTICE.md](../dsh-plugin/lysmor-companion/assets/live2d/NOTICE.md)）。没有下载临时形象或加载失败时会回退到它。
 
-### 5.2 临时测试形象 DeepSeek-chan（大肥鱼）下载地址
+### 5.2 临时测试形象 DeepSeek娘 Live2D v4z7 下载地址
 
-按上游作者须知，完整模型**不提交、不打包、不对外分发**；需要时在新机本地执行下载脚本：
+完整模型**不提交、不打包、不对外分发**；需要时在新机本地执行下载脚本，从原仓库 Release 拉取运行时文件：
 
 ```powershell
 cd dsh-plugin/lysmor-companion
 node scripts/fetch-test-avatar.mjs
-# 需要强制重新下载并校验时：
+# 已有 Release ZIP 时可复用本地包（仍会校验 SHA-256；适合离线/反复安装）：
+# node scripts/fetch-test-avatar.mjs --local-zip D:\path\DeepSeekNiang-v4z7.zip
+# 需要强制重装校验时：
 # node scripts/fetch-test-avatar.mjs --force
 ```
 
-脚本下载地址（`scripts/fetch-test-avatar.mjs`）：
-- 上游模型资源目录（noire113-dev 的 DSH 移植仓库）：`https://raw.githubusercontent.com/noire113-dev/deepseek-chan-plugin-for-dsh-with-KR/main/assets/model`
-  - 文件：`idle.motion3.json`、`model.moc3`、`physics.json`、`tex_00.png` … `tex_04.png`、`exp/{blush,dark,dizzy,heart,loading,smug,squint,sweat,tears}.exp3.json`
-- 参数清单（YJackie-Li/DeepSeek-chan 原始模型仓库）：`https://raw.githubusercontent.com/YJackie-Li/DeepSeek-chan/main/%E5%A4%A7%E8%82%A5%E9%B1%BC.cdi3.json`（即 `大肥鱼.cdi3.json`）
-- 落盘目录：`assets/live2d/model/deepseek-chan/`；脚本逐文件校验 SHA-256，不匹配会拒绝落盘/重新下载；随后生成适配的 `model.model3.json`（`idle` motion、9 个 Expressions、`LipSync=ParamMouthOpenY`）。
+脚本下载地址与版本（`scripts/fetch-test-avatar.mjs`）：
+- 上游仓库：`https://github.com/jingshendegege/deepseek-niang-live2d`
+- Release 页面：`https://github.com/jingshendegege/deepseek-niang-live2d/releases/tag/v4z7`
+- 发布 ZIP（约 394MB）：`https://github.com/jingshendegege/deepseek-niang-live2d/releases/download/v4z7/DeepSeekNiang-v4z7.zip`
+  - 固定 SHA-256：`362ca95dd61066b452bb083021d4af5ea38f921869299c91cf6d8a0add3c85e8`；上游同目录另有 `.sha256` 文件。
+- 脚本只解压运行时子集，跳过 `.cmo3` / `.can3` / `Cubism/` 等 Cubism 工程大文件；解压后落盘约 195MB，包括：
+  - `model.moc3`（167,973,824 字节；固定 SHA-256 `e903e8a0193927578ac952b33d33f69491a135d1dda802af034e9cdb08d1735cc`）；
+  - `model.cdi3.json`、`physics3.json`；
+  - `textures/texture_00.png` … `texture_13.png`（14 页 4096 贴图，约 18.5MB）；
+  - `motions/*.motion3.json`（13 个 motion 组：`idle`、`Upper Blink`、`Upper Nod`、`Upper Shake`、`Upper TailSwing`、`Upper Shy`、`Upper Wave`、`Upper HeadTilt`、`Upper Cheer`、`Upper Sway`、`招手`、`捧饭碗待机`、`加油`）；
+  - `expressions/*.exp3.json`（38 个表情，含脸红/笑眼/爱心眼/生气/猫嘴/饰品与手势；清单保留中文 `Label`）。
+- 落盘目录：`assets/live2d/model/deepseek-niang/`；脚本在本地生成适配的 `model.model3.json`（表达式 `Name` 归一为 ASCII canonical、`Idle` 组归一为 `idle`、重排贴图/动作路径，保留中文 `Label` 与 `LipSync=ParamMouthOpenY`）。
+- 脚本幂等：`model.moc3` 已存在且哈希匹配时直接 skip；`--force` 重新下载/重装；校验失败不会覆盖成静默坏文件。
 
 许可提醒（完整见 [NOTICE.md](../dsh-plugin/lysmor-companion/assets/live2d/NOTICE.md)）：
-- DeepSeek-chan（大肥鱼）：原画/拆分 神宫凉子，Live2D 建模 霓虹猫_NeonNeko；上游代码 MIT，**模型美术适用原作者自定义须知**：允许个人学习/直播/展示与个人二创（发布须署名来源）；禁止二次销售模型文件、禁止擅自重新分发完整模型文件、禁止冒充原作者/删除隐藏作者信息；商业代言/广告/企业宣传/付费商品/商业素材须事先联系作者。
-- `c_0120`：CC BY-NC-SA 4.0（非商业，再分发/修改须署名并以相同方式共享）；Live2D Cubism Core 为 Live2D Inc. 专有可再分发许可；PIXI.js / pixi-live2d-display 为 MIT。
-- 不要执行 `git add -f` 把 `assets/live2d/model/deepseek-chan/` 加进仓库；不要绕过 `scripts/fetch-test-avatar.mjs` 的校验；如需商用/公开再分发，请先取得授权或替换为自有/可商用模型。
+- **DeepSeek娘 Live2D 皮套 v4z7**：Live2D 皮套制作 **donkyi**（`https://github.com/jingshendegege/deepseek-niang-live2d`）；人设 **@ZipZipPipe**；原型角色 **“溟月” @上善无形**；模型与美术按 **CC BY-NC-SA 4.0** 发布。允许修改/再创作，但**必须署名、注明是否修改、不得商用、再创作须沿用同一许可**；商业代言/广告/企业宣传/付费商品/商业素材须事先联系作者。本项目与 DeepSeek 公司及相关 AI 公司无关。本插件仅做了运行时清单适配（见上），未修改上游美术/moc3/动作。
+- `c_0120`（随包回退）：CC BY-NC-SA 4.0（非商业，再分发/修改须署名并以相同方式共享）；Live2D Cubism Core 为 Live2D Inc. 专有可再分发许可；PIXI.js / pixi-live2d-display 为 MIT。
+- 不要执行 `git add -f` 把 `assets/live2d/model/deepseek-niang/` 加进仓库；不要绕过 `scripts/fetch-test-avatar.mjs` 的校验；不得二次销售或擅自重新分发完整模型；如需商用/公开再分发，请先取得授权或替换为自有/可商用模型。
 
-### 5.3 控制面与验证
+### 5.3 控制面与小窗相机设计
 
-- 工具 `lysmor_live2d` 支持：`op=list` 查动作表/情绪表/模型 motion 组/表情/参数；`op=emotion`（10 种情绪并联动朗读语气）；`op=expression`；`op=perform`（1..8 步编排）；`op=action`/`motion`/`params`/`look`/`reset`。
+- 设计依据见 [Live2D 小窗取景器与 LLM 导演控制设计](design-live2d-camera-2026-12-19.md)：弹窗小空间是相机取景框，默认 `bust` 只显示模型画布上部约 58%（上半身近景，五官可辨）；需要看全身/特写由 LLM 显式切 `full`/`face`。
+- 工具 `lysmor_live2d` 支持：`op=list` 查动作表/情绪表/当前模型真实 motion 组与表达式（canonical 名 + 中文 label）/参数/相机与站位范围；`op=emotion`（10 种情绪，联动朗读语气与表情）；`op=expression`（支持 canonical 名、中文 label、文件名 stem）；`op=perform`（1..8 步编排，可把 camera/stage 与动作/情绪组合）；`op=camera`（`preset=face/bust/half/full`、`zoom 0.6..2.2`、`x/y -1..1` 镜头偏移）；`op=stage`（`x/y -1..1` 在框内移动、`scale 0.6..1.6` 相对大小）；`op=action`（语义预设或当前模型 motion 组名）/`motion`/`params`/`look`/`reset`。
+- `op=reset` 清掉表演覆盖（参数/表情/动作/视线）并把相机/站位复位到默认 `bust`。默认镜头保持稳定，只在情绪表达/叙事需要时推近、换角度或让角色在框内走近/退后/探边角。
 - 通话控制会话每轮至少调用一次 Live2D 工具（提示词要求 + 轮末自动情绪兜底）；口型由播放中的 TTS 电平驱动 `ParamMouthOpenY`；表情由 `live2dApplyExpression` 执行。
-- 自检：`node scripts/fetch-test-avatar.mjs` 输出 skip 或 saved + sha256 ok；`git check-ignore -v assets/live2d/model/deepseek-chan/model.model3.json` 应命中 `.gitignore`；`npm pack --dry-run --ignore-scripts --json` 的文件清单应无 `deepseek-chan`。
-- 真实浏览器 PIXI/pixi-live2d-display 渲染、口型/表情观感未在本说明中自动验证，新机需实际打开 DSH 通话/弹窗检查。
+- 自检：`node scripts/fetch-test-avatar.mjs` 输出 skip 或安装完成；`git check-ignore -v assets/live2d/model/deepseek-niang/model.model3.json` 应命中 `.gitignore`；`npm pack --dry-run --ignore-scripts --json` 文件清单应无 `deepseek-niang`。
+- 本机真实 Chrome headless 实测（252×236，与全局弹窗 scene 同尺寸；取景函数从 `src/client.js` 原样提取）：`bust` 覆盖率 0.331/包围盒 0.75×0.96，`face` 0.477/0.97×0.96，`full` 0.143/0.48×0.88，`zoom=1.6` 0.469/0.96×0.95；`stage(0.6,-0.3,1.1)` 质心相对 `bust` 右移 56.4px/上移 13.2px，`camera(0.8,0.3)` 左移 57.6px/上移 11.4px；截图在本地 `.out/live2d-verify/`。
+- 新机仍需实际打开 DSH 弹窗确认显示、镜头、表情与口型观感；本仓库自动化测试覆盖协议/计算/加载链路，不等同于所有设备的观感验收。
 
 ## 6. 启动与验收清单
 
@@ -193,7 +206,7 @@ node scripts/fetch-test-avatar.mjs
 ## 7. 数据迁移、备份与密钥安全
 
 - 迁移：备份旧机 `data/`（长期记忆、社交、状态）、`~/.dsh/lysmor-companion/`（配置、会话状态、voice-out 等）；`runtime/fish_runtime/llm_config.json` 不要跨机直接沿用端口，在新机用插件「写入鱼脑」重写。
-- 不要提交/上传：`~/.dsh/lysmor-companion/config.json`（含 MiMo/其他 Key）、`config.json.bak*`、`data/`、`code/lab/voice/models/`、`code/lab/voice/people/`、`assets/live2d/model/deepseek-chan/`。
+- 不要提交/上传：`~/.dsh/lysmor-companion/config.json`（含 MiMo/其他 Key）、`config.json.bak*`、`data/`、`code/lab/voice/models/`、`code/lab/voice/people/`、`assets/live2d/model/deepseek-niang/`。
 - 推送前自查：
 ```powershell
 git status --short
@@ -212,7 +225,7 @@ git grep -n -E 'tp-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}' -- . 2>$null
 | design 首句慢/无逐帧流式 | 上游 `voicedesign` 实测按整句单块返回（见 4.3）；可缩短首句或切换 `preset` 获得多块增量，或等待上游支持 |
 | 找不到 `livingmemory.db`/鱼脑 | 检查 `bridge.fishRuntimeDir` 是否为新机绝对路径；运行 `python preflight.py`；确认 `data/` 已迁移或允许新建 |
 | 模型加载失败/404 | 在插件目录执行 `node scripts/fetch-test-avatar.mjs`；检查 SHA-256 校验与许可；缺模型时回退 `c_0120` 属正常降级，不应伪造成功 |
-| 打包出现 deepseek-chan | 检查 `package.json` `files` 排除与 `.npmignore`；**不要**把本地模型强制提交进仓库 |
+| 打包出现 deepseek-niang | 检查 `package.json` `files` 排除与 `.npmignore`；**不要**把本地模型强制提交进仓库 |
 | 旧参考栈缺依赖 | `python -m pip install -r requirements.txt`（及可选 `requirements-optional.txt`）；按 [model-requirements.md](model-requirements.md) / [setup-checklist.md](setup-checklist.md) 检查 |
 
 ## 9. 相关文档

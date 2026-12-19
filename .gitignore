@@ -71,5 +71,5 @@ code/lab/voice/people/
 data/
 runtime/fish_runtime.bak-*/
 
-# ---- 临时测试 Live2D 模型（DeepSeek-chan，按原作者须知的本地副本，不提交/不分发）----
-dsh-plugin/lysmor-companion/assets/live2d/model/deepseek-chan/
+# ---- 临时测试 Live2D 模型（DeepSeek娘 v4z7，CC BY-NC-SA 4.0 本地副本，不提交/不分发）----
+dsh-plugin/lysmor-companion/assets/live2d/model/deepseek-niang/

@@ -2,7 +2,7 @@
 
 本目录让 DSH 插件（dsh-lysmor-companion）在没有视频服务的情况下也能显示她的 Live2D 形象。
 
-## 模型 / Model
+## 随包回退模型 c_0120（鲸鱼娘）
 
 - 来源：https://github.com/Andersen216/dsh-whale-girl-live2d `assets/model/**`（c_0120，鲸鱼娘）
 - 许可：**CC BY-NC-SA 4.0**（署名 — 非商业性使用 — 相同方式共享）
@@ -18,12 +18,14 @@
 
 ## 备注 / Notes
 
-- 这是一份**临时占位**形象：公开仓库/包只含上游授权明确的鲸鱼娘 c_0120 作为回退；本地临时测试形象 DeepSeek-chan（大肥鱼）不随公开仓库提交或打包分发（见下节）。
+- 公开仓库/包只含回退模型 `c_0120`；临时测试形象 **DeepSeek娘 Live2D v4z7** 不随公开仓库提交或 npm 打包分发，由本地脚本按原仓库 Release 下载（见下节）。
 - 缺模型或缺运行时，插件的悬浮弹窗会如实说明原因并退回原生 SVG 形象（不伪造模型）。
 
-## 临时测试形象：DeepSeek-chan（大肥鱼）
+## 临时测试形象：DeepSeek娘 Live2D v4z7
 
-- 来源：https://github.com/noire113-dev/deepseek-chan-plugin-for-dsh-with-KR `assets/model/**`（该仓库为 DeepSeek-chan 的 DSH 移植；模型原始出处为 https://github.com/YJackie-Li/DeepSeek-chan ，原画及拆分：神宫凉子；Live2D 建模：霓虹猫_NeonNeko）。
-- 许可与原作者须知：上游仓库代码为 MIT（Copyright © 2026 DeepSeek짱 contributors），但 **模型美术仍适用原作者的自定义使用须知**：允许个人学习/直播/展示与个人二创（发布须署名来源）；**禁止二次销售模型文件；禁止擅自重新分发完整模型文件（不得上传网盘、素材站或其他平台供直接下载）；禁止冒充原作者、删除隐藏作者信息、虚假来源宣传或违法侵权；商业代言/广告/企业宣传/付费商品/商业素材须事先联系作者**。
-- 本插件只把下载的模型作为**本地临时测试形象**使用：文件放在 `assets/live2d/model/deepseek-chan/` 并加入 `.gitignore`，不随公开仓库提交或对外打包分发；`scripts/fetch-test-avatar.mjs` 下载时会逐文件校验 SHA-256（不匹配拒绝落盘），已有文件校验不符也会重新下载；如需商业或公开发布，请先联系原作者取得授权或替换为自有/可商用模型。
-- 本插件对 `model.model3.json` 做了适配（补充 LipSync = `ParamMouthOpenY`、Expressions 列表；`c_0120` 原模型与署名保留作为加载失败时的回退）。
+- 来源：https://github.com/jingshendegege/deepseek-niang-live2d （Release `v4z7`，附件 `DeepSeekNiang-v4z7.zip`）。
+- 署名：**DeepSeek娘 Live2D 皮套 · 制作 donkyi**（https://github.com/jingshendegege/deepseek-niang-live2d）；人设 **@ZipZipPipe**；原型角色 **“溟月” @上善无形**（CC BY-NC-SA 4.0）。本项目与 DeepSeek 公司及相关 AI 公司无关。
+- 许可：模型、贴图、动作、表情、物理与发布包按 **CC BY-NC-SA 4.0**（https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans）发布。可以转载、修改、再创作；**必须署名、注明是否修改、不得商用、再创作的作品必须沿用同一许可**。商业代言/广告/企业宣传/付费商品/商业素材须事先取得原作者授权。
+- 本插件的修改说明：为适配 DSH 插件，仅对运行时清单做本地适配（生成 `model.model3.json`：表达式 `Name` 归一为 ASCII canonical、保留中文 `Label`；`Idle` 组归一为 `idle`；重排贴图/动作路径）；未修改上游模型美术、moc3 或动作文件。
+- 分发约束：完整模型仅通过 `scripts/fetch-test-avatar.mjs` 从原仓库 Release 下载到 `assets/live2d/model/deepseek-niang/`（本地 `.gitignore` 忽略、`package.json`/`.npmignore` 排除），**不得把模型文件提交到本仓库或打进 npm/插件包，不得二次销售或擅自重新分发完整模型**。
+- 脚本下载后校验 Release ZIP SHA-256 与解压后 moc3 SHA-256；缺失、校验失败或加载失败时回退随包 `c_0120`。如需商业使用或公开发布，请先联系原作者取得授权或替换为自有/可商用模型。

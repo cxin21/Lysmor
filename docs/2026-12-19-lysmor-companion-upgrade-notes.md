@@ -29,7 +29,7 @@
 - 缓存隔离：`synthesize` 以完整请求体 JSON 的 sha256 生成缓存 key，音色模式、preset voice、cloneRef、style/emotion/intensity、design prompt 任一不同都不复用旧音频（回归测试已覆盖预置音色、cloneRef、design prompt 三类差异）。
 - 本地文件安全：`cloneAudioRef` 只允许读取插件状态目录（`LYSMOR_COMPANION_DIR` 或 `~/.dsh/lysmor-companion`）内的 wav/mp3/ogg/m4a 且 ≤10MB；目录外路径不读取内容。`lysmor_voice transcribe` 只允许插件状态目录内 wav/mp3 且 ≤10MB，越界路径明确拒绝。
 
-## 4. Live2D 临时 DeepSeek 娘形象与控制面
+## 4. Live2D 临时 DeepSeek 娘形象与控制面（历史阶段；现行临时形象/相机协议见文末「2026-12-19 追加」节）
 
 - 控制面：`live2d.js` 扩展 `OPS` 为 list/action/motion/params/look/expression/emotion/perform/reset；emotion（中文/英文/id 归一，强度夹 0..1）、expression（名称校验）、perform（1~8 步组合，累计 delayMs，拒绝嵌套 perform/list）；新增 6 个语义预设（angry/think/wink/sleepy/heart/pout），保留原有 c_0120 预设。
 - 服务端：`lysmor_live2d` 工具记录每轮 `LIVE2D_TURN`，emotion/perform 联动会话 `VOICE_EMOTION`；队列回执带 emotion/preset/expression/name/steps/voiceEmotion；`/live2d/actions` 轮询下发；`live2dCatalog` 优先读取临时 DeepSeek-chan 清单，目录缺失时回退 `c_0120` 并如实标注 model。
@@ -96,3 +96,14 @@
 - 测试/CI：此前 14 个升级测试文件未接入 `tests/index.js`，现全部注册；CI lib 漂移检查拦截未跟踪 lib 文件；修复新增测试环境变量/临时配置串扰。
 - 最终验证：Node `node --test tests/` → **1119 tests / 1118 pass / 0 fail / 1 skipped**；Python tests **564 OK**、tests_py **35 OK**；`node build.mjs` 成功；`npm pack --dry-run --ignore-scripts --json` → **123 files / deepseek-chan 命中 0**；`fetch-test-avatar.mjs` 加 SHA-256 校验并通过幂等 skip 自检。
 - 诚实边界：本轮未重新调用真实 MiMo/视觉模型/真实浏览器 Live2D/桌面宿主重载；上文提到的真实 MiMo 实测为前序记录，本轮仅自动测试、构建与打包验证，不替代真机体验验收。
+
+## 2026-12-19 追加：DeepSeek娘 v4z7 临时形象与小窗相机取景（覆盖前文临时形象/许可/渲染口径）
+
+- 用户反馈原临时形象（DeepSeek-chan 大肥鱼）在小窗里偏小看不清、观感不合适 → 换成真正不同的 **DeepSeek娘 Live2D 皮套 v4z7**（Release `DeepSeekNiang-v4z7.zip`；本地 `assets/live2d/model/deepseek-niang/`，旧 `deepseek-chan` 本地副本移除）。
+- 第一性原理设计见 [Live2D 小窗取景器与 LLM 导演控制设计](design-live2d-camera-2026-12-19.md)：弹窗是相机取景框，模型是取景空间里的演员；默认 `bust` 上半身近景，LLM 通过 `op=camera`（preset=face/bust/half/full、zoom 0.6..2.2、x/y 镜头偏移 -1..1）与 `op=stage`（x/y -1..1、scale 0.6..1.6）控制取景与角色在框内活动；`perform` 可编排多步；`reset` 同时复位镜头/站位到 `bust`。
+- 模型：167,973,824B moc3 + 14 页 4096 贴图（约 18.5MB）+ 13 个 motion 组（含专用上半身动作 `upperIdle`/`upperWave`/`upperShy`/`upperHeadTilt` 等）+ 38 个表情（脸红/笑眼/爱心眼/生气/猫嘴/手势/饰品）。适配清单把表达式 `Name` 归一为 ASCII canonical、保留中文 `Label`，`Idle` 归一为 `idle`；`action`/`motion` 支持动态组名，`expression` 支持 canonical 名/中文 label/文件名 stem。情绪表里旧模型不存在的表情名已改为新模型实际存在的表达式。
+- 许可（完整见 `assets/live2d/NOTICE.md` 与部署说明）：DeepSeek娘 Live2D 皮套 · 制作 donkyi（https://github.com/jingshendegege/deepseek-niang-live2d）；人设 @ZipZipPipe；原型“溟月” @上善无形；模型与美术 **CC BY-NC-SA 4.0**（署名/注明修改/非商业/相同方式共享；商业需联系作者）。完整模型仅本地下载，被 `.gitignore` 忽略并被 `package.json`/`.npmignore` 排除，不提交、不进 npm、不二次分发。
+- 下载脚本 `scripts/fetch-test-avatar.mjs` 重写：默认从 Release 下载约 394MB ZIP；校验 ZIP SHA-256（`362ca95d...`）与 moc3 SHA-256（`e903e8...`）；只解压运行时子集（跳过 `.cmo3`/`.can3`/`Cubism/` 工程大文件）；支持 `--local-zip` 与 `--force`，重复执行按 moc3 哈希幂等 skip；失败不伪造成功。
+- **本轮验证（实际执行）**：`node build.mjs` 成功；`node --test tests/` → **1121 tests / 1120 pass / 0 fail / 1 skipped**；Python `unittest discover -s tests -q` → **564 OK**，`-s tests_py -q` → **35 OK**；`npm pack --dry-run --ignore-scripts --json` → **123 files / deepseek-niang 与 deepseek-chan 均命中 0**；`fetch-test-avatar.mjs --local-zip ...` 首次安装 74 个运行时文件、二次幂等 skip 均 exit 0。
+- **真实浏览器渲染实测**：真实 Chrome headless 在 252×236（全局弹窗 scene 尺寸）加载真实模型与插件自带运行时，执行从 `src/client.js` 原样提取的 `live2dStageFit`/`live2dApplyExpression`：`bust` 非背景覆盖率 0.331 / bbox 0.75×0.96；`face` 0.477 / 0.97×0.96；`full` 0.143 / 0.48×0.88；`zoom=1.6` 0.469 / 0.96×0.95；`stage(x=0.6,y=-0.3,scale=1.1)` 质心 (180.8,122.2) 相对 bust (124.4,135.4) 右移 56.4px、上移 13.2px；`camera(x=0.8,y=0.3)` 质心 (66.8,124.0) 左移 57.6px、上移 11.4px；表情 `smile` 加载后执行返回 true；截图落在本地忽略目录 `.out/live2d-verify/`。
+- **诚实边界**：本轮没有重启/重载正在运行的 DSH 桌面宿主，也没有在真实 DSH 浮窗里手动点击/目视确认；上述浏览器验收是同构 252×236 真实模型渲染，不等于宿主弹窗挂载与用户主观观感验收。首次 Python 全量测试与 Chrome/Node 并发时有一个无关的 `test_social_voice_sidecar` 网络超时，停掉并发负载后单测与全量重跑均通过（564 OK + 35 OK）。
